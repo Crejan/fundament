@@ -4,6 +4,9 @@
 
 How a controller gets `fundament` at the release a site pins, with the collections, the catalogue
 and the product's docs, and what a session working in a site repository checks before it starts.
+A release is installed from the wheels the operator published for it, checked against the
+checksum the site pins; a build from a checkout is for a trial and for the guest. The decision:
+[../adr/a-release-carries-its-wheels-on-github-and-a-site-pins-their-checksum.md](../adr/a-release-carries-its-wheels-on-github-and-a-site-pins-their-checksum.md).
 
 ## What the installed tool carries
 
@@ -15,9 +18,50 @@ After the install no product checkout is needed: `fundament doc --reference-only
 writes the release's reference (roles, playbooks, the catalogue) under `<dir>/docs/reference/` and
 its docs under `<dir>/docs/product/`, this page among them.
 
+## Install the published release
+
+A release has its files on GitHub under its tag: the wheels of the model, store, CLI, iso and
+intake packages at the version, `constraints.txt` (the versions `uv.lock` names), `python-version`
+(the interpreter the wheels were built on) and a `SHA256SUMS` over them. The site pins what makes
+them trustworthy, in `site.yml` beside `release`: `release_sha256`, the sha256 of that SHA256SUMS,
+which the operator's release run printed and took from the operator's own build, and
+`release_source`, the address under which a release tag holds its files
+([../converge/index.md#the-release-pin](../converge/index.md#the-release-pin)).
+
+Preconditions: `uv` and the Python of `python-version` on the controller account's own `PATH`
+([new-controller.md](new-controller.md#the-accounts-own-path)), and the `python3` of the command
+line tools to run the script. Nothing is built, and no checkout or `git` is needed. From any
+checkout of the product at the release (the controller account's set-up does this step itself):
+
+```
+python3 tools/probe/install_release.py --release <release> --checksum <release_sha256> \
+    --source <release_source>
+```
+
+It stops at the first difference, and nothing is installed before every file has passed:
+
+1. SHA256SUMS is fetched from `<source>/v<release>/` and its sha256 is the pinned one;
+2. it names exactly the release's own files, each once: the five wheels of that version,
+   `constraints.txt` and `python-version`; one more, one fewer or a malformed line is refused;
+3. each file is fetched into a directory of the run and has the digest SHA256SUMS names;
+4. the interpreter of `python-version` is on the machine (nothing is downloaded for it);
+5. `uv tool install --reinstall` from those local files: the product's own packages by path, the
+   public ones from the index at the versions of `constraints.txt`
+   ([../adr/tool-environment-is-fixed-by-the-commit.md](../adr/tool-environment-is-fixed-by-the-commit.md));
+6. a record in the tool's environment says which published release it was installed from.
+
+A partial download, a changed file or a file the SHA256SUMS does not name leaves the tool that was
+installed as it was. The log is `~/Library/Logs/fundament/install-release-<time>-<pid>.log`; its
+last line is `RESULT: PASS` or `RESULT: STOPPED at "<step>": <reason>`. The tool then says
+`fundament <release> (release v<release>, published wheels sha256:<release_sha256>, built from
+<commit>)`: a script compares that line with the pin. What is not checked: the public packages'
+bytes (the index's word, at the locked versions); the interpreter's patch release and `uv` itself.
+
+An agent session refuses the script, as it refuses `make install`: the tool is the account's.
+
 ## Build and install
 
-Preconditions, all found on the controller account's own `PATH`
+The path of a trial run (a commit that is no release) and of the guest. Preconditions, all found on the controller account's own `PATH`
 ([new-controller.md](new-controller.md#the-accounts-own-path)): `git`, `make`, `uv` (on a Mac
 Homebrew's, `brew install uv`: the installer script of uv's authors puts it under `~/.local/bin` of
 the account that ran it, which the controller account does not read) and the Python that the
@@ -61,7 +105,8 @@ may have no route for; where none is found, uv's own refusal names the version, 
 checks first and says how to install it. So `fundament` is on `PATH` outside any checkout, with the
 intake commands, `fundament iso` and the `docs` extra, zensical, which `fundament doc --serve` and
 `--build` run ([../converge/index.md#installing-the-cli](../converge/index.md#installing-the-cli)).
-`--reinstall` moves an installed tool to a rebuilt wheel of the same version. The `[docs]` suffix
+`--reinstall` moves an installed tool to a rebuilt wheel of the same version, and a build removes
+the record of an install of published wheels, so the version line says what the tool is. The `[docs]` suffix
 takes the wheel's file name, not a glob; the Makefile expands it after the build.
 
 The public Python packages of the tool are taken at the versions of `constraints.txt`, so the
@@ -91,7 +136,7 @@ file here: the packages' bytes are taken at the index's word. The interpreter's 
 
 | Check | Expect |
 |---|---|
-| `fundament --version` | `fundament <version> (release v<version>, built from <commit>)`; its version is the pin, the commit the product's the build was made at ([site-pages.md#the-product-commit](site-pages.md#the-product-commit)). A build that is no release says so instead: `(not a release: <why>; built from <commit>)`, with the why `no tag v<version>`, `tag v<version> is on another commit` or `changed files` |
+| `fundament --version` | `fundament <version> (release v<version>, published wheels sha256:<release_sha256>, built from <commit>)` for the published release installed as above, `fundament <version> (release v<version>, built from <commit>)` for a build at the tag; its version is the pin, the commit the product's the build was made at ([site-pages.md#the-product-commit](site-pages.md#the-product-commit)). A build that is no release says so instead: `(not a release: <why>; built from <commit>)`, with the why `no tag v<version>`, `tag v<version> is on another commit` or `changed files` |
 | `release` in `site.yml` | the same version, quoted, three numbers ([../converge/index.md#the-release-pin](../converge/index.md#the-release-pin)) |
 | `fundament check` | no `release:` line; one names the pin, the installed version and commit and why they differ, and `converge` and `play` refuse the site with exit 2 until the pin and the install agree, unless the run asks for another fundament state with `fundament --other-release` |
 | `fundament doc --reference-only --out <dir>` | the reference and `<dir>/docs/product/operate/index.md` |
@@ -123,9 +168,9 @@ A tree that is no git checkout (an export) was not tried; the boundary's rules r
 
 ## Who does what
 
-- **Operator:** the build and the install, on each controller.
-- **Agent:** the checks above; a missing or different release is a line to the operator, never a
-  build.
+- **Operator:** the install, on each controller (the build only for a trial).
+- **Agent:** the checks above; a missing or different release is a line to the operator, never an
+  install or a build.
 
 ## Concept page
 

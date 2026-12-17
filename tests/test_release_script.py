@@ -2,14 +2,16 @@
 product with a bare repository as their remote. No test reaches a real remote, and none sets a tag
 anywhere else: the clones lie under the test's own directory and `HOME` is a directory of its own.
 
-What is not modelled is the build: the throwaway `make wheels` writes the record the wheel's build
-hook writes (commit, changed files, the tag's commit) and a stand-in `uv` prints the real
-`release.identity()` of it. What a build on a Mac does (uv, the wheels, the interpreter) is the
-script's first run there.
+What is not modelled is the build: the throwaway `make wheels` writes the files of a release and
+the record the wheel's build hook writes (commit, changed files, the tag's commit), and a stand-in
+`uv` prints the real `release.identity()` of it. Nor is GitHub: a stand-in `gh` keeps the releases
+the script makes in a directory and answers the few commands it runs. What a build on a Mac does
+(uv, the wheels, the interpreter) and what GitHub accepts is the script's first run there.
 """
 
 from __future__ import annotations
 
+import hashlib
 import subprocess
 import sys
 from pathlib import Path
@@ -26,8 +28,9 @@ wheels:
 \tpython3 build_info.py $(DIST) $(VERSION)
 """
 
-# What the wheel's build hook records (python/cli/hatch_build.py), beside a wheel of the version.
-BUILD_INFO = '''import json, subprocess, sys
+# What the build leaves in dist/ and the record the wheel's build hook writes
+# (python/cli/hatch_build.py), which lies beside dist/ here: dist/ holds the release's files only.
+BUILD_INFO = '''import json, shutil, subprocess, sys
 from pathlib import Path
 
 dist, version = Path(sys.argv[1]), sys.argv[2]
@@ -38,10 +41,13 @@ def git(*args):
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
+shutil.rmtree(dist, ignore_errors=True)
 dist.mkdir(parents=True)
-(dist / f"fundament_cli-{version}-py3-none-any.whl").write_text("")
+for name in ("model", "secrets", "cli", "iso", "intake"):
+    (dist / f"fundament_{name}-{version}-py3-none-any.whl").write_text(f"{name} {version}")
 (dist / "constraints.txt").write_text("")
-(dist / "build-info.json").write_text(json.dumps({
+(dist / "python-version").write_text("3.14\\n")
+(dist.parent / f"{dist.name}.build-info.json").write_text(json.dumps({
     "commit": git("rev-parse", "HEAD"), "dirty": bool(git("status", "--porcelain")),
     "tag_commit": git("rev-parse", "--verify", "--quiet", f"refs/tags/v{version}^{{commit}}")
     or None}))
@@ -59,7 +65,7 @@ wheel = Path(args[args.index("--from") + 1])
 version = wheel.name.split("-")[1]
 from fundament_cli.converge import release
 
-release.BUILD_INFO = wheel.parent / "build-info.json"
+release.BUILD_INFO = wheel.parent.parent / f"{{wheel.parent.name}}.build-info.json"
 release.installed = lambda: version
 print(release.identity())
 repo, mutate = os.environ["FAKE_REPO"], os.environ.get("FAKE_MUTATE")
@@ -71,6 +77,51 @@ if mutate and not once.exists():
     else:
         subprocess.run(["git", "-C", repo, "branch", "-f", "agent/main", os.environ["FAKE_OTHER"]],
                        check=True)
+'''
+
+
+# The commands of release.py's upload, on releases kept as directories: `<state>/<tag>/` holds
+# the files and `<state>/<tag>.draft` exists while it is a draft. FAKE_GH_FAIL=create makes the
+# first `release create` fail, as a dropped connection does.
+GH = '''#!{python}
+import os, shutil, sys
+from pathlib import Path
+
+state = Path(sys.argv[0]).parent / "state"
+args = sys.argv[1:]
+state.mkdir(exist_ok=True)
+
+
+def option(name):
+    return args[args.index(name) + 1]
+
+
+if args[0] == "api":
+    for tag in sorted(path.name for path in state.iterdir() if path.is_dir()):
+        print(tag, "true" if (state / f"{{tag}}.draft").exists() else "false")
+elif args[:2] == ["release", "create"]:
+    if os.environ.get("FAKE_GH_FAIL") == "create" and not (state / "failed").exists():
+        (state / "failed").touch()
+        sys.exit("HTTP 502: bad gateway")
+    tag = args[2]
+    assert "--draft" in args and "--verify-tag" in args and option("--repo")
+    (state / tag).mkdir()
+    (state / f"{{tag}}.draft").touch()
+    for name in args[3:]:
+        if not name.startswith("--"):
+            shutil.copy(name, state / tag / name)
+        else:
+            break
+elif args[:2] == ["release", "download"]:
+    shutil.copytree(state / args[2], option("--dir"))
+elif args[:2] == ["release", "edit"]:
+    assert "--draft=false" in args
+    (state / f"{{args[2]}}.draft").unlink()
+elif args[:2] == ["release", "view"]:
+    draft = (state / f"{{args[2]}}.draft").exists()
+    print("true" if draft else "false", f"https://example.invalid/{{option('--repo')}}/{{args[2]}}")
+else:
+    sys.exit(f"gh: not modelled: {{args}}")
 '''
 
 
@@ -101,7 +152,7 @@ class Product:
         self.git(seed, "switch", "-q", "-c", "agent/main")
         self.write(seed, "pyproject.toml", '[project]\nname = "fundament-workspace"\n'
                    'version = "0.7.0"\n')
-        for name in ("release.py", "handlib.py"):
+        for name in ("release.py", "handlib.py", "install_release.py"):
             self.write(seed, f"tools/probe/{name}", (TOOLS / name).read_text())
         self.git(seed, "add", ".")
         self.git(seed, "commit", "-q", "-m", "the candidate")
@@ -115,6 +166,8 @@ class Product:
         self.git(self.product, "switch", "-q", "--detach", "agent/main")
         self.bin = base / "release-bin"
         stand_in(self.bin / "uv", UV)
+        stand_in(self.bin / "gh", GH.format(python=sys.executable))
+        self.github = self.bin / "state"
         (base / "home").mkdir()
 
     def git(self, where: Path, *args: str) -> str:
@@ -124,15 +177,16 @@ class Product:
         (where / name).parent.mkdir(parents=True, exist_ok=True)
         (where / name).write_text(text)
 
-    def run(self, *answers: str, mutate: str = "") -> tuple[int, str, str]:
+    def run(self, *answers: str, mutate: str = "", fail: str = "") -> tuple[int, str, str]:
         mac = self.mac
         code, out, shown = mac.run(
             self.product / "tools" / "probe" / "release.py", "--log-dir", str(mac.log_dir),
+            "--repo", "example/product", "--keep-dir", str(mac.base / "kept"),
             answers=list(answers), timeout=60,
             env={"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(mac.base / "home"),
                  "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
                  "FAKE_REPO": str(self.product), "FAKE_OTHER": self.older,
-                 "FAKE_MUTATE": mutate})
+                 "FAKE_MUTATE": mutate, "FAKE_GH_FAIL": fail})
         log = max(mac.log_dir.glob("release-*.log"), key=lambda p: p.stat().st_mtime_ns)
         return code, log.read_text(), out
 
@@ -148,7 +202,13 @@ def product(tmp_path: Path) -> Product:
 
 
 def test_a_release_is_tagged_only_on_the_candidate_that_was_shown(product):
-    code, log, out = product.run("v0.7.0")
+    code, log, out = product.run("v0.7.0", fail="create")  # the upload drops
+    assert code == 1, log
+    assert 'STOPPED at "upload"' in log.rstrip().splitlines()[-1]
+    assert "make release" in log  # the command that repeats it
+    assert product.at_remote("refs/tags/v0.7.0") == product.candidate  # the tag stays
+    assert product.git(product.product, "tag", "--list", "--format=%(contents)", "v0.7.0")
+    code, log, out = product.run()  # the upload is repeated; no answer: nothing is asked again
     assert code == 0, log
     assert log.rstrip().splitlines()[-1] == "RESULT: PASS"
     assert out.rstrip().splitlines()[-1].startswith("the log: ")
@@ -158,8 +218,22 @@ def test_a_release_is_tagged_only_on_the_candidate_that_was_shown(product):
     assert product.git(product.product, "rev-parse", "v0.7.0^{commit}") == product.candidate
     assert product.at_remote("main") == product.candidate
     assert product.git(product.product, "rev-parse", "main") == product.candidate
+    # The tag carries the checksum of the SHA256SUMS that is on GitHub, and the report says it.
+    sums = product.github / "v0.7.0" / "SHA256SUMS"
+    checksum = hashlib.sha256(sums.read_bytes()).hexdigest()
+    for message in (product.git(product.product, "tag", "--list", "--format=%(contents)", "v0.7.0"),
+                    product.git(product.remote, "tag", "--list", "--format=%(contents)",
+                                "v0.7.0")):
+        assert f"published wheels sha256:{checksum}" in message
+    assert f'release_sha256: "{checksum}"' in out
+    assert not (product.github / "v0.7.0.draft").exists()
+    assert sorted(path.name for path in (product.github / "v0.7.0").iterdir()) == [
+        "SHA256SUMS", "constraints.txt", "fundament_cli-0.7.0-py3-none-any.whl",
+        "fundament_intake-0.7.0-py3-none-any.whl", "fundament_iso-0.7.0-py3-none-any.whl",
+        "fundament_model-0.7.0-py3-none-any.whl", "fundament_secrets-0.7.0-py3-none-any.whl",
+        "python-version"]
     tag = product.git(product.product, "rev-parse", "v0.7.0")
-    code, log, _ = product.run()  # no answer: nothing is asked again
+    code, log, _ = product.run()  # nothing is asked, built or uploaded again
     assert code == 0, log
     assert "already" in log
     assert product.git(product.product, "rev-parse", "v0.7.0") == tag

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sys
 from collections.abc import Iterable
@@ -219,16 +220,38 @@ def why_not_release(wanted: str | None = None) -> list[str]:
     return why
 
 
+# Written by tools/probe/install_release.py into the tool's environment, which `make install`
+# removes again: the one thing that tells an install of the published wheels from a build.
+INSTALL_RECORD = Path(sys.prefix) / "fundament-release.json"
+
+
+def published() -> str | None:
+    """The sha256 of the SHA256SUMS of the published release this tool was installed from
+    (what the site pins as `release_sha256`), or None for a build and for a record of another
+    version."""
+    try:
+        data = json.loads(INSTALL_RECORD.read_text(encoding="utf-8"))
+        found = str(data["sha256"])
+        return found if data["release"] == installed() and re.fullmatch(
+            "[0-9a-f]{64}", found) else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def identity() -> str:
     """`fundament <version> (<what it is>)`: what `fundament --version` and the head of
-    `fundament check` print, and what a site's repin commit names."""
+    `fundament check` print, and what a site's repin commit names. A release installed from
+    its published wheels says so between the release and the commit:
+    `release v0.8.0, published wheels sha256:<64 digits>, built from <commit>`."""
     built = build_record()
     where = f"built from {built['commit']}" if built else ""
     if why := why_not_release():
         what = f"not a release: {', '.join(why)}"
         text = f"{what}; {where}" if where else what
     else:
-        text = f"release v{installed()}, {where}"
+        sums = published()
+        text = f"release v{installed()}, " + (
+            f"published wheels sha256:{sums}, " if sums else "") + where
     return f"fundament {installed()} ({text})"
 
 

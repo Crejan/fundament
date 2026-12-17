@@ -1,18 +1,25 @@
 #!/usr/bin/env python3
 """Set up the controller account on the operator's Mac (doc/operate/new-controller.md).
 
-Run in the operator's own account, by an administrator, in the product's checkout:
+Run in the operator's own account, by an administrator, from the product's tools/probe (any
+checkout of the release the site pins):
 
-    python3 tools/probe/controller_account.py --controller <account> --commit <the pinned commit> \\
+    python3 tools/probe/controller_account.py --controller <account> --release <version> \\
+        --checksum <the site's release_sha256> --source <the site's release_source>
+
+or, for a trial run of a state that is no release,
+
+    python3 tools/probe/controller_account.py --controller <account> --trial <commit> \\
         --product-repo <url or path of the product's repository>
 
 It checks (or, behind --create-account, creates) the standard account without an Apple ID, its home
 mode 0700, `sudo -u <account> -H true`, and shows the Touch ID line for sudo (written only with
---enable-touch-id-sudo). Then, as the controller account: the release installed at the commit the
-site pins, `git-crypt` and `age` present, the settings directory. It ends by printing what is
-left by hand. One log; no secret is asked for here except what sudo and macOS ask on the terminal.
-What runs as the controller gets the system's interpreter and a PATH of that account's own bin
-and the system's, nothing of the caller's.
+--enable-touch-id-sudo). Then, as the controller account: the release installed from its published
+wheels (install_release.py: the checksum the site pins, nothing built) or, with --trial, the
+commit built from a clone, `git-crypt` and `age` present, the settings directory. It ends by
+printing what is left by hand. One log; no secret is asked for here except what sudo and macOS
+ask on the terminal. What runs as the controller gets the system's interpreter and a PATH of
+that account's own bin and the system's, nothing of the caller's.
 """
 
 from __future__ import annotations
@@ -38,6 +45,7 @@ from handlib import (
     system_path_option,
     unread,
 )
+from install_release import CHECKSUM, VERSION, install
 
 PAM_LINE = "auth       sufficient     pam_tid.so"
 TOOLS = ["git", "make", "uv", "git-crypt", "age", "ssh", "ssh-agent", "ssh-add"]
@@ -68,8 +76,17 @@ def preconditions(hand: Hand, a) -> None:
                 "run it in an administrator's account")
     missing = [p for p in ("dscl", "sudo", "python3") if shutil.which(p) is None]
     hand.expect(not missing, "dscl, sudo and python3 are there", ", ".join(missing))
-    hand.expect(re.fullmatch(r"[0-9a-f]{7,64}", a.commit) is not None,
-                "--commit is a commit hash", a.commit)
+    if a.trial:
+        hand.expect(re.fullmatch(r"[0-9a-f]{7,64}", a.trial) is not None,
+                    "--trial is a commit hash", a.trial)
+        hand.say("a TRIAL: the tool is built from that commit and is no release")
+    else:
+        hand.expect(VERSION.fullmatch(a.release) is not None, "--release is three numbers",
+                    a.release)
+        hand.expect(a.checksum is not None and CHECKSUM.fullmatch(a.checksum) is not None,
+                    "--checksum is the site's release_sha256, 64 lower-case hex digits",
+                    a.checksum or "")
+        hand.expect(bool(a.source), "--source is the site's release_source")
 
 
 def account(hand: Hand, a) -> Path | None:
@@ -164,8 +181,9 @@ def controller_half(hand: Hand, a, home: Path) -> str | None:
     python = shutil.which("python3", path=a.system_path) or "/usr/bin/python3"
     argv = ["sudo", "-u", a.controller, "-H", "env", f"PATH={own_path(home, a.system_path)}",
             python, str(scratch / "controller_account.py"), "--as-controller",
-            "--controller", a.controller, "--commit", a.commit, "--home", str(home),
-            "--system-path", a.system_path]
+            "--controller", a.controller, "--home", str(home), "--system-path", a.system_path]
+    argv += (["--trial", a.trial] if a.trial else
+             ["--release", a.release, "--checksum", a.checksum, "--source", a.source])
     if a.product_repo:
         local = Path(a.product_repo)
         argv += ["--product-repo", str(local.resolve()) if local.is_dir() else a.product_repo]
@@ -213,9 +231,13 @@ def without_account(hand: Hand, a) -> None:
     touch_id(hand, a)
     hand.begin("the controller's half", "not run, there is no account yet")
     hand.would(f"as {a.controller}: check that {', '.join(TOOLS)} are on the PATH")
-    source = a.product_repo or "the repository --product-repo names (a run needs that option)"
-    hand.would(f"as {a.controller}: clone {source} into {home / PRODUCT_DIR}, check out "
-               f"{a.commit}, make install")
+    if a.trial:
+        source = a.product_repo or "the repository --product-repo names (a run needs that option)"
+        hand.would(f"as {a.controller}: clone {source} into {home / PRODUCT_DIR}, check out "
+                   f"{a.trial}, make install")
+    else:
+        hand.would(f"as {a.controller}: install release {a.release} from {a.source}, checked "
+                   f"against the sha256 of its SHA256SUMS ({a.checksum})")
     hand.would(f"as {a.controller}: mkdir {home / '.config/fundament/secrets'}, mode 0700")
     hand.would(f"as {a.controller}: copy the hand scripts to {home / HAND_DIR}")
     what_is_left(hand, a, home, str(home / ".local/bin/fundament"))
@@ -254,6 +276,63 @@ def read_from(repo: str) -> list[str]:
     return [f"--upload-pack=git {allow} upload-pack"]
 
 
+def release_install(hand: Hand, a, fundament: str) -> None:
+    """The published release, unless the tool already says it is that one."""
+    line = hand.out([fundament, "--version"]) if Path(fundament).exists() else ""
+    if f"release v{a.release}, published wheels sha256:{a.checksum}," in line:
+        hand.say(f"as expected: fundament is installed from release {a.release}'s published "
+                 "wheels already")
+    elif hand.would(f"install release {a.release} from {a.source}"):
+        install(hand, a.release, a.checksum, a.source)
+        line = hand.out([fundament, "--version"])
+        hand.expect(f"release v{a.release}, published wheels sha256:{a.checksum}," in line,
+                    "fundament --version names the release and its checksum", line)
+
+
+def trial_install(hand: Hand, a, home: Path, fundament: str) -> None:
+    """A commit that is no release, built from a clone of the product."""
+    have = installed_commit(hand, fundament) if Path(fundament).exists() else None
+    if have and (a.trial.startswith(have) or have.startswith(a.trial)):
+        hand.say(f"as expected: fundament is installed at {have} already")
+        return
+    if not a.product_repo:
+        raise Stop("the trial commit is not installed and --product-repo is not given",
+                   "run the same command again, adding --product-repo and the URL or path of a "
+                   "product repository this account can read (`git remote get-url origin` in "
+                   "your product checkout prints its URL)")
+    checkout = home / PRODUCT_DIR
+    if hand.would(f"clone or fetch {a.product_repo} into {checkout}, check out {a.trial}, "
+                  "make install"):
+        if (checkout / ".git").is_dir():
+            origin = hand.out(["git", "-C", str(checkout), "remote", "get-url", "origin"])
+            hand.expect(hand.run(["git", "-C", str(checkout), "fetch", *read_from(origin),
+                                  "origin"]).returncode == 0, "git fetch")
+        else:
+            checkout.parent.mkdir(parents=True, exist_ok=True)
+            # --no-local: no hard link to a file the other account owns and can change.
+            clone = ["git", "clone", "--no-local", *read_from(a.product_repo), a.product_repo,
+                     str(checkout)]
+            hand.expect(hand.run(clone).returncode == 0, "git clone of the product",
+                        hint="the account needs read access to the repository: a path or a "
+                        "URL it can read")
+        hand.expect(hand.run(["git", "-C", str(checkout), "checkout", "--detach",
+                              a.trial]).returncode == 0, f"checkout of {a.trial}")
+        hand.expect(not hand.out(["git", "-C", str(checkout), "status", "--porcelain"]),
+                    "the product checkout is clean")
+        installed = hand.stream(["make", "install"], cwd=str(checkout)) == 0
+        hint = ""
+        if not installed:
+            python = (checkout / ".python-version").read_text().strip()
+            hint = (f"the install runs on Python {python} (the product's .python-version), "
+                    "taken from this account's PATH or uv's own directory and never "
+                    f"downloaded: in the operator's account, brew install python@{python}, "
+                    "then run this command again")
+        hand.expect(installed, "make install", hint=hint)
+        have = installed_commit(hand, fundament)
+        hand.expect(bool(have) and (a.trial.startswith(have) or have.startswith(a.trial)),
+                    f"fundament --version names commit {a.trial}", have or "no commit named")
+
+
 def controller_account_half(hand: Hand, a) -> None:
     home = Path(a.home)
     hand.begin("identity", "this is the controller account, at its own home")
@@ -271,53 +350,19 @@ def controller_account_half(hand: Hand, a) -> None:
                 "install them in the operator's account: brew install "
                 + " ".join(BREW.get(t, t) for t in missing if t in BREW))
 
-    hand.begin("release", f"fundament at commit {a.commit} (install-release.md)")
+    what = (f"fundament built from the trial commit {a.trial}" if a.trial
+            else f"fundament {a.release} from its published wheels")
+    hand.begin("release", f"{what} (install-release.md)")
     ask = ["uv", "tool", "dir", "--bin"]
     answer = hand.run(ask)
     bin_dir = answer.stdout.strip()
     if answer.returncode != 0 or not Path(bin_dir).is_absolute():
         raise unread(ask, answer)
     fundament = str(Path(bin_dir) / "fundament")
-    have = installed_commit(hand, fundament) if Path(fundament).exists() else None
-    if have and (a.commit.startswith(have) or have.startswith(a.commit)):
-        hand.say(f"as expected: fundament is installed at {have} already")
+    if a.trial:
+        trial_install(hand, a, home, fundament)
     else:
-        if not a.product_repo:
-            raise Stop("the release is not installed at the pinned commit and --product-repo "
-                       "is not given", "run the same command again, adding --product-repo and "
-                       "the URL or path of a product repository this account can read (`git "
-                       "remote get-url origin` in your product checkout prints its URL)")
-        checkout = home / PRODUCT_DIR
-        if hand.would(f"clone or fetch {a.product_repo} into {checkout}, check out {a.commit}, "
-                      "make install"):
-            if (checkout / ".git").is_dir():
-                origin = hand.out(["git", "-C", str(checkout), "remote", "get-url", "origin"])
-                hand.expect(hand.run(["git", "-C", str(checkout), "fetch", *read_from(origin),
-                                      "origin"]).returncode == 0, "git fetch")
-            else:
-                checkout.parent.mkdir(parents=True, exist_ok=True)
-                # --no-local: no hard link to a file the other account owns and can change.
-                clone = ["git", "clone", "--no-local", *read_from(a.product_repo), a.product_repo,
-                         str(checkout)]
-                hand.expect(hand.run(clone).returncode == 0, "git clone of the product",
-                            hint="the account needs read access to the repository: a path or a "
-                            "URL it can read")
-            hand.expect(hand.run(["git", "-C", str(checkout), "checkout", "--detach",
-                                  a.commit]).returncode == 0, f"checkout of {a.commit}")
-            hand.expect(not hand.out(["git", "-C", str(checkout), "status", "--porcelain"]),
-                        "the product checkout is clean")
-            installed = hand.stream(["make", "install"], cwd=str(checkout)) == 0
-            hint = ""
-            if not installed:
-                python = (checkout / ".python-version").read_text().strip()
-                hint = (f"the install runs on Python {python} (the product's .python-version), "
-                        "taken from this account's PATH or uv's own directory and never "
-                        f"downloaded: in the operator's account, brew install python@{python}, "
-                        "then run this command again")
-            hand.expect(installed, "make install", hint=hint)
-            have = installed_commit(hand, fundament)
-            hand.expect(bool(have) and (a.commit.startswith(have) or have.startswith(a.commit)),
-                        f"fundament --version names commit {a.commit}", have or "no commit named")
+        release_install(hand, a, fundament)
     hand.say(f"FUNDAMENT_BIN={fundament}")
 
     hand.begin("settings directory", "where the store's settings and checkout live")
@@ -339,8 +384,17 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--controller", required=True, help="the controller account's name")
-    parser.add_argument("--commit", required=True, help="the product commit the site pins")
-    parser.add_argument("--product-repo", help="a URL or path the controller account can clone")
+    what = parser.add_mutually_exclusive_group(required=True)
+    what.add_argument("--release", help="the release the site pins, three numbers: its published "
+                      "wheels are installed (with --checksum and --source)")
+    what.add_argument("--trial", metavar="COMMIT", help="a product commit that is no release: "
+                      "built from a clone of --product-repo")
+    parser.add_argument("--checksum", help="the site's release_sha256, the sha256 of the "
+                        "release's SHA256SUMS")
+    parser.add_argument("--source", help="the site's release_source, the address a release tag's "
+                        "files are under")
+    parser.add_argument("--product-repo", help="for --trial: a URL or path the controller "
+                        "account can clone")
     parser.add_argument("--create-account", action="store_true",
                         help="make the account with sysadminctl where it does not exist")
     parser.add_argument("--enable-touch-id-sudo", action="store_true",
@@ -353,14 +407,21 @@ def main() -> int:
     parser.add_argument("--home", help=argparse.SUPPRESS)
     system_path_option(parser)
     a = parser.parse_args()
+    if a.release and not (a.checksum and a.source):
+        parser.error("--release takes --checksum and --source, the site's release_sha256 and "
+                     "release_source")
+    if a.trial and (a.checksum or a.source):
+        parser.error("--trial builds from a commit and takes no --checksum or --source")
     refuse_agent()
     if a.as_controller:
         os.environ["PATH"] = own_path(Path(a.home), a.system_path)
         hand = Hand("controller-account", dry_run=a.dry_run, to_file=False)
         return hand.main(lambda: controller_account_half(hand, a))
     hand = Hand("controller-account", a.log_dir, a.dry_run)
-    hand.header({"controller": a.controller, "commit": a.commit, "product repo": a.product_repo,
-                 "create account": a.create_account, "touch id for sudo": a.enable_touch_id_sudo})
+    hand.header({"controller": a.controller, "release": a.release or f"TRIAL {a.trial}",
+                 "source": a.source, "product repo": a.product_repo,
+                 "create account": a.create_account,
+                 "touch id for sudo": a.enable_touch_id_sudo})
     return hand.main(lambda: operator_half(hand, a))
 
 

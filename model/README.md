@@ -310,6 +310,10 @@ converge's settings and the run state go by it), `realm?` (upper case; the domai
 case where the site states none, `doc/model/names.md#one-domain`),
 `release` (the exact product release the site runs on, three numbers, quoted,
 `"0.7.0"`; another shape is refused; `doc/converge/index.md#the-release-pin`),
+`release_sha256` and `release_source` (optional, quoted: the sha256 of the published release's
+SHA256SUMS, 64 lower-case digits, and the `https` address under which a release tag holds its
+files; a controller installs the release from them, `doc/operate/install-release.md`; another
+shape is refused),
 `timezone` (default `Etc/UTC`), `locale` (default `C.UTF-8`),
 `default_os` (an OS definition's key, the product's or the site's: the `os` of every
 host with `managed` that states none; `doc/model/hosts.md`),

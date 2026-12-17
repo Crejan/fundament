@@ -87,7 +87,10 @@ PLACE_WHEELS := collections/ansible_collections/fundament/workstation/roles/plac
 # (built after its role catalogue: the build hook refuses it otherwise), the store, the
 # runner (every collection, the host wheel inside fundament.linux and the vendored ones
 # included: built last) and the image builder. Beside them uv.lock as constraints:
-# `uv tool install` reads no lock, and would take the newest of the index, which no test ran.
+# `uv tool install` reads no lock, and would take the newest of the index, which no test ran;
+# and python-version, the interpreter the wheels were built on, so a controller without the
+# checkout knows what to install on. What lies in dist/ is what a release publishes, with a
+# SHA256SUMS over it (tools/probe/release.py).
 DIST := dist
 CONSTRAINTS = $(DIST)/constraints.txt
 
@@ -110,6 +113,7 @@ wheels: catalogue/roles collections/vendor kit ## Build the host wheel into the 
 	uv build --wheel --no-build-isolation --out-dir $(DIST) python/intake
 	uv export --quiet --frozen --all-packages --all-extras --no-dev --no-emit-workspace \
 		--output-file $(CONSTRAINTS)
+	cp .python-version $(DIST)/python-version
 
 # The operator's controller: the CLI wheel as a uv tool, with its docs extra (zensical, for
 # `fundament doc --serve`), the intake and iso wheels (their commands) and the model and store
@@ -146,6 +150,8 @@ install: install/operator install/interpreter wheels ## Install the CLI with its
 		--find-links $(DIST) --constraints $(CONSTRAINTS) \
 		--with $(DIST)/fundament_intake-*.whl --with $(DIST)/fundament_iso-*.whl \
 		"$(wildcard $(DIST)/fundament_cli-*.whl)[docs]"
+	@# A build is no install of published wheels, which tools/probe/install_release.py records.
+	rm -f "$$($(UV_OWN) uv tool dir)/fundament-cli/fundament-release.json"
 
 # Both checks run in a temporary directory of their own and are red where the run leaves anything
 # in it (leaves_nothing_in_the_temporary_directory; tools/leaves_nothing.py). The wrapper keeps the

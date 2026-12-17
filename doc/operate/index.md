@@ -66,7 +66,7 @@ It writes the operator each command complete: the directory, the command, what t
 | Rotate a secret | none in the site; `public/` for a pair | [rotate-secret.md](rotate-secret.md) | [../secret-store/index.md#slots-and-gates](../secret-store/index.md#slots-and-gates) | `providers.md` |
 | Rotate a shared directory client | none in the site | [rotate-shared-ldap-client.md](rotate-shared-ldap-client.md) | [../model/people.md#a-shared-client](../model/people.md#a-shared-client) | |
 | Change a site's base domain (operator; moves the store on each controller) | `site.yml` `base_domain` | [change-base-domain.md](change-base-domain.md) | [../secret-store/index.md#whose-store-it-is](../secret-store/index.md#whose-store-it-is) | |
-| Move the release pin | `site.yml`, `policy.lock` | [repin.md](repin.md) | [../converge/index.md#the-release-pin](../converge/index.md#the-release-pin) | |
+| Move the release pin | `site.yml` (`release`, `release_sha256`, `release_source`), `policy.lock` | [repin.md](repin.md) | [../converge/index.md#the-release-pin](../converge/index.md#the-release-pin) | |
 | Make a release (operator, on the Mac) | none in the site | [release.md#the-command](release.md#the-command) | [../converge/index.md#the-release-pin](../converge/index.md#the-release-pin) | |
 | Read a finding | none | [read-findings.md](read-findings.md) | [../model/index.md#loading](../model/index.md#loading), step 8 | |
 | See which hosts are in sync | none | [site-overview.md](site-overview.md) | [../converge/index.md#the-report](../converge/index.md#the-report) | |
@@ -80,7 +80,7 @@ It writes the operator each command complete: the directory, the command, what t
 | Converge one site from two controllers | none in the site | [new-controller.md#two-controllers-one-site](new-controller.md#two-controllers-one-site) | [../converge/index.md#the-run-lock](../converge/index.md#the-run-lock) | |
 | Reach a host by ssh (operator; an agent runs `fundament ssh-config` only) | none in the site | [new-controller.md#reach-a-host](new-controller.md#reach-a-host) | [../converge/index.md#fundament-ssh](../converge/index.md#fundament-ssh) | `~/.ssh/config`, `ssh-keygen -R` |
 | Place a file on a host or a guest (operator) | none in the site | [new-controller.md#reach-a-host](new-controller.md#reach-a-host) | [../converge/index.md#fundament-cp](../converge/index.md#fundament-cp) | `scp`, `pct push` |
-| Install the pinned release | none in the site | [install-release.md](install-release.md) | [../converge/index.md#installing-the-cli](../converge/index.md#installing-the-cli) | |
+| Install the pinned release | none in the site (reads `release`, `release_sha256` and `release_source` of `site.yml`) | [install-release.md](install-release.md) | [../converge/index.md#installing-the-cli](../converge/index.md#installing-the-cli) | |
 | First install of a site | the whole site, then `public/` | [first-install.md](first-install.md) | [../converge/index.md](../converge/index.md) | the boundary, the hermetic Ansible settings |
 | Take over a hand-made appliance | `hosts/<fw>.yml` | [appliance-takeover.md](appliance-takeover.md) | [../network.md#the-appliance](../network.md#the-appliance) | |
 | Put persons on a site's IKEv2 VPN | `segments.yml` `members`, `hosts/<fw>.yml` `opnsense_converge_areas` | [../network.md#vpn-client-certificates](../network.md#vpn-client-certificates), the first time [../network.md#the-first-vpn-of-a-site](../network.md#the-first-vpn-of-a-site) | [../model/segments.md#tunnels](../model/segments.md#tunnels) | WireGuard |

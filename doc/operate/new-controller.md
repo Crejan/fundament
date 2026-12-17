@@ -48,18 +48,23 @@ store open. The two accounts keep that session from reading the controller's fil
 before the script runs: `brew install git-crypt age uv python@3.14` (3.14 is what the product's `.python-version` names
 now; `git` and `make` come with the command line tools). `uv` has to be Homebrew's:
 one put under the operator's `~/.local/bin` by uv's own installer is not on the controller's PATH.
-The release is installed on the Python that `.python-version` names, never on the first `python3`
-(Apple's 3.9); the script's `make install` step stops where it is missing and says so
-([install-release.md](install-release.md#build-and-install)).
+The release is installed on the Python that its `python-version` file names, never on the first
+`python3` (Apple's 3.9); the install step stops where it is missing and says so
+([install-release.md](install-release.md#install-the-published-release)).
 
 **Run it.** A hand step of more than one command is a script with its checks, its cleanup and one
-log. In the operator's own account, as an administrator, in the product's checkout at the commit
-the site pins, on the Mac (the interpreter is the command line tools' `python3`):
+log. In the operator's own account, as an administrator, in a checkout of the product at the
+release the site pins, on the Mac (the interpreter is the command line tools' `python3`), with
+the values of the site's `site.yml`:
 
 ```
-python3 tools/probe/controller_account.py --controller <controller> --commit <the product commit the site pins> \
-    --product-repo <url or path of the product's repository> [--dry-run]
+python3 tools/probe/controller_account.py --controller <controller> --release <release> \
+    --checksum <release_sha256> --source <release_source> [--dry-run]
 ```
+
+A trial run of a state that is no release builds it instead, from a clone of the product:
+`--trial <commit> --product-repo <url or path of the product's repository>` in place of the three
+release options.
 
 `--dry-run` checks everything and says what it would change (`would: ...`); where the account does
 not exist yet it says how it would be made, names the later steps it cannot check without it, and
@@ -83,8 +88,9 @@ What the script does:
    (`<controller>` below), its home mode 0700 (`chmod 700` through `sudo` where it is not), and
    `sudo -u <controller> -H true` works. By hand: System Settings, Users & Groups, Add User, a
    standard account, no Apple Account.
-2. In that account it installs the release the site pins ([install-release.md](install-release.md):
-   a checkout of the product at the commit, `make install`), checks that `git`, `make`, `uv`,
+2. In that account it installs the release the site pins from its published wheels, against the
+   checksum the site pins ([install-release.md](install-release.md#install-the-published-release);
+   with `--trial`, a clone of the product at the commit and `make install`), checks that `git`, `make`, `uv`,
    `git-crypt`, `age` and the ssh tools are on the path (a missing one is named with its `brew
    install` for the operator's account), makes the settings directory, and copies the hand scripts
    to `~/.local/share/fundament/hand/` there. What it runs there gets the system's `python3` and

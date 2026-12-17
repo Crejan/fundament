@@ -19,12 +19,21 @@ was left done:
   4. main moves to the candidate by fast-forward and is pushed
   5. one question, answered by typing the tag's name; a pushed tag is not taken back. Then the
      annotated tag is made on the commit step 3 showed, and pushed
-  6. the build once more: `fundament --version` now says the release
+  6. the build once more, the release's own: `fundament --version` now says the release, and
+     its files get a SHA256SUMS. The checksum of that one file is the release's anchor: the
+     annotated tag is made again with it in its message and only then pushed, so the tag
+     names exactly the files that were built and a checkout that has the tag has the checksum
+     (nothing is committed to main for it, which would leave main ahead of agent/main)
+  7. the upload to GitHub with the GitHub CLI: a draft with the wheels, constraints.txt,
+     python-version and SHA256SUMS, fetched back and compared, then published. A failed upload
+     leaves the tag as it is, names the command to repeat, and keeps the built files
+     (reproducibility is not assumed: the tag's checksum is of these bytes)
 
 A run again goes on where the last one stopped; each step first looks at what is there and says
 "already" for what is done. Nothing runs on this Mac but the build and `--version` of the built
-tool: the full check ran in the guest. What the end prints is the lines to send to the mayor, and
-its last line is the log's path (one log under ~/Library/Logs/fundament/, no secret in it).
+tool: the full check ran in the guest. What the end prints is the lines to send to the mayor and
+the two values a site pins (`release_sha256`, `release_source`), and its last line is the log's
+path (one log under ~/Library/Logs/fundament/, no secret in it).
 
 Stdlib only and Python 3.9 (the command line tools' `python3`), handlib.py beside it. Exit 0: the
 release is tagged and pushed and the build says so; 1: a step stopped.
@@ -33,6 +42,7 @@ release is tagged and pushed and the build says so; 1: a step stopped.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import shutil
 import sys
@@ -40,15 +50,26 @@ import tempfile
 from pathlib import Path
 
 from handlib import LOG_DIR, Hand, Stop, passwd_home, refuse_agent
+from install_release import SUMS, names
 
 TOP = Path(__file__).resolve().parents[2]
 ZERO = "0" * 40
 VERSION_LINE = re.compile(r'^version = "(\d+\.\d+\.\d+)"$', re.M)
+# The line of the tag's message that is the release's anchor, read by whoever has the tag.
+TAG_LINE = "published wheels sha256:"
+TAG_CHECKSUM = re.compile(rf"^{TAG_LINE}([0-9a-f]{{64}})$", re.M)
+GITHUB = re.compile(r"(?:https://github\.com/|ssh://git@github\.com/|git@github\.com:)"
+                    r"([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$")
+KEPT = Path("Library/Caches/fundament")
 
 
 class Release:
-    def __init__(self, hand: Hand, remote: str):
+    def __init__(self, hand: Hand, remote: str, repo: str, keep: Path | None):
         self.hand, self.remote = hand, remote
+        self.repo = repo  # OWNER/NAME on GitHub, given or found in the remote's address
+        self.keep_base = keep
+        self.keep = Path()  # the release's files, kept until the upload is done
+        self.checksum = ""  # sha256 of the SHA256SUMS of the release's files
         self.work = Path()  # the run's own directory, removed at the end
         self.left = "nothing was pushed or tagged"
         self.version = ""
@@ -98,21 +119,31 @@ class Release:
             self.main_moves(shown)
             self.tagged(shown)
             self.built_again()
+            self.tag_pushed(shown)
+            self.uploaded()
         except Stop:
             hand.say(f"left: {self.left}")
             raise
+        shutil.rmtree(self.keep, ignore_errors=True)
         hand.begin("report")
-        hand.say("The release is tagged, pushed and built. Send this to the mayor:")
+        hand.say("The release is tagged, pushed, built and published. Send this to the mayor:")
         hand.say(f"version: {self.version}")
         hand.say(f"tag: {self.tag}")
         hand.say(f"commit: {self.sha}")
+        hand.say("A site pins the release in its site.yml with these two lines, the checksum "
+                 "being the one of this run and nothing a download shows:")
+        hand.say(f"release_sha256: \"{self.checksum}\"", plain=True)
+        hand.say(f"release_source: \"https://github.com/{self.repo}/releases/download\"")
         hand.say("This checkout stays at the release's commit; nothing else of it was changed.")
 
     def checkout(self) -> None:
         hand = self.hand
         hand.begin("checkout")
-        for tool in ("git", "make", "uv"):
-            hand.expect(shutil.which(tool) is not None, f"{tool} is on the PATH")
+        for tool in ("git", "make", "uv", "gh"):
+            hand.expect(shutil.which(tool) is not None, f"{tool} is on the PATH",
+                        hint="gh is the GitHub CLI (brew install gh, then gh auth login): the "
+                        "upload needs it, and nothing is pushed before it is there"
+                        if tool == "gh" else "")
         top = self.git("rev-parse", "--show-toplevel").stdout.strip()
         hand.expect(top != "" and Path(top).resolve() == TOP, f"{TOP} is a git checkout")
         pyproject = TOP / "pyproject.toml"
@@ -123,6 +154,12 @@ class Release:
                     self.git("status", "--short").stdout.strip().replace("\n", " / "),
                     "commit or remove them: the build records a changed file and no release "
                     "can be made from it")
+        if not self.repo:
+            found = GITHUB.match(self.git("remote", "get-url", self.remote).stdout.strip())
+            hand.expect(found is not None, f"the remote {self.remote} names a repository on "
+                        "github.com", "", "give it with --repo OWNER/NAME")
+            self.repo = found.group(1)
+        hand.say(f"repository on GitHub: {self.repo}")
 
     def candidate(self) -> None:
         hand = self.hand
@@ -138,6 +175,7 @@ class Release:
         hand.expect(found is not None, "pyproject.toml carries a version of three numbers")
         self.version = found.group(1)
         self.tag = f"v{self.version}"
+        self.keep = (self.keep_base or passwd_home() / KEPT) / f"release-{self.tag}"
         hand.say(f"candidate: {self.sha} ({self.git('log', '-1', '--format=%s').stdout.strip()})")
         hand.say(f"version: {self.version}, tag: {self.tag}")
         for where, tagged in (("here", self.rev(f"refs/tags/{self.tag}")),
@@ -156,11 +194,10 @@ class Release:
                         "main moves only forward: what main holds that agent/main does not is "
                         "the operator's to sort out before a release")
 
-    def build(self, name: str) -> str:
-        """`make wheels` into a directory of the run and the version line of the built tool,
-        run from there without installing it."""
+    def build(self, dist: Path) -> str:
+        """`make wheels` into `dist` and the version line of the built tool, run from there
+        without installing it."""
         hand = self.hand
-        dist = self.work / name
         code = hand.stream(["make", "-C", str(TOP), "wheels", f"DIST={dist}"])
         hand.expect(code == 0, "the wheels build", f"make exited {code}")
         wheels = sorted(dist.glob(f"fundament_cli-{self.version}-*.whl"))
@@ -182,7 +219,7 @@ class Release:
         if self.rev(f"refs/tags/{self.tag}") == self.sha:
             hand.say(f"already: {self.tag} is made here; the build before the tag is not repeated")
             return self.sha
-        line = self.build("dist-candidate")
+        line = self.build(self.work / "dist-candidate")
         want = (f"fundament {self.version} (not a release: no tag {self.tag}; "
                 f"built from {self.sha})")
         hand.expect(line == want, "the built tool names the candidate and why it is no release",
@@ -219,11 +256,15 @@ class Release:
                     done.stderr.strip())
         self.left = "main was moved and pushed to the candidate; no tag was made"
 
+    def pushed(self) -> bool:
+        return self.remote_ref(f"refs/tags/{self.tag}") == self.sha
+
     def tagged(self, shown: str) -> None:
+        """The question and the tag here. It is pushed only after the build that follows, with
+        the checksum of that build in its message."""
         hand = self.hand
         hand.begin("tag", f"{self.tag} on the commit that was built and shown")
-        pushed = self.remote_ref(f"refs/tags/{self.tag}") == self.sha
-        if pushed:
+        if self.pushed():
             hand.say(f"already: {self.tag} is at {self.remote} on the candidate")
             return
         self.still_shown(shown)
@@ -235,25 +276,158 @@ class Release:
                     f"{answer!r}: nothing was tagged or pushed")
         if self.rev(f"refs/tags/{self.tag}") == shown:
             hand.say(f"already: {self.tag} is made here")
-        else:
-            done = self.git("tag", "-a", self.tag, shown, "-m", f"fundament {self.version}",
-                            show=True)
-            hand.expect(done.returncode == 0, f"{self.tag} is made on {shown}",
-                        done.stderr.strip())
-            self.left = f"{self.tag} was made here and is not pushed; main was pushed"
+            return
+        done = self.git("tag", "-a", self.tag, shown, "-m", f"fundament {self.version}",
+                        show=True)
+        hand.expect(done.returncode == 0, f"{self.tag} is made on {shown}", done.stderr.strip())
+        self.left = f"{self.tag} was made here and is not pushed; main was pushed"
+
+    # -- the release's files -----------------------------------------------------------
+
+    def sums_of(self, directory: Path) -> str:
+        """The SHA256SUMS text of the files in `directory`, which must be the release's own."""
+        files = sorted(item.name for item in directory.iterdir() if item.name != SUMS)
+        self.hand.expect(files == names(self.version),
+                         "the build left the files of a release and nothing else",
+                         "it left " + ", ".join(files),
+                         f"a release has {', '.join(names(self.version))}")
+        return "".join(f"{hashlib.sha256((directory / name).read_bytes()).hexdigest()}  {name}\n"
+                       for name in files)
+
+    def tag_checksum(self) -> str:
+        """The checksum in the message of the tag as this checkout has it, or ''."""
+        done = self.git("tag", "-l", "--format=%(contents)", self.tag)
+        found = TAG_CHECKSUM.search(done.stdout)
+        return found.group(1) if found else ""
+
+    def built_again(self) -> None:
+        hand = self.hand
+        hand.begin("release build", "the build after the tag says it is the release, and its "
+                   "files get a SHA256SUMS")
+        if self.pushed():
+            # The tag names these bytes and a build is not assumed to make them again.
+            if not self.rev(f"refs/tags/{self.tag}"):
+                self.git("fetch", self.remote, f"refs/tags/{self.tag}:refs/tags/{self.tag}")
+            self.checksum = self.tag_checksum()
+            hand.expect(self.checksum != "", f"{self.tag} carries the checksum of its wheels",
+                        "its message has none", "it was not made by this script: nothing of it "
+                        "is published from here")
+            kept = self.keep / SUMS
+            if not self.keep.is_dir():
+                hand.say("already: the release was built; its kept files are gone (a finished "
+                         "release removes them), so GitHub is the one to check")
+                return
+            hand.expect(kept.is_file()
+                        and hashlib.sha256(kept.read_bytes()).hexdigest() == self.checksum
+                        and kept.read_text() == self.sums_of(self.keep),
+                        f"the files kept in {self.keep} are the ones {self.tag} names",
+                        "they are not those", f"{self.tag} is pushed and its checksum is of the "
+                        "build that was made then; remove the kept directory only if the "
+                        "release is on GitHub, else a release is not made again: raise the "
+                        "version in a commit of its own")
+            hand.say("already: the release was built; its files are kept")
+            return
+        line = self.build(self.keep)
+        want = f"fundament {self.version} (release {self.tag}, built from {self.sha})"
+        hand.expect(line == want, "`fundament --version` names the release",
+                    f"it printed: {line}; expected: {want}")
+        text = self.sums_of(self.keep)
+        (self.keep / SUMS).write_text(text, encoding="ascii")
+        self.checksum = hashlib.sha256(text.encode("ascii")).hexdigest()
+        hand.say(f"{SUMS} of {len(text.splitlines())} files, sha256:{self.checksum}", plain=True)
+
+    def tag_pushed(self, shown: str) -> None:
+        hand = self.hand
+        hand.begin("tag pushed", f"{self.tag} carries the checksum of the release's files and "
+                   "is pushed")
+        if self.pushed():
+            hand.say(f"already: {self.tag} is at {self.remote}")
+            return
+        self.still_shown(shown)
+        done = self.git("tag", "-a", "-f", self.tag, shown, "-m", f"fundament {self.version}",
+                        "-m", TAG_LINE + self.checksum, show=True)
+        hand.expect(done.returncode == 0, f"{self.tag} carries the checksum", done.stderr.strip())
         done = self.git("push", self.remote, f"refs/tags/{self.tag}", show=True)
         hand.expect(done.returncode == 0, f"{self.tag} is pushed", done.stderr.strip())
         hand.expect(self.remote_ref(f"refs/tags/{self.tag}") == shown,
                     f"{self.tag} at {self.remote} is on {shown}")
-        self.left = f"{self.tag} is pushed and stays; only the build after it differs"
+        self.left = (f"{self.tag} is pushed and stays; the release is not on GitHub, the built "
+                     f"files are kept in {self.keep}")
 
-    def built_again(self) -> None:
+    # -- GitHub ------------------------------------------------------------------------
+
+    def gh(self, *args: str, cwd: Path | None = None):
+        return self.hand.run(["gh", *args], cwd=str(cwd or self.work),
+                             env={"GH_PROMPT_DISABLED": "1"})
+
+    def fetched_back(self) -> None:
+        """The release's assets, downloaded again from GitHub: a Stop unless they are the files
+        of a release and nothing else, SHA256SUMS is the one this release is anchored to and
+        every file has the digest it names. What a controller checks, from the other side."""
         hand = self.hand
-        hand.begin("release build", "the build after the tag says it is the release")
-        line = self.build("dist-release")
-        want = f"fundament {self.version} (release {self.tag}, built from {self.sha})"
-        hand.expect(line == want, "`fundament --version` names the release",
-                    f"it printed: {line}; expected: {want}")
+        back = self.work / "uploaded"
+        shutil.rmtree(back, ignore_errors=True)
+        done = self.gh("release", "download", self.tag, "--repo", self.repo, "--dir", str(back))
+        hand.expect(done.returncode == 0, "the files are fetched back from GitHub",
+                    done.stderr.strip())
+        got = sorted(item.name for item in back.iterdir())
+        hand.expect(got == sorted([*names(self.version), SUMS]),
+                    "GitHub holds the release's files and nothing else", "it holds "
+                    + ", ".join(got))
+        sums = (back / SUMS).read_bytes()
+        hand.expect(hashlib.sha256(sums).hexdigest() == self.checksum,
+                    f"{SUMS} on GitHub is the one {self.tag} carries the checksum of")
+        for line in sums.decode("ascii").splitlines():
+            digest, _, name = line.partition("  ")
+            hand.expect(hashlib.sha256((back / name).read_bytes()).hexdigest() == digest,
+                        f"{name} on GitHub has the digest {SUMS} names")
+
+    def uploaded(self) -> None:
+        hand = self.hand
+        again = (f"git switch --detach agent/main && make release (it goes on here, with the "
+                 f"files kept in {self.keep})")
+        hand.begin("upload", f"{self.tag} is a published release of {self.repo} with the "
+                   "files that were built")
+        self.left = (f"{self.tag} is pushed and stays; the release is not complete on GitHub, "
+                     f"the built files are kept in {self.keep}; repeat the upload: {again}")
+        done = self.gh("api", "--paginate", f"repos/{self.repo}/releases?per_page=100", "--jq",
+                       '.[] | .tag_name + " " + (.draft | tostring)')
+        hand.expect(done.returncode == 0, f"the releases of {self.repo} are read",
+                    done.stderr.strip())
+        state = dict(line.split(" ", 1) for line in done.stdout.split("\n") if " " in line)
+        if state.get(self.tag) == "false":
+            self.fetched_back()
+            hand.say(f"already: {self.tag} is published on GitHub with the built files")
+            return
+        if self.tag in state:
+            hand.say(f"a draft {self.tag} is on GitHub: its files are checked, then it is "
+                     "published")
+        else:
+            hand.expect((self.keep / SUMS).is_file(), f"the built files are kept in {self.keep}",
+                        "they are not", f"{self.tag} is pushed and not on GitHub, and its "
+                        "checksum is of bytes that are gone: raise the version in a commit of "
+                        "its own")
+            files = [*names(self.version), SUMS]
+            notes = self.work / "notes.md"
+            notes.write_text(f"fundament {self.version}, built from {self.sha}.\n\n"
+                             f"    sha256:{self.checksum}\n\nThe sha256 is of SHA256SUMS, "
+                             "which names every other file; a controller installs from it "
+                             "(doc/operate/install-release.md).\n", encoding="ascii")
+            made = self.gh("release", "create", self.tag, *files, "--repo", self.repo,
+                           "--draft", "--verify-tag", "--title", self.tag,
+                           "--notes-file", str(notes), cwd=self.keep)
+            hand.expect(made.returncode == 0, f"the draft of {self.tag} is made whole",
+                        made.stderr.strip(), f"if a draft is left: gh release delete {self.tag} "
+                        f"--repo {self.repo}, then {again}")
+        self.fetched_back()
+        edit = self.gh("release", "edit", self.tag, "--repo", self.repo, "--draft=false")
+        hand.expect(edit.returncode == 0, f"{self.tag} is published", edit.stderr.strip())
+        view = self.gh("release", "view", self.tag, "--repo", self.repo, "--json",
+                       "isDraft,url", "--jq", '(.isDraft | tostring) + " " + .url')
+        hand.expect(view.returncode == 0 and view.stdout.startswith("false "),
+                    f"GitHub says {self.tag} is published", view.stderr.strip() or view.stdout)
+        hand.say(view.stdout.strip().split(" ", 1)[1])
+        self.left = f"{self.tag} is pushed and published"
 
 
 def main() -> int:
@@ -261,6 +435,10 @@ def main() -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--remote", default="origin",
                         help="the remote main and the tag are pushed to (default %(default)s)")
+    parser.add_argument("--repo", default="", help="OWNER/NAME of the repository on GitHub that "
+                        "has the release (default: the one the remote's address names)")
+    parser.add_argument("--keep-dir", type=Path, help="where the built files are kept until "
+                        "the upload is done (default ~/Library/Caches/fundament)")
     parser.add_argument("--log-dir", type=Path, help="this run's log (default "
                         "~/Library/Logs/fundament)")
     a = parser.parse_args()
@@ -268,7 +446,7 @@ def main() -> int:
     log_dir = a.log_dir.resolve() if a.log_dir else passwd_home() / LOG_DIR
     hand = Hand("release", log_dir)
     hand.header({"checkout": TOP, "remote": a.remote})
-    return hand.main(Release(hand, a.remote).body)
+    return hand.main(Release(hand, a.remote, a.repo, a.keep_dir).body)
 
 
 if __name__ == "__main__":

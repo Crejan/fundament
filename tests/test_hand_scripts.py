@@ -31,7 +31,8 @@ PROBE = Path(__file__).resolve().parents[1] / "tools" / "probe"
 ACCOUNT = PROBE / "controller_account.py"
 CLOSING = PROBE / "store_closing.py"
 CHECK = PROBE / "controller_check.py"
-SCRIPTS = ["handlib.py", "controller_account.py", "store_closing.py", "controller_check.py"]
+SCRIPTS = ["handlib.py", "controller_account.py", "install_release.py", "store_closing.py",
+           "controller_check.py"]
 TOUCH = PROBE / "touch_probe.py"
 END = PROBE / "store_end.py"
 READING = PROBE / "path_reading.py"
@@ -59,7 +60,7 @@ def product_repo(mac: Mac) -> tuple[Path, str]:
 
 def account_args(mac: Mac, *extra: str) -> list[str]:
     repo, commit = product_repo(mac)
-    return ["--controller", "ctl", "--commit", commit, "--product-repo", str(repo),
+    return ["--controller", "ctl", "--trial", commit, "--product-repo", str(repo),
             "--log-dir", str(mac.log_dir), "--pam-file", str(mac.pam),
             "--system-path", mac.system_path, *extra]
 
@@ -76,7 +77,7 @@ def test_the_scripts_run_on_the_python_macos_ships(script):
 
 
 @pytest.mark.parametrize("script,args", [
-    (ACCOUNT, ["--controller", "ctl", "--commit", "abcdef1"]),
+    (ACCOUNT, ["--controller", "ctl", "--trial", "abcdef1"]),
     (CLOSING, ["--key", "site.example.org"]),
     (CHECK, ["--controller", "ctl", "--site", ".", "--checkout", "/x"]),
     (TOUCH, []),

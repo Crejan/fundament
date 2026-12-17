@@ -132,6 +132,10 @@ AUTOMATION_KEY = "site/automation-key"
 _REALM = re.compile(r"[A-Z0-9]([A-Z0-9-]*[A-Z0-9])?(\.[A-Z0-9]([A-Z0-9-]*[A-Z0-9])?)+")
 # cli-iface: the release pin, the exact release of the product, quoted ("0.7.0").
 RELEASE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+# The sha256 of the SHA256SUMS of the published release, which the operator's release run prints,
+# and the address a release tag's files are under: where a controller installs the pin from.
+RELEASE_SHA256 = re.compile(r"[0-9a-f]{64}")
+RELEASE_SOURCE = re.compile(r"https://[^\s?#]+")
 
 
 def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
@@ -141,9 +145,9 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
     data = read_yaml(path)
     where = f"site {site_dir.name}"
     if not c.mapping(data, where, ("name", "base_domain", "release"),
-                     ("realm", "timezone", "locale", "contact", "mirrors", "providers", "secrets",
-                      "shared_slots", "controller", "search", SITE_ROLES, "policy",
-                      "default_os")):
+                     ("release_sha256", "release_source", "realm", "timezone", "locale",
+                      "contact", "mirrors", "providers", "secrets", "shared_slots", "controller",
+                      "search", SITE_ROLES, "policy", "default_os")):
         return None
     name = c.text(data, "name", where)
     if name and not SITE_NAME.fullmatch(name):
@@ -195,6 +199,10 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
         release = None
     else:
         release = c.text(data, "release", where, pattern=RELEASE)
+    # Read by the controller's install scripts before `fundament` exists (they find it in the
+    # file); the load only refuses what they would take for a value.
+    c.text(data, "release_sha256", where, default=None, pattern=RELEASE_SHA256)
+    c.text(data, "release_source", where, default=None, pattern=RELEASE_SOURCE)
     return SiteInfo(
         name=name or site_dir.name,
         base_domain=base_domain, realm=realm, redundant=tuple(redundant),

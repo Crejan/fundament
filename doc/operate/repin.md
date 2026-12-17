@@ -3,7 +3,9 @@
 *Task.*
 
 `site.yml` `release` names the exact product release the site runs on, the version of
-`fundament --version`, quoted (`release: "0.7.0"`). `converge`, `play` and every verb that opens
+`fundament --version`, quoted (`release: "0.7.0"`); from 0.8.0 `release_sha256` and
+`release_source` beside it say where a controller installs that release from and what it must
+find there. `converge`, `play` and every verb that opens
 the store or reaches a host refuse another version, and the same version from a build that is
 no release, with exit 2 before the store opens; `check` lists it as a `release:` line. To run
 the site on another fundament state on purpose, `fundament --other-release <command> ...` goes
@@ -12,7 +14,7 @@ on and warns, in its first and last line and in its record. Nothing moves the pi
 
 ## Files
 
-- `site.yml` `release`, quoted.
+- `site.yml` `release`, quoted, and from 0.8.0 `release_sha256` and `release_source`.
 - `policy.lock`, as the new release renders the rules.
 - Whatever the new release reads differently: a renamed role in `catalogue/profiles.yml` and in
   host, hardware and CPU `params` is refused at load by its old name
@@ -25,7 +27,7 @@ In this order, with the new release installed on the controller
 
 | Command | Expect |
 |---|---|
-| `fundament --version` | the new release and the commit it was built from: `fundament <version> (release v<version>, built from <commit>)` |
+| `fundament --version` | the new release and the commit it was built from: `fundament <version> (release v<version>, published wheels sha256:<release_sha256>, built from <commit>)` for the installed published release (a build at the tag leaves out the middle part) |
 | `fundament check` | a `release:` line naming the pin and the installed version; every `model:` line is a change the site must adapt to; every new `finding:` line is something the new release refuses on a host ([read-findings.md](read-findings.md)) |
 | `fundament flows` | per host the rules the new release adds, removes or widens, and the appliance's; review each |
 | `fundament flows --apply` | `written: policy.lock` |
@@ -51,6 +53,31 @@ to the new one. These notes are the changelog a site reads; nothing is generated
 ([release.md](release.md)).
 
 ## 0.8.0
+
+### A release is installed from its published wheels
+
+A release has its wheels on GitHub under its tag, and a controller installs them there instead of
+building from the tag. The site pins what makes them trustworthy: two lines of `site.yml` beside
+`release`, both quoted, which the operator's release run prints at its end:
+
+```yaml
+release: "0.8.0"
+release_sha256: "<the sha256 of the release's SHA256SUMS, 64 digits>"
+release_source: "https://<the address under which the release tags hold their files>"
+```
+
+Nothing refuses a site without them, and a trial run that builds a state that is no release
+states neither. A controller that installs the pinned release needs both: the install refuses a
+SHA256SUMS that is not the pinned one, a file that does not match it and any file it does not
+name ([install-release.md](install-release.md#install-the-published-release)). What a site does
+once for 0.8.0:
+
+| Who | Step |
+|---|---|
+| operator | after the release run: copy its two lines into `site.yml`, commit with the pin |
+| operator | on a controller: the controller account's set-up with `--release`, `--checksum` and `--source` of the site ([new-controller.md](new-controller.md)), or `install_release.py` with the same three values; `fundament --version` then says `published wheels sha256:<release_sha256>` |
+| operator | a trial of a state that is no release keeps `--trial <commit>`, which builds as before |
+| the site's hand scripts | pass `--release`, `--checksum`, `--source` read from `site.yml` where they passed `--commit` of the pin; `--trial` where they ran a trial |
 
 ### The mesh's management is converged from the model (`network.mesh_converge`)
 

@@ -35,7 +35,8 @@ from pathlib import Path
 
 # Beside the script, in this order: what the controller account's set-up installs for the
 # account's own use (store_closing.py runs there).
-SCRIPTS = ("handlib.py", "controller_account.py", "store_closing.py", "controller_check.py")
+SCRIPTS = ("handlib.py", "controller_account.py", "install_release.py", "store_closing.py",
+           "controller_check.py")
 LOG_DIR = Path("Library/Logs/fundament")
 # After the account's own bin: the system's directories, then Homebrew's, for what macOS has
 # none of (git-crypt, age, uv), so nothing there stands in for a system program. What an
@@ -171,8 +172,9 @@ class Hand:
 
     # -- the log -----------------------------------------------------------------------
 
-    def say(self, text: str = "") -> None:
-        for old, new in CUTS:
+    def say(self, text: str = "", *, plain: bool = False) -> None:
+        """`plain`: not cut, for a public value wanted whole (a release's checksum)."""
+        for old, new in () if plain else CUTS:
             text = old.sub(new, text)
         if self.file:
             self.file.write(text + "\n")

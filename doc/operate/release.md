@@ -14,12 +14,17 @@ what it shows, and how a site takes the release. The decision:
 - The middle number rises with a release that asks something of a site (model, findings, lock, a
   hand step), the last with one that asks nothing. A change that asks something of a site writes
   its note under the number the tree carries, in [repin.md](repin.md#what-a-repin-brings).
-- A release is the tag `v<version>` on `main`, on the commit the operator built and saw. A
-  controller builds from the tag as before (`make install`,
-  [install-release.md](install-release.md#build-and-install)); no built wheel is kept and no
-  run on a hosting service is needed. `fundament --version` says whether a build is the release:
-  `fundament 0.7.0 (release v0.7.0, built from <commit>)`, or `(not a release: <why>; built from
-  <commit>)`.
+- A release is the tag `v<version>` on `main`, on the commit the operator built and saw, and a
+  GitHub release of that tag with the wheels the operator built, `constraints.txt`,
+  `python-version` and a `SHA256SUMS` over them. The tag's message carries the sha256 of that
+  SHA256SUMS (`published wheels sha256:<64 digits>`): it is the anchor a site pins, and it comes
+  from the operator's own build, never from a download. A controller installs the published
+  wheels against it ([install-release.md](install-release.md#install-the-published-release)); a
+  build from a checkout (`make install`) is for a trial and for the guest. The decision:
+  [../adr/a-release-carries-its-wheels-on-github-and-a-site-pins-their-checksum.md](../adr/a-release-carries-its-wheels-on-github-and-a-site-pins-their-checksum.md).
+  `fundament --version` says what a tool is: `fundament 0.8.0 (release v0.8.0, published wheels
+  sha256:<64 digits>, built from <commit>)` for the installed published release, `(release v0.8.0,
+  built from <commit>)` for a build at the tag, or `(not a release: <why>; built from <commit>)`.
 
 ## Who does what
 
@@ -39,9 +44,11 @@ In the operator's own account on the Mac, in the root of the product's checkout,
 git switch --detach agent/main && make release
 ```
 
-It takes no value. It needs `git`, `make` and `uv` on the `PATH`, the Python that
-`.python-version` names ([install-release.md](install-release.md#build-and-install)) and the
-network for the build; the build takes minutes. The first half of the command makes the script
+It takes no value. It needs `git`, `make`, `uv` and `gh` (the GitHub CLI, logged in as the
+operator: `brew install gh`, `gh auth login`) on the `PATH`, the Python that `.python-version`
+names ([install-release.md](install-release.md#build-and-install)) and the network for the build;
+the build takes minutes. The repository on GitHub is the one the checkout's remote `origin` names
+(`--repo OWNER/NAME` for another). The first half of the command makes the script
 the candidate's own; the script stops where the checkout is not at `agent/main`.
 
 What a run prints, one heading per step, `as expected: ...` per check, the last line the log's
@@ -53,25 +60,37 @@ path:
 | `candidate` | `agent/main` is the commit checked out; the version is read from the tree; `v<version>` is on no other commit here or at `origin`; `main` here and at `origin` can move forward to the candidate |
 | `build` | `make wheels` builds the candidate into a directory of the run; the built tool, run from there without installing it, prints `fundament <version> (not a release: no tag v<version>; built from <commit>)` with that commit: not a release, for the one right reason |
 | `main` | `main` moves to the candidate by fast-forward, here and at `origin` |
-| `tag` | it says that a pushed tag is not taken back and asks once: type the tag's name (`v<version>`). Then the annotated tag is made on the commit the build showed and pushed. Where the checkout, `agent/main` or `main` moved since the build, or a file changed, it stops and tags nothing |
-| `release build` | the build once more; the built tool now prints `fundament <version> (release v<version>, built from <commit>)` |
-| `report` | the three lines for the mayor: `version`, `tag`, `commit` |
+| `tag` | it says that a pushed tag is not taken back and asks once: type the tag's name (`v<version>`). Then the annotated tag is made here on the commit the build showed. Where the checkout, `agent/main` or `main` moved since the build, or a file changed, it stops and tags nothing |
+| `release build` | the build once more, into `~/Library/Caches/fundament/release-v<version>`; the built tool now prints `fundament <version> (release v<version>, built from <commit>)`; the directory holds exactly the release's files, and the script writes the `SHA256SUMS` over them and prints its sha256 |
+| `tag pushed` | the tag is made again with `published wheels sha256:<that sha256>` in its message, on the same commit, and pushed |
+| `upload` | with `gh`: a draft release of the tag with the files, fetched back and checked against the tag's checksum and the digests of SHA256SUMS, then published |
+| `report` | the three lines for the mayor (`version`, `tag`, `commit`) and the two lines a site pins, `release_sha256` and `release_source` |
 
 Anything that differs is `STOPPED at "<step>": <reason>` as the log's last line, with `left:` above
 it saying what was done (nothing pushed; `main` pushed; the tag pushed). A second run goes on where
 the first stopped and says `already: ...` for every step that is done. A tag is not made again for
 a version that is tagged: raise the version in a commit of its own, land it, sync, run again.
 
+A failed upload leaves the tag pushed, as it is, and keeps the built files, because a build is not
+assumed to make the same bytes again and the tag's checksum is of these. `left:` then names the
+command that repeats it, which is the command above: the run finds the tag, checks the kept files
+against it and goes on at `upload`. A release whose upload did not happen is told apart by that
+step: `already: ... is published on GitHub with the built files` where it did, a draft or nothing
+where it did not. A run that finds the tag pushed, the kept files gone and the release not on
+GitHub stops: the checksum names bytes that no longer exist, and the version is raised.
+
 The log is one file, `~/Library/Logs/fundament/release-<time>-<pid>.log`; it holds no secret. Send
-the mayor the three lines of the `report` step; the log only where a step stopped. The checkout
+the mayor the lines of the `report` step; the log only where a step stopped. The checkout
 stays at the release's commit, detached.
 
 ## What stays unverified on macOS
 
-The script's flow (its refusals, its order, the tag only on the commit that was shown) is tested
-in the guest against a bare repository as `origin`, with a stand-in for the build. On the Mac
-the run shows only what only the Mac shows: that the candidate builds there and that the built
-tool starts and says what it is. Nothing else runs there: the product's tests ran in the guest,
+The script's flow (its refusals, its order, the tag only on the commit that was shown, the
+checksum in the tag) is tested in the guest against a bare repository as `origin`, with stand-ins
+for the build and for `gh`. On the Mac the run shows only what only the Mac shows: that the
+candidate builds there, that the built tool starts and says what it is, and what GitHub accepts
+of the upload (a login, the size of the files, the draft and its publication). Nothing else runs
+there: the product's tests ran in the guest,
 on Linux, and the Mac-only parts (the controller account, the Secure Enclave, Touch ID) are the
 hand scripts' and the hand check's ([new-controller.md](new-controller.md)). What the first run on
 a Mac is first to show: `uv tool run` on the macOS interpreter, the wheels' build there, and
@@ -80,10 +99,12 @@ for a touch).
 
 ## How a site takes the release
 
-1. Install the release on the controller: `make install` in the checkout at the tag
-   ([install-release.md](install-release.md)); `fundament --version` says `release v<version>`.
-2. Move the pin by [repin.md](repin.md): read the notes of every release after the site's pin up
-   to the new one, then edit `release` in `site.yml`.
+1. Move the pin by [repin.md](repin.md): read the notes of every release after the site's pin up
+   to the new one, then edit `release`, `release_sha256` and `release_source` in `site.yml` (the
+   last two are the report's lines).
+2. Install the release on the controller from its published wheels
+   ([install-release.md](install-release.md#install-the-published-release)); `fundament
+   --version` says `release v<version>, published wheels sha256:<release_sha256>`.
 
 A site runs on the release it pins. Another fundament state runs only when asked for, with
 `fundament --other-release`, and warns ([repin.md](repin.md)).

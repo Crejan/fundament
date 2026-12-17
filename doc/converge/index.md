@@ -299,11 +299,17 @@ site's commits; rebuild it, never edit it.
 
 ```
 release: "0.7.0"
+release_sha256: "<the checksum the release's run printed>"
+release_source: "https://<the release download address>"
 ```
 
-The value is the version of a release, three numbers, quoted (`fundament --version` prints it);
+The two lines under it say where a controller installs the release from and what it must find
+there ([../operate/install-release.md](../operate/install-release.md)); they are optional for the
+load and for a run, and a controller that installs the pinned release needs both. The value of
+`release` is the version of a release, three numbers, quoted (`fundament --version` prints it);
 the loader refuses another shape, a major.minor or an unquoted number among them, and says what
-to write ([../../model/README.md#siteyml](../../model/README.md#siteyml)). It states that the
+to write (and a `release_sha256` that is not 64 lower-case hex digits, a `release_source` that is
+not an `https` address) ([../../model/README.md#siteyml](../../model/README.md#siteyml)). It states that the
 site's files were written for, and last checked against, that release: another may read a
 field differently, run other roles or need a value the site does not have. Every verb that
 opens the store or reaches a host compares (`release.pin_refusal`) before it opens the store:
@@ -330,7 +336,17 @@ moves it for you.
 
 ## Installing the CLI
 
-The controller runs the installed release, not a checkout. In the product checkout:
+The controller runs the installed release, not a checkout. A release is installed from its
+published wheels, checked against the checksum the site pins
+([../operate/install-release.md](../operate/install-release.md#install-the-published-release)):
+
+```
+python3 tools/probe/install_release.py --release <release> --checksum <release_sha256> \
+    --source <release_source>
+```
+
+A trial of a state that is no release, and the guest, build from a checkout instead; in the
+product checkout:
 
 ```
 make install
