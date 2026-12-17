@@ -26,6 +26,8 @@ from secret_fakes import MemoryProvider, home_at
 
 from fundament_cli import enrolment, person
 from fundament_cli.converge.errors import Refused
+from fundament_host import certs
+from fundament_host.process import Result
 from fundament_model import load_site
 from fundament_model.mac_backup import mac_backup_findings
 from fundament_model.secret_site import view
@@ -180,19 +182,59 @@ class World:
         self.provider = MemoryProvider()
         self.opened = 0
         self.plays: list[tuple[str, dict[str, str]]] = []
+        # The signer's journal, one line per certificate it issued, and the serials it revoked.
+        # A certificate of another person is in it from the start.
+        self.journal = [self._logged(1, "dave")]
+        self.revoked: set[int] = set()
         self.vpn_key, self.vpn_der = vpn_request()
         monkeypatch.setattr(person, "open_store", self._open)
         monkeypatch.setattr(person, "_run_play", self._play)
 
+    @staticmethod
+    def _logged(serial: int, login: str) -> str:
+        return json.dumps({"serial": str(serial), "subject": login,
+                           "valid-to": "2999-01-01T00:00:00Z"})
+
     def _play(self, path, playbook, extra, check, ask, at=None):
         """What the signer's host answers: the VPN CA of the test's PKI signs for the names
-        the controller named, as `fundament-ca-sign` would have step-ca do."""
+        the controller named, as `fundament-ca-sign` would have step-ca do, and logs it; the
+        revocation is the host's own program run against that journal."""
         said = dict(pair.split("=", 1) for pair in extra)
         self.plays.append((playbook, said))
-        assert playbook == person.SIGN_PLAY, "a local site asks no holder"
+        assert playbook in (person.SIGN_PLAY, person.REVOKE_PLAY), "a local site asks no holder"
+        if playbook == person.REVOKE_PLAY:
+            return self._revoke(said)
         chain = self.pki.sign(said["person"], base64.b64decode(said["csr"]),
                               said["names"].split())
+        serial = x509.load_pem_x509_certificate(chain[0].encode()).serial_number
+        self.journal.append(self._logged(serial, said["person"]))
         return 0, {"stated": {"signer": {"vpn_signed": [{"chain": chain}]}}}
+
+    def _revoke(self, said):
+        """`identity.ca_revoke` for a person: the program of the signer's host over the journal
+        above, its lines read as the play reads them."""
+        def run(argv, **_):
+            if argv[0] == "journalctl":
+                return Result(0, "started\n" if "--until" in argv else "\n".join(self.journal),
+                              "", False, True)
+            serial = int(argv[3])  # step ca token|revoke SERIAL
+            if argv[2] == "revoke":
+                if serial in self.revoked:
+                    return Result(1, "", "already revoked", False, True)
+                self.revoked.add(serial)
+            return Result(0, str(serial), "", False, True)
+
+        self.monkeypatch.setattr(certs, "run", run)
+        out = io.StringIO()
+        with self.monkeypatch.context() as m:
+            m.setattr("sys.stdout", out)
+            code = certs.revoke_main(["--person", said["person"], "--except", said["keep_serial"],
+                                      "--ca-url", "u", "--root", "r", "--provisioner", "p",
+                                      "--key", "k", "--days", "30"])
+        revoked = [n.removeprefix("revoked ") for n in out.getvalue().splitlines()
+                   if n.startswith("revoked ")]
+        return (0 if code in (0, certs.OPEN_LEDGER) else 1,
+                {"stated": {"signer": {"ca_revoked": [{"revoked": revoked, "failed": []}]}}})
 
     @property
     def vpn_file(self) -> Path:
@@ -791,7 +833,7 @@ def test_enrol_has_the_signer_sign_the_request_and_writes_the_document_before_th
     world.invite()
     code, said = world.enrol(world.request(world.document()), "--out", str(world.work))
     assert code == 0, said
-    assert [p for p, _ in world.plays] == [person.SIGN_PLAY]
+    assert [p for p, _ in world.plays] == [person.SIGN_PLAY, person.REVOKE_PLAY]
     raw = world.vpn_file.read_bytes()
     assert raw.endswith(b"\n") and raw.count(b"\n") == 1 and len(raw) <= enrolment.MAX_FILE
     document = json.loads(raw)
@@ -805,6 +847,30 @@ def test_enrol_has_the_signer_sign_the_request_and_writes_the_document_before_th
     leaf = x509.load_pem_x509_certificate(document["chain"][0].encode())
     assert leaf.public_key().public_numbers() == world.vpn_key.public_key().public_numbers()
     assert "approval_keys" in (world.site / "persons.yml").read_text()
+
+
+def _valid(world: World, login: str) -> set[int]:
+    """The serials the signer logged for the login that its CRL does not name."""
+    return {int(json.loads(entry)["serial"]) for entry in world.journal
+            if json.loads(entry)["subject"] == login} - world.revoked
+
+
+def test_a_replaced_machine_holds_no_valid_vpn_certificate(world):
+    world.invite()
+    assert world.enrol(world.request(world.document()))[0] == 0
+    (first,) = _valid(world, "carol")
+    # The new machine: its own VPN key, its own request.
+    world.vpn_key, world.vpn_der = vpn_request()
+    world.invite()
+    code, said = world.enrol(world.request(world.document(), key=SECOND_KEY), "--out",
+                             str(world.work))
+    assert code == 0, said
+    document = json.loads(world.vpn_file.read_bytes())
+    held = x509.load_pem_x509_certificate(document["chain"][0].encode())
+    assert first in world.revoked
+    assert _valid(world, "carol") == {held.serial_number}
+    assert held.public_key().public_numbers() == world.vpn_key.public_key().public_numbers()
+    assert _valid(world, "dave") == {1}
 
 
 def test_a_person_no_segment_admits_gets_the_keys_and_no_document(world):

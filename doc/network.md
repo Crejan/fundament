@@ -875,7 +875,23 @@ code is `fundament_cli.enrolment`). The key never leaves the person's machine.
   and the run says so. No answer of the holder, a failed signature or an answer that does not
   check refuses the run before anything is written and keeps the code, so the same request is
   taken again; a certificate the signer made before a later failure stays unused in its journal
-  (`fundament ca list` shows it, `fundament ca revoke` ends it).
+  (`fundament ca list` shows it, `fundament ca revoke` ends it, and so does the next enrolment of
+  the person).
+- **A new certificate replaces the earlier ones.** A person holds one enrolled machine: one
+  block of four keys in `persons.yml`, which a replaced machine replaces, and the model has no
+  second one. So last, once the document, the keys and the deleted code are done, `enrol`
+  revokes every other certificate the signer holds valid for the login (`identity.ca_revoke`
+  with `keep_serial`, the program's `--except`; renewals of the old certificate are among
+  them), takes the list to the appliances and ends the person's tunnels, and says the serials
+  (never a key). A revocation is what ends an old profile, and the profile stops connecting at
+  the responder's next fetch of the list. Where a revocation fails, the run says the earlier
+  serials and the command for each (`fundament ca revoke SERIAL`), the new certificate stays
+  valid, and the exit is 1; a signer whose journal does not reach back as far as a certificate
+  lives ends the run the same way, as in an offboarding. `--in-person` changes nothing of it,
+  and `enrol` has no check run: `fundament ca list LOGIN` shows beforehand what is valid. A
+  certificate from `fundament person vpn-cert` is a certificate of the login like another and
+  goes with the others; a person who administers over the VPN from a machine that has no
+  enrolment, and enrols another, has that machine's certificate signed again afterwards.
 - **The identities** are `<login>@<segment>.<vpn.domain>`, lower case, one per segment that
   admits the person, beside the person's mail; the login is the bundle's `person`. The grammar of
   a login, a segment's name and the domain admits no upper case, and a person's mail under the

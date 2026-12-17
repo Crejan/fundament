@@ -3,6 +3,10 @@
 # the appliances and Linux responders in the same run: the revocation list onto them, the person's
 # tunnels ended.
 # fundament play identity.ca_revoke -e cert_serial=<decimal> | -e person=<login> [--check]
+# `-e keep_serial=<decimal>` with person: the one certificate left valid, the one an enrolment
+# just signed; the person's others are the replaced machine's and are revoked, and where there
+# are none nothing is taken to the appliances. It states `ca_revoked`: the serials revoked and
+# the ones that could not be, so a failed revocation names what to try again.
 
 # `fundament ca revoke` runs it. Whatever does not answer is named and fails the run.
 - name: Revoke at the online signer
@@ -42,12 +46,24 @@
       when: not ansible_check_mode and cert_serial | default('') | string | length > 0
 
     - name: Revoke a person's certificates
-      ansible.builtin.command:
-        argv: [/usr/local/sbin/fundament-ca-revoke, --person, "{{ person }}"]
-      register: ca_revoke_person
-      changed_when: "'revoked ' in ca_revoke_person.stdout"
-      failed_when: ca_revoke_person.rc not in [0, 3]
       when: not ansible_check_mode and person | default('') | length > 0
+      block:
+        - name: Revoke them
+          ansible.builtin.command:
+            argv: >-
+              {{ ['/usr/local/sbin/fundament-ca-revoke', '--person', person]
+                 + (['--except', keep_serial | string] if keep_serial | default('') | string | length > 0 else []) }}
+          register: ca_revoke_person
+          changed_when: "'revoked ' in ca_revoke_person.stdout"
+          failed_when: ca_revoke_person.rc not in [0, 3]
+      always:
+        - name: State what was revoked and what could not be
+          ansible.builtin.set_stats:
+            per_host: true
+            data:
+              ca_revoked:
+                - revoked: "{{ ca_revoke_person.stdout_lines | default([]) | select('match', '^revoked ') | map('regex_replace', '^revoked ', '') | list }}"
+                  failed: "{{ ca_revoke_person.stderr_lines | default([]) | select('match', '^cannot revoke ') | map('regex_replace', '^cannot revoke ([0-9]+):.*$', '\\1') | list }}"
 
     - name: Say what was revoked
       ansible.builtin.debug:
@@ -66,7 +82,9 @@
       loop_control:
         label: "{{ item.host }}"
       changed_when: false
-      when: ca_revoke_login | length > 0
+      when:
+        - ca_revoke_login | length > 0
+        - keep_serial | default('') | string | length == 0 or 'revoked ' in ca_revoke_person.stdout | default('')
 
 - name: Take the revocation to the appliances
   hosts: ca_revoke_appliances
@@ -102,7 +120,7 @@
         msg: >-
           the signer's journal holds no certificate of serial {{ cert_serial }} that is still
           valid: whose tunnels to end is not known; end them on the appliance by hand
-      when: ca_revoke_login | length == 0
+      when: ca_revoke_login | length == 0 and cert_serial | default('') | string | length > 0
 
     - name: Fail where the journal does not reach back
       ansible.builtin.fail:

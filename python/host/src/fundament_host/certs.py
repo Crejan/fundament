@@ -11,7 +11,9 @@ The parsing is openssl's and ssh-keygen's: these programs only run them and shap
   valid that the signer issued to a login. The signer logs each issued certificate as one
   JSON line (serial, subject, valid-to, the certificate); the journal is the ledger, so it
   must keep at least the longest validity the signer issues. Which of them are revoked the
-  signer's CRL says, asked of the signer itself: it keeps no file of it. `--list` drops
+  signer's CRL says, asked of the signer itself: it keeps no file of it. `--except SERIAL`
+  with `--person` leaves that one certificate out: the enrolment of a replaced machine has
+  just signed it. `--list` drops
   those and `--issued` marks them, with the mail-form names of each; both fail where the CRL
   cannot be read.
 - `fundament-ca-sign` (the signer's host) signs one person's VPN request: the request in
@@ -254,6 +256,9 @@ def revoke_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--days", type=int, required=True,
                         help="the longest validity the signer issues: the journal looked back")
     parser.add_argument("--unit", default="step-ca.service")
+    parser.add_argument("--except", dest="keep", metavar="SERIAL",
+                        help="with --person: the one certificate left valid, the one just "
+                             "signed; every other still valid is the replaced machine's")
     parser.add_argument("--list", action="store_true",
                         help="with --person: print the serials still valid and not on the "
                              "signer's CRL, revoke none")
@@ -263,6 +268,8 @@ def revoke_main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.list and not args.person:
         parser.error("--list goes with --person")
+    if args.keep and not args.person:
+        parser.error("--except goes with --person")
     if args.issued and (args.serial or args.list):
         parser.error("--issued goes alone or with --person")
     if not args.issued and not (args.serial or args.person):
@@ -277,7 +284,7 @@ def revoke_main(argv: list[str] | None = None) -> int:
             print(f"cannot read the signer's journal: {log.stderr.strip()}", file=sys.stderr)
             return 1
         entries = [e for e in ledger(log.stdout.splitlines(), time.time())
-                   if args.person in (None, e["login"])]
+                   if args.person in (None, e["login"]) and e["serial"] != args.keep]
         serials = [e["serial"] for e in entries]
         reaches = journal_reaches_back(args.unit, args.days)
     if args.issued:

@@ -148,6 +148,13 @@ first service enters itself; an older one ends its connection at either
   converge adds the name to what the sync asks for
   ([../model/approvals.md#on-a-site-with-a-directory](../model/approvals.md#on-a-site-with-a-directory)).
 - **The code is lost, or its days are over:** `invite` again; file and code before are void.
+- **A replaced machine:** `enrol` revokes the person's earlier VPN certificates after it signs
+  the new one and says their serials; the old machine's profile stops connecting at the
+  responder's next fetch of the revocation list, and its live tunnel ends at once. Where it says
+  `not all revoked` the new certificate is valid and the exit is 1: run `fundament ca revoke
+  --site <site> <serial>` for each serial it names. A person has one enrolled machine; a second
+  one at the same time is not offered, and the next enrolment revokes the other's certificate.
+  [Hand check](#hand-check-a-replaced-machine-holds-no-valid-certificate), once.
 - **The person sets up again with the same keys** (after a full expiry): `enrol` takes it, keeps
   the dates and, where nothing changed, writes nothing; the broker's converge is still what
   makes the new certificates.
@@ -157,6 +164,24 @@ first service enters itself; an older one ends its connection at either
   again.
 - **`enrol` refuses:** nothing has changed; the line says which rule. The checks in their order:
   [../model/approvals.md#a-persons-machine](../model/approvals.md#a-persons-machine).
+
+### Hand check: a replaced machine holds no valid certificate
+
+Shown only on a real online signer and a real responder. Once per site, with the first real
+second enrolment of a person (a new Mac, or a re-made key), or with a throwaway person in a VPN
+segment; keep the date, the product commit and the result in the site's decisions file. Valid for
+that commit only. `<site>` is the site directory.
+
+1. The person is enrolled and connected, their profile `A` from the first enrolment.
+2. `fundament ca list --site <site> <login>`. See: one certificate `valid`, its serial `S1`.
+3. `fundament person invite`, the new setup, `fundament person enrol` as in the table above. See:
+   the line `revoked the earlier VPN certificates S1` and exit 0.
+4. `fundament ca list --site <site> <login>`. See: `S1` `revoked`, the new serial `valid`, and each
+   appliance's list holding `S1`.
+5. The person's old connection ends; with the old profile `A` (the old machine, or the same Mac
+   before the new profile is installed) the connection is refused once the responder has fetched
+   its list, up to its refresh period (`ca list` names the next due fetch). See: the refusal.
+6. The person installs the new `.vpn` and connects. See: the connection.
 
 ## A Mac's backup
 

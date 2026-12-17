@@ -400,9 +400,10 @@ def _signed(path: Path, site: Site, login: str, request: x509.CertificateSigning
         [n for n in names if n.endswith(f".{domain}")], now())
 
 
-def _vpn_document(path: Path, site: Site, request: enrolment.Enrolment) -> bytes | None:
-    """The document of the person's VPN certificate; None, with the reason said, where no
-    segment admits them."""
+def _vpn_document(path: Path, site: Site, request: enrolment.Enrolment
+                  ) -> tuple[bytes, int] | None:
+    """The document of the person's VPN certificate and the serial of the certificate in it;
+    None, with the reason said, where no segment admits them."""
     if request.vpn_request is None:
         return None
     kept = " and the code is kept"
@@ -413,7 +414,8 @@ def _vpn_document(path: Path, site: Site, request: enrolment.Enrolment) -> bytes
         return None
     said = vpn_identity(site, request.person, member_of)
     chain = _signed(path, site, request.person, request.vpn_request, said.names, kept=kept)
-    return enrolment.vpn_file(site.info.name, request.person, chain)
+    serial = x509.load_pem_x509_certificate(chain[0].encode("ascii")).serial_number
+    return enrolment.vpn_file(site.info.name, request.person, chain), serial
 
 
 def vpn_cert(args: argparse.Namespace) -> int:
@@ -531,10 +533,10 @@ def enrol(args: argparse.Namespace) -> int:
     enrolment.verify(request, envelope)
     mine = found[0]
     _accept(request, mine, site)
-    document = _vpn_document(path, site, request)
-    if document is not None:
+    signed = _vpn_document(path, site, request)
+    if signed is not None:
         target = args.out / f"{mine.person}-{site.info.name}.vpn"
-        written_doc = _beside(target, document, 0o644)
+        written_doc = _beside(target, signed[0], 0o644)
         try:
             os.replace(written_doc, target)
         except BaseException:
@@ -562,6 +564,7 @@ def enrol(args: argparse.Namespace) -> int:
         _say(f"person enrol {mine.person}: mac_backup.key is new: put its line into the "
              "person's account at the provider, by hand (doc/operate/add-person.md, \"The "
              "account at the provider\")")
+    code = _revoke_earlier(path, mine.person, signed[1]) if signed is not None else OK
     if written:
         _say(f"person enrol {mine.person}: {PERSONS} holds {what}, the code is deleted. "
              f"Commit the file, then {_converge(path, site)}")
@@ -569,7 +572,30 @@ def enrol(args: argparse.Namespace) -> int:
         _say(f"person enrol {mine.person}: nothing changed in {PERSONS}, {what} and the dates "
              f"are what it holds; the code is deleted. The broker's converge is still what "
              f"makes new certificates: {_converge(path, site)}")
-    return OK
+    return code
+
+
+def _revoke_earlier(path: Path, login: str, kept: int) -> int:
+    """Every other certificate the signer holds valid for the person goes, the one just signed
+    stays: it is the replaced machine's. Run after everything else is written, since a
+    revocation cannot be taken back. Where it does not finish, the new certificate is valid and
+    the earlier serials are named for `fundament ca revoke`; the exit is FAILED."""
+    code, reported = _run_play(path, REVOKE_PLAY, [f"person={login}", f"keep_serial={kept}"],
+                               False, True)
+    rows = _stated(reported, "ca_revoked")
+    revoked = [s for row in rows for s in row.get("revoked", [])]
+    failed = [s for row in rows for s in row.get("failed", [])]
+    if code == OK and rows and not failed:
+        _say(f"person enrol {login}: revoked the earlier VPN certificates {', '.join(revoked)}"
+             if revoked else f"person enrol {login}: no earlier VPN certificate was valid")
+        return OK
+    earlier = [*revoked, *failed]
+    again = (f"`fundament ca revoke --site {path} SERIAL` for each of {', '.join(earlier)}"
+             if earlier else f"`fundament ca list --site {path} {login}` names what is valid")
+    _say(f"person enrol {login}: the new VPN certificate {kept} is valid, but the earlier ones "
+         f"are not all revoked (not revoked: {', '.join(failed) or 'not known'}); the play's "
+         f"output is above. To try again: {again}")
+    return FAILED
 
 
 def _fingerprint(line: str) -> str:
@@ -592,6 +618,7 @@ def _converge(path: Path, site: Site) -> str:
 STATUS_PLAY = "identity.person_status"
 GROUPS_PLAY = "network.vpn_groups"
 SIGN_PLAY = "network.vpn_sign"
+REVOKE_PLAY = "identity.ca_revoke"
 OFFBOARD_PLAY = "identity.offboard"
 
 

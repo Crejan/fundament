@@ -216,6 +216,9 @@ the organisation's first owner, so give them another owner before that person is
   revocation; it stays valid until it expires ([../network.md#vpn-client-certificates](../network.md#vpn-client-certificates)).
   From the online signer: revoked by the command, which then takes the list to the appliance
   and ends the person's tunnels. An appliance that keeps its own IPsec is a hand step.
+  A machine that was replaced earlier holds no valid certificate: the enrolment of the new one
+  revoked the old ([add-person.md](add-person.md#approval-keys)); a person whose enrolment
+  could not revoke is listed by the row `online signer` as `held`.
 - **VPN membership.** `vpn_identities` and the online signer's `login` provisioner admit enabled
   persons only: the person gets no new certificate.
 - **Scratch.** The share server's next converge removes `<export>/<login>` of a disabled person

@@ -94,6 +94,23 @@ changes, acknowledged. Nothing forces a site to drop them. A changed domain then
 | a hand script or page that writes the domain or a name out | `fundament query domain`, `realm`, `host HOST` or `service SERVICE` |
 | `fundament check` | no `redundant` line |
 
+### A new enrolment revokes the person's earlier VPN certificates
+
+`fundament person enrol` of a person with a VPN certificate signs the new one and then revokes every
+other certificate the online signer holds valid for that login, at the signer and on the appliances,
+whose live tunnels of the person end. The product holds one enrolled machine per person (one block
+of four keys), so a second certificate for the same login is the replaced machine's. Nothing in a
+site's files changes. A site that has a person on two machines at once, the second by `fundament
+person vpn-cert` or by an earlier enrolment, sees the first one's certificate revoked at the next
+enrolment of that person and has the first machine's certificate signed again
+([../network.md#a-persons-vpn-certificate-at-enrolment](../network.md#a-persons-vpn-certificate-at-enrolment)).
+
+| File or step | Change |
+|---|---|
+| the signer's host | a converge brings `fundament-ca-revoke` with `--except`, which the enrolment uses |
+| `fundament person enrol` | one more line, `revoked the earlier VPN certificates <serials>` or `no earlier VPN certificate was valid`; exit 1, with the serials to try again, where a revocation failed or the signer's journal does not reach back as far as a certificate lives |
+| a hand script that enrols a person and then revokes by hand | the revocation is done by enrol |
+
 ## 0.7.0
 
 ### A site pins the exact release
