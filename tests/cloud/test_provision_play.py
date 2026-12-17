@@ -139,8 +139,20 @@ def _edit(path: Path, change) -> None:
     path.write_text(yaml.safe_dump(data, sort_keys=False))
 
 
+@pytest.fixture(scope="module")
+def collections(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The product's core and cloud collections with the stand-in store, copied once: no test
+    writes into them."""
+    top = tmp_path_factory.mktemp("collections") / "ansible_collections" / "fundament"
+    for name in ("core", "cloud"):
+        shutil.copytree(ROOT / "collections" / "ansible_collections" / "fundament" / name,
+                        top / name, ignore=shutil.ignore_patterns("wheels"))
+    (top / "core" / "plugins" / "lookup" / "secret.py").write_text(LOOKUP)
+    return top.parent.parent
+
+
 @pytest.fixture
-def world(tmp_path: Path):
+def world(tmp_path: Path, collections: Path):
     """The fixture site with Verda and IONOS as its drivers and public names on a cloud VM,
     the product's collections with the stand-in store, and the running stub."""
     site = tmp_path / FIXTURE.name  # the loader holds the directory to the site's name
@@ -157,11 +169,7 @@ def world(tmp_path: Path):
         d["providers"]["cloudy"].update(driver="verda", api_base=f"{server.url}/verda")
 
     _edit(site / "site.yml", drivers)
-    collections = tmp_path / "collections" / "ansible_collections" / "fundament"
-    for name in ("core", "cloud"):
-        shutil.copytree(ROOT / "collections" / "ansible_collections" / "fundament" / name,
-                        collections / name, ignore=shutil.ignore_patterns("wheels"))
-    (collections / "core" / "plugins" / "lookup" / "secret.py").write_text(LOOKUP)
+    (tmp_path / "collections").symlink_to(collections)
     yield tmp_path, site, server
     server.shutdown()
     server.server_close()
@@ -195,6 +203,15 @@ def _play(playbook: str, tmp_path: Path, site: Path, server: Provider, dns_key: 
 def _provision(tmp_path: Path, site: Path, server: Provider, dns_key: str = DNS_KEY,
                *flags: str) -> subprocess.CompletedProcess[str]:
     return _play("provision", tmp_path, site, server, dns_key, *flags)
+
+
+def _provisioned(server: Provider) -> None:
+    """The provider as a first provision leaves it: the instance and the records of the host's
+    names. What that play makes is the first test's; the plays after it start from here."""
+    server.answer("POST", "/verda/instances", {}, "",
+                  {"hostname": HOST, "instance_type": "small-2", "location_code": "eu-1"})
+    server.answer("POST", "/ionos/zones/zone-1/records", {}, DNS_KEY,
+                  [{"name": name, "type": "A", "content": ADDRESS} for name in NAMES])
 
 
 def _writes(server: Provider) -> list[tuple[str, str]]:
@@ -282,8 +299,7 @@ def test_a_deleted_instance_leaves_no_public_name(world):
     """The names are the provider's address for the host: left behind they point at one the
     provider gives to another customer."""
     tmp_path, site, server = world
-    _provision(tmp_path, site, server)
-    server.asked.clear()
+    _provisioned(server)
     records = list(server.records)
 
     done = _play("delete_cloud_vm", tmp_path, site, server, DNS_KEY, "--check")
@@ -307,7 +323,7 @@ def test_an_instance_deleted_in_the_console_leaves_no_public_name_once_the_play_
     """A deletion made in the console leaves the names until this play ran; the play withdraws
     them where it finds no instance too."""
     tmp_path, site, server = world
-    _provision(tmp_path, site, server)
+    _provisioned(server)
     server.instances.clear()
 
     done = _play("delete_cloud_vm", tmp_path, site, server, DNS_KEY)

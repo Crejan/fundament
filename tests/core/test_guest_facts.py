@@ -217,8 +217,11 @@ def _ruled() -> dict:
             "/etc/resolv.conf": "# --- BEGIN PVE ---\nnameserver 192.0.2.53\n# --- END PVE ---\n"}
 
 
-def _one(tmp: Path, role: str, state: dict, *args: str):
-    """The role's guest.yml for one guest that exists."""
+def _one(tmp: Path, role: str, state: dict, *args: str, include: str | tuple = "guest.yml"):
+    """The role's guest.yml for one guest that exists, or the task files it includes (one, or
+    several in order) for a guest that is up: what a case about a read or a write in those files
+    needs is the files, and the reconcile before them is a dozen forks that say nothing about
+    them."""
     guest = {
         "name": "box", "hostname": "box", "vmid": 101, "os_family": "debian", "firewall": [],
         "host_key": {}, "mounts": [], "operator_run": False, "onboot": True,
@@ -237,7 +240,13 @@ def _one(tmp: Path, role: str, state: dict, *args: str):
         f"{role}_automation_key": KEY,
         "incus_container_client": {"stat": {"exists": True}},  # main.yml's, for a node with Incus
     }
-    return _converge(tmp, role, "guest.yml", variables, state, *args)
+    if include == "guest.yml":
+        return _converge(tmp, role, include, variables, state, *args)
+    variables |= {"_ct_exists": True, "_ct_start_said": {"changed": False}}  # guest.yml's
+    if isinstance(include, str):
+        return _converge(tmp, role, include, variables, state, *args)
+    return _converge(tmp, role, "up.yml", variables, state, *args, tasks=[
+        {"ansible.builtin.include_tasks": name} for name in include])
 
 
 def _writes(log: list[str]) -> list[str]:
@@ -264,16 +273,20 @@ def test_a_guest_that_never_boots_fails_by_name_and_is_not_touched(tmp_path, rol
     assert log == [], log
 
 
+# The task file each read sits in.
+READS = {"python3": "bootstrap.yml", "openssh-server": "bootstrap.yml",
+         "is-active": "bootstrap.yml", "ufw-state": "firewall.yml", "resolv.conf": "guest.yml"}
+
+
 @pytest.mark.parametrize("role", CONTAINERS)
 # The bootstrap's reads that say present or absent over one exec share one wording and one
 # mechanism: the first of them (python3) and the one of another family command (the SSH server)
 # stand for the file reads beside them.
-@pytest.mark.parametrize("read", ["python3", "openssh-server", "is-active", "ufw-state",
-                                  "resolv.conf"])
+@pytest.mark.parametrize("read", list(READS))
 def test_a_read_the_guest_did_not_answer_changes_nothing(tmp_path, role, read):
     if read == "resolv.conf" and role == "incus_container":
         pytest.skip("incus has no resolver step")
-    done, log = _one(tmp_path, role, _guest(unanswered=read))
+    done, log = _one(tmp_path, role, _guest(unanswered=read), include=READS[read])
     assert done.returncode != 0, done.stdout
     assert "Connection reset" in done.stdout, done.stdout
     assert _writes(log) == [], log
@@ -281,7 +294,10 @@ def test_a_read_the_guest_did_not_answer_changes_nothing(tmp_path, role, read):
 
 @pytest.mark.parametrize("role", CONTAINERS)
 def test_a_guest_that_lacks_everything_gets_it(tmp_path, role):
-    done, log = _one(tmp_path, role, _guest(files={}, python=False, sshd=False))
+    # The guest is up: that guest.yml goes on to these two files is what the slow-guest test (the
+    # reads it makes) and the dry run (the steps it announces) already show.
+    done, log = _one(tmp_path, role, _guest(files={}, python=False, sshd=False),
+                     include=("bootstrap.yml", "firewall.yml"))
     assert done.returncode == 0, done.stdout + done.stderr
     written = "\n".join(_writes(log))
     for step in ("apt-get install -y python3", "install -d -m 0755 /etc/ssh/admin_keys",

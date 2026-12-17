@@ -678,8 +678,9 @@ class Ended:
     """The controller's store as the hand check left it, and the operator's old clone of it with
     what lies beside it; `paths` are what the end removes, `others` what it must not touch."""
 
-    def __init__(self, mac: Mac):
+    def __init__(self, mac: Mac, record: tuple[Path, str] | None = None):
         self.mac = mac
+        self.record = record
         self.remote = mac.store(passphrase_copy=True)
         self.home = mac.base / "operator-home"
         self.base = self.home / ".config" / "fundament" / "secrets"
@@ -705,11 +706,21 @@ class Ended:
         self.site = mac.base / "site"
         self.site.mkdir()
 
-    def prove(self) -> None:
+    def check(self) -> None:
         """The record, made by the hand check itself."""
         mac = self.mac
         code = mac.run(CHECK, *check_args(mac, "6"), typed=[WRONG, PASSPHRASE])[0]
         assert code == 0, mac.last_log()
+
+    def prove(self) -> None:
+        """The record the check left on its pass, as the module's one run of it made it: the
+        cases below change what lies around the record and the end reads it, none changes how
+        it is made, so a run of the check per case would only repeat the first."""
+        base, text = self.record
+        self.mac.log_dir.mkdir(exist_ok=True)
+        # The end reads the time of a record from its name, and the store here is made now.
+        name = time.strftime("controller-check-%Y%m%d-%H%M%S-") + f"{os.getpid()}.log"
+        (self.mac.log_dir / name).write_text(text.replace(str(base), str(self.mac.base)))
 
     def commit(self, where: Path, name: str, text: str = "x\n") -> None:
         (where / name).write_text(text)
@@ -726,9 +737,18 @@ class Ended:
         return code, log.read_text(), out + shown
 
 
+@pytest.fixture(scope="module")
+def check_record(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, str]:
+    """Where the one run of the hand check was made, and the text of its log."""
+    first = Ended(Mac(tmp_path_factory.mktemp("check")))
+    first.check()
+    (log,) = first.mac.log_dir.glob("controller-check-*.log")
+    return first.mac.base, log.read_text()
+
+
 @pytest.fixture
-def ended(mac):
-    return Ended(mac)
+def ended(mac, check_record):
+    return Ended(mac, check_record)
 
 
 def test_the_end_removes_the_listed_paths_and_nothing_else(ended):
