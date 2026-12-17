@@ -634,8 +634,11 @@ def cmd_guest_proxy(_: argparse.Namespace) -> None:
         if status != "running":
             say(f"container {vmid} is {status}: left alone")
             continue
-        script = (f"grep -q '^http_proxy=' /etc/environment || printf %s {shlex.quote(lines)} >> /etc/environment\n"
-                  f"printf %s {shlex.quote(apt)} > /etc/apt/apt.conf.d/90trial-proxy\n")
+        script = (
+            "grep -q '^http_proxy=' /etc/environment || "
+            f"printf %s {shlex.quote(lines)} >> /etc/environment\n"
+            f"printf %s {shlex.quote(apt)} > /etc/apt/apt.conf.d/90trial-proxy\n"
+        )
         run([*ssh_base(), f"pct exec {vmid} -- sh -s"], input=script, text=True)
         say(f"container {vmid}: the egress proxy is its apt's and its environment's")
 

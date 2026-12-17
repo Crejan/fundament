@@ -22,6 +22,7 @@ lies under `~/.cache/gastown/trial-host/` (`TRIAL_HOST_HOME`), ssh on 127.0.0.1:
     python3 $T store [--prefix host/]               # throwaway store, the generate slots filled
     python3 $T ldap-client HOST ...                 # throwaway records for a stop slot
     python3 $T inject-key                           # the site's automation key becomes root's
+    python3 $T guest-proxy                          # the egress proxy for each running container's apt and environment
     python3 $T fundament converge --limit HOST --no-hubs --at HOST=192.0.2.10 --rekey HOST --check
 
 `site` makes a new repository on `main` (no remote) from the tree of a commit; `fundament`
