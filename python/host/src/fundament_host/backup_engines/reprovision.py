@@ -6,6 +6,11 @@ is fatal on a fresh install. A config absent beside surviving files is not a fre
 either. The guard file is touched only after a restore or a proven bootstrap, and the backup
 run refuses without it. Runs before the service starts, and never in a scheduled run.
 
+It restores only the newest snapshot under its own entry's tag: another entry's snapshot in
+the same repository is never restored, and a repository that holds snapshots but none of its
+own is refused, not bootstrapped. The host is no part of the filter: a move restores what the
+old host wrote for the same entry.
+
 Prints `changed` when it restored, bootstrapped or initialised, and `seed` when the
 repository holds nothing of an initialised instance, for the role.
 """
@@ -78,16 +83,16 @@ def _touch(path: str) -> None:
         pass
 
 
-def _restore(cfg: dict, repo, guard: str) -> None:
+def _restore(cfg: dict, repo, guard: str, snapshot: str) -> None:
     plan = cfg["reprovision"]
     staging = plan["staging_dir"]
     deadline = float(cfg["dataset_timeout_sec"])
     if os.path.exists(staging):
         shutil.rmtree(staging)  # a retry never mixes two snapshots
     os.makedirs(staging, mode=0o700)
-    done = repo.restore("latest", staging, timeout=deadline)
+    done = repo.restore(snapshot, staging, timeout=deadline)
     if restic.outcome(done) != restic.OK:
-        raise CommandFailed.of([repo.binary, "restore", "latest"], done, timeout=deadline)
+        raise CommandFailed.of([repo.binary, "restore", snapshot], done, timeout=deadline)
     if plan.get("stop"):
         _run_step(plan["stop"], timeout=deadline)
     if plan.get("load"):
@@ -95,6 +100,11 @@ def _restore(cfg: dict, repo, guard: str) -> None:
     _touch(guard)
     shutil.rmtree(staging, ignore_errors=True)
     log.info("%s: restored from %s", cfg["name"], cfg["target"])
+
+
+def _own(cfg: dict, listed: list[dict]) -> list[dict]:
+    """The snapshots the entry wrote: the dump is backed up under the entry's name as its tag."""
+    return [one for one in listed if cfg["name"] in (one.get("tags") or [])]
 
 
 def reprovision(cfg: dict) -> int:
@@ -142,9 +152,21 @@ def reprovision(cfg: dict) -> int:
             restic.tail(probed),
         )
         return 1
+    own = _own(cfg, listed) if listed else []
+    if fresh and listed and not own:
+        log.error(
+            "%s: the repository %s holds %d snapshots and none under the tag %s: they are "
+            "another entry's. A repository with snapshots is not empty, so nothing is "
+            "bootstrapped over it. Point the entry at its own repository or restore by hand",
+            cfg["name"],
+            cfg["target"],
+            len(listed),
+            cfg["name"],
+        )
+        return 1
     changed = False
-    if fresh and listed:
-        _restore(cfg, repo, guard)
+    if fresh and own:
+        _restore(cfg, repo, guard, max(own, key=restic.when)["id"])
         changed = True
     elif fresh and (state == "absent" or listed == []):
         _touch(guard)
@@ -158,7 +180,7 @@ def reprovision(cfg: dict) -> int:
             log.error("restic init: %s", restic.tail(done))
             return 1
         changed = True
-    if not fresh and not listed and state != "unknown" and cfg["writer"]:
+    if not fresh and not own and state != "unknown" and cfg["writer"]:
         print("seed")  # an initialised instance on an empty repository: the role backs up now
     if changed:
         print("changed")

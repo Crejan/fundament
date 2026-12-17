@@ -291,7 +291,9 @@ Traps:
   600 s, and whatever may hold the target must hold it for less than `lock_wait`: refused at load.
 - `reprovision` restores a fresh service, or aborts. It bootstraps empty only on a proven-empty
   repository: an unreachable host, a failed login, a wrong password or a lock is fatal, and a missing
-  config beside surviving files is no fresh account. A scheduled run never initialises a repository.
+  config beside surviving files is no fresh account. It restores the newest snapshot under the
+  entry's own name as its tag, never another entry's, and a repository that holds snapshots but none
+  of the entry's is refused, not bootstrapped. A scheduled run never initialises a repository.
 - A repository without `known_hosts` fails: BatchMode refuses an unknown host. The product pins, it
   does not keyscan. `fundament check` names such a repository, and a provider still under an example
   name, before the host is provisioned
@@ -307,8 +309,8 @@ Traps:
   a missing directory fails the run. It has no `verify`: nothing fixed to compare a restore with.
   A tree that is a dataset's mountpoint is refused at load; the dataset's snapshot is the source.
 
-Not here: the restore tag of the source's reprovision and its mistyped-tag guard; the provider's own
-setup (accounts, chroots, snapshots, authorizing the probe key); guest backups (virt).
+Not here: the provider's own setup (accounts, chroots, snapshots, authorizing the probe key); guest
+backups (virt).
 
 ### preserve
 
@@ -566,11 +568,6 @@ Unchanged: `nfsd_*`, `zfs_dataset_*`, `zfs_pool_*`. New with `nfs_scratch`:
 (`restic:<repository>`, `zpool_class:<class>`). The run of an entry on a repository labels its
 `fundament_job_*` series `offsite_provider=<provider>`; the scrub series of a rotation pool carry
 its entry's `target`. The quota unit is `fundament-offsite-quota.service`.
-
-## Gaps
-
-- The restore tag of reprovision and its mistyped-tag guard: dropped; two instances sharing one
-  repository during a move can restore the other's newest snapshot.
 
 ## What a site provides
 

@@ -12,6 +12,7 @@ import io
 import json
 import os
 import pathlib
+import shutil
 import signal
 import subprocess
 import sys
@@ -1094,6 +1095,9 @@ def fresh(site):
     )
     site.guard = guard
     site.answers["restic"]["init"] = {}
+    site.answers["restic"]["snapshots"] = {
+        "out": json.dumps([{**LISTED[0], "tags": ["offsite"]}])
+    }  # a dump is backed up under the entry's name
     return site
 
 
@@ -1147,3 +1151,47 @@ def test_a_proven_absent_repository_bootstraps_and_is_initialised_by_the_writer_
     fresh.guard.unlink()
     fresh.entry["writer"] = True
     assert fresh.run("reprovision") == 0 and fresh.ran("restic", "init")
+
+
+@pytest.mark.skipif(shutil.which("restic") is None, reason="restic is not on PATH")
+def test_reprovision_restores_only_its_own_entrys_snapshot(tmp_path):
+    repo, secret = tmp_path / "repo", tmp_path / "secret"
+    secret.write_text("pw\n")
+    env = {**os.environ, "RESTIC_REPOSITORY": str(repo), "RESTIC_PASSWORD_FILE": str(secret)}
+
+    def restic(*args):
+        subprocess.run(["restic", *args], env=env, check=True, capture_output=True)
+
+    def entry(name):
+        return {
+            "name": name,
+            "target": f"restic:{name}",
+            "writer": False,
+            "repository": str(repo),
+            "password_file": str(secret),
+            "sftp_command": "",
+            "restic_command": "restic",
+            "repo_timeout_sec": 60,
+            "dataset_timeout_sec": 60,
+            "source": {"dump": {"guard": str(tmp_path / name / "guard")}},
+            "reprovision": {
+                "stop": None,
+                "load": f"sh -c 'cp -r \"$0\"/. {tmp_path / name}/loaded'",
+                "staging_dir": str(tmp_path / name / "staging"),
+            },
+            "sftp_list": ["false"],
+            "sftp_path": "/repo",
+        }
+
+    restic("init")
+    for name in ("first", "second"):  # the second entry writes last, so its snapshot is newer
+        dump = tmp_path / "dumps" / name / "dump.sql"
+        dump.parent.mkdir(parents=True)
+        dump.write_text(name)
+        restic("backup", "--tag", name, str(dump))
+    first = tmp_path / "first" / "loaded"
+    assert reprovision.reprovision(entry("first")) == 0
+    assert [one.read_text() for one in first.rglob("dump.sql")] == ["first"]
+    third = entry("third")
+    assert reprovision.reprovision(third) == 1
+    assert not pathlib.Path(third["source"]["dump"]["guard"]).exists()

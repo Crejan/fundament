@@ -62,8 +62,9 @@ into an appliance was.
 - **A service restores only on a fresh instance**, and only its latest snapshot. `reprovision`
   (`fundament-backup`'s or preserve's) bootstraps empty only on a repository proven empty: an
   unreachable host, a failed login, a wrong password or a lock stops a fresh instance
-  ([../storage.md#backup](../storage.md#backup)). An older snapshot of a service has no product
-  step.
+  ([../storage.md#backup](../storage.md#backup)), and so does a repository that holds snapshots
+  but none of the entry's own: only the entry's own snapshots are restored, from whichever host
+  wrote them. An older snapshot of a service has no product step.
 - **One writer per repository.** A rehearsal instance sets `backup_writer: false`; its `run` and
   `prune` are refused.
 - **Keys.** An encrypted pool's replica opens with the source pool's key; a repository needs its
@@ -81,7 +82,7 @@ into an appliance was.
 - The IdP's dump and load programs.
 - A restore of a whole lost pool: `setup_zfs_pool` creates a pool, and datasets come back one by
   one with `--as-dataset` and a swap by hand.
-- A restore host, and the restore tag of `reprovision` ([../storage.md#gaps](../storage.md#gaps)).
+- A restore host.
 - Moving a directory archive to its server, but for a part of a site
   ([pack-part.md](pack-part.md)), and the provider side of an offsite repository (accounts, keys).
 - A backup of the controller's state (the carried `known_hosts`, the run outputs).
