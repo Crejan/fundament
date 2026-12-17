@@ -143,8 +143,28 @@
       when: *ct_hostname_when
       changed_when: true
 
-    # Compared marker by marker: Proxmox re-serialises netN sorted and appends type=veth. A
-    # `firewall=1` the model no longer wants is a difference too: the set replaces the whole line.
+    # The node role's guest file says whose the fence is: the flag is the model's only beside
+    # the product's own file or none (written later in the run), and a file the product did not
+    # write stands unread by the flag, which would bring it to life before the node role refuses.
+    - name: "Look for the firewall file of {{ _ct.name }}"
+      ansible.builtin.stat:
+        path: "/etc/pve/firewall/{{ _vmid }}.fw"
+      register: _ct_fw_stat
+
+    - name: "Read the firewall file of {{ _ct.name }}"
+      ansible.builtin.slurp:
+        src: "/etc/pve/firewall/{{ _vmid }}.fw"
+      register: _ct_fw_file
+      when: _ct_fw_stat.stat.exists
+
+    - name: "Note whose the firewall file of {{ _ct.name }} is"
+      ansible.builtin.set_fact:
+        _ct_fw_owner: "{{ (_ct_fw_file.content | b64decode if _ct_fw_stat.stat.exists else none) | fundament.virt.fw_file_owner }}"
+
+    # Compared marker by marker: Proxmox re-serialises netN sorted and appends type=veth. The
+    # flag is set or taken off only where `fw_nic` says (`firewall=1` the model no longer wants,
+    # beside the product's own file, is a difference: the set replaces the whole line, so a rate
+    # or tag set by hand goes with it; a line that differs in no other marker is left alone).
     # Each sync below is announced by the debug before it, over the same comparison (a YAML
     # alias of its vars and condition), with the config line as it is and as the real run sets it.
     - name: "Say which NICs of {{ _ct.name }} the real run re-syncs"
@@ -152,10 +172,11 @@
         msg:
           - "{{ _ct.name }}: pct set {{ _vmid }} --net{{ idx }}"
           - "before: {{ _live or '(none)' }}"
-          - "after:  net{{ idx }}: {{ item | fundament.virt.pct_net }}"
+          - "after:  net{{ idx }}: {{ _nic | fundament.virt.pct_net }}"
       vars: &ct_nic_vars
         _live: "{{ _ct_config.stdout | regex_search('(?m)^net' ~ idx ~ ': .*$') | default('', true) | lower }}"
-        _markers: "{{ (item | fundament.virt.pct_net | lower).split(',') }}"
+        _nic: "{{ item | fundament.virt.fw_nic(_live_markers, _ct_fw_owner) }}"
+        _markers: "{{ (_nic | fundament.virt.pct_net | lower).split(',') }}"
         _live_markers: "{{ (_live | regex_replace('^net[0-9]+: ', '')).split(',') }}"
       loop: "{{ _ct.nics }}"
       loop_control: &ct_nic_loop
@@ -170,7 +191,7 @@
 
     - name: "Sync the NICs of {{ _ct.name }}"
       ansible.builtin.command:
-        argv: [pct, set, "{{ _vmid }}", "--net{{ idx }}", "{{ item | fundament.virt.pct_net }}"]
+        argv: [pct, set, "{{ _vmid }}", "--net{{ idx }}", "{{ _nic | fundament.virt.pct_net }}"]
       vars: *ct_nic_vars
       loop: "{{ _ct.nics }}"
       loop_control: *ct_nic_loop

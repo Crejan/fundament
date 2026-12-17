@@ -12,6 +12,12 @@ A guest whose record says `operator_run` (presence on-demand) is created with on
 started only when created; a stopped one stays stopped: its config is reconciled, its resolver,
 bootstrap and firewall wait for a converge that finds it running, and it is never rebooted.
 
+The NIC flag `firewall=1` is set on every NIC of a guest the model fences and taken off only
+beside the product's own `<vmid>.fw` of a guest it no longer fences; otherwise the node's line is
+left as it is (a flag set by hand stays, and none is set while a guest file the product did not
+write stands). `pct set --netN` replaces the whole line, so a rate or tag set by hand goes with
+it where the line is set; a line that needs no change is not set.
+
 A guest this run creates whose half the site holds (the record's `host_key`) is born with its
 slot's host key: after the SSH server is in place, `fundament.core.secret_file` writes the private
 half into a root-only directory on the node's `/run`, `pct push` places it as

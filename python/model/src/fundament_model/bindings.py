@@ -1188,6 +1188,9 @@ def bind_proxmox_firewall(site: Site, host: str) -> dict[str, Any]:
     level = level_values(site, host)[0].get(NODE_ENABLE)
     hub = _hub_node(site, host) and level is not None and level.value != "none"
     fenced, unfenced = _fenced_guests(site, host)
+    # A Refusal inside a guest's rows would reach the projection as a defect with no reason: the
+    # first one is the value of the option, so it is a finding.
+    refused = next((g["rules"] for g in fenced if isinstance(g["rules"], Refusal)), None)
     return {
         "proxmox_firewall_rules": Refusal(
             f"host {host}: a cloud hub's firewall is the hub's raw iptables, which stands before "
@@ -1199,7 +1202,7 @@ def bind_proxmox_firewall(site: Site, host: str) -> dict[str, Any]:
             f"host {host}: no attachment on the segment its names resolve on (its cluster's "
             "link, else a zoned one); Proxmox takes its local_network from there"),
         "proxmox_firewall_datacenter": _datacenter(site, host),
-        "proxmox_firewall_guests": fenced,
+        "proxmox_firewall_guests": refused if refused is not None else fenced,
         "proxmox_firewall_unfenced": unfenced,
     }
 

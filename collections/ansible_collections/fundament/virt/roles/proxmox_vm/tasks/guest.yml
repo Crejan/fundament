@@ -236,9 +236,28 @@
   when: *vm_pci_when
   changed_when: true
 
+# The node role's guest file says whose the fence is: the flag is the model's only beside the
+# product's own file or none (written later in the run), and a file the product did not write
+# stands unread by the flag, which would bring it to life before the node role refuses.
+- name: "Look for the firewall file of {{ _vm.name }}"
+  ansible.builtin.stat:
+    path: "/etc/pve/firewall/{{ _vmid }}.fw"
+  register: _vm_fw_stat
+
+- name: "Read the firewall file of {{ _vm.name }}"
+  ansible.builtin.slurp:
+    src: "/etc/pve/firewall/{{ _vmid }}.fw"
+  register: _vm_fw_file
+  when: _vm_fw_stat.stat.exists
+
+- name: "Note whose the firewall file of {{ _vm.name }} is"
+  ansible.builtin.set_fact:
+    _vm_fw_owner: "{{ (_vm_fw_file.content | b64decode if _vm_fw_stat.stat.exists else none) | fundament.virt.fw_file_owner }}"
+
 # `qm create` sets the flag of a new VM. An existing VM's NIC keeps the line Proxmox holds (the
-# MAC, a tag or a rate set by hand) and only the flag is added or taken off, so a guest that is
-# fenced no longer, or not yet, has its NICs agree with the node's guest file.
+# MAC, a tag or a rate set by hand) and only the flag is added or taken off, and only where the
+# product's own guest file is, or is to be written (on) or is there to go (off): a guest the
+# site does not fence keeps its flag as it is.
 - name: "Say which NICs of {{ _vm.name }} the real run sets the firewall flag on or off"
   ansible.builtin.debug:
     msg:
@@ -249,7 +268,8 @@
     _live: >-
       {{ (_vm_config.stdout | default('') | regex_search('(?m)^net' ~ idx ~ ': .*') | default('', true))
          | regex_replace('^net[0-9]+: ', '') | trim }}
-    _want: "{{ (_live | regex_replace(',firewall=[01]', '')) ~ (',firewall=1' if item.firewall | default(false) else '') }}"
+    _flag: "{{ (item | fundament.virt.fw_nic(_live.split(','), _vm_fw_owner)).firewall }}"
+    _want: "{{ (_live | regex_replace(',firewall=[01]', '')) ~ (',firewall=1' if _flag else '') }}"
   loop: "{{ _vm.nics }}"
   loop_control: &vm_firewall_loop
     index_var: idx
@@ -258,7 +278,7 @@
     - ansible_check_mode
     - &vm_firewall_when >-
       _vm_exists and _live | length > 0
-      and ('firewall=1' in _live.split(',')) != (item.firewall | default(false) | bool)
+      and ('firewall=1' in _live.split(',')) != (_flag | bool)
   changed_when: true
 
 - name: "Set the firewall flag of the NICs of {{ _vm.name }}"

@@ -374,6 +374,17 @@ commit 1056218 or later (`pledge --version` names its commit; `git merge-base --
 
 [revoke-host-certificate.md](revoke-host-certificate.md).
 
+### The guest fence leaves what the site did not fence
+
+Nothing is asked of a site that fences nothing: its guests' NICs and guest firewall files stay
+as the node holds them (the earlier release took `firewall=1` off every NIC the model did not
+fence). Two things change for a site that fences guests or states `proxmox_firewall_take_over`:
+a `proxmox_firewall_take_over` date now covers only what a file held up to the end of that day
+(UTC), so a `cluster.fw`, `host.fw` or `<vmid>.fw` a hand or the GUI changed after it is refused
+again until the date is renewed ([../virt.md#proxmox_firewall](../virt.md#proxmox_firewall)); and
+a node with a fenced guest fails its run while `pve-firewall` is not active or `pve-firewall
+compile` warns. The first converge after the repin shows both in its dry run.
+
 ### A host can prove a restic repository it does not own
 
 Optional; a site that states nothing new gets nothing new on any host (its rendered files and the

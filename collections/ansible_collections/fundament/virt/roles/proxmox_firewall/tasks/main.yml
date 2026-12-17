@@ -140,19 +140,48 @@
       {{ '/etc/pve/nodes/' ~ (_proxmox_firewall_local.stat.lnk_target | basename) ~ '/host.fw'
          if _proxmox_firewall_local.stat.lnk_target is defined else '/etc/pve/local/host.fw' }}
 
+# The date covers what the file held on that day: a file changed after the end of it (UTC) is
+# read again. A file the product took over carries its first line, so it never comes back here
+# until a hand or the GUI writes it again.
+- name: Read which foreign files changed after the date of the take-over
+  ansible.builtin.set_fact:
+    _proxmox_firewall_foreign_late: >-
+      {{ _proxmox_firewall_foreign
+         | reject('in', ({'/etc/pve/firewall/cluster.fw': _proxmox_firewall_there.results[0].stat.mtime | default(0),
+                          _proxmox_firewall_host_fw: _proxmox_firewall_there.results[1].stat.mtime | default(0)}
+                         | combine(_proxmox_firewall_guest_mtime)) | dict2items
+                        | selectattr('value', 'le', _proxmox_firewall_taken_until)
+                        | map(attribute='key') | list) | list }}
+  vars:
+    _proxmox_firewall_guest_mtime: >-
+      {{ dict(_proxmox_firewall_guest_there.results | map(attribute='item') | map('string')
+              | map('regex_replace', '^(.*)$', '/etc/pve/firewall/\\1.fw')
+              | zip(_proxmox_firewall_guest_there.results | map(attribute='stat.mtime', default=0))) }}
+    _proxmox_firewall_host_fw: >-
+      {{ '/etc/pve/nodes/' ~ (_proxmox_firewall_local.stat.lnk_target | basename) ~ '/host.fw'
+         if _proxmox_firewall_local.stat.lnk_target is defined else '/etc/pve/local/host.fw' }}
+    _proxmox_firewall_taken_until: >-
+      {{ ((proxmox_firewall_take_over ~ 'T23:59:59') | to_datetime('%Y-%m-%dT%H:%M:%S')
+          - ('1970-01-01' | to_datetime('%Y-%m-%d'))).total_seconds()
+         if proxmox_firewall_take_over is match('^[0-9]{4}-[0-9]{2}-[0-9]{2}\Z') else -1 }}
+
 # Before any write, so the dry run refuses as the real run would.
 - name: Refuse to replace a firewall file the product did not write
   ansible.builtin.assert:
     that: >-
       _proxmox_firewall_foreign | length == 0
-      or proxmox_firewall_take_over is match('^[0-9]{4}-[0-9]{2}-[0-9]{2}\\Z')
+      or (proxmox_firewall_take_over is match('^[0-9]{4}-[0-9]{2}-[0-9]{2}\\Z')
+          and _proxmox_firewall_foreign_late | length == 0)
     fail_msg: >-
-      {{ _proxmox_firewall_foreign | join(' and ') }}: not written by the product (no first line
-      naming fundament.virt.proxmox_firewall; a hand, the GUI or pvesh wrote it), and the role
-      replaces the whole file. Shown by: {{ _proxmox_firewall_foreign
-      | map('regex_replace', '^', 'cat ') | join('; ') }}. Read it; to let the product replace
-      it, state proxmox_firewall_take_over: "YYYY-MM-DD" (the date you read it and accepted the
-      replacement) beside the switch, then run again.
+      {{ (_proxmox_firewall_foreign_late if proxmox_firewall_take_over is match('^[0-9]{4}-[0-9]{2}-[0-9]{2}\Z')
+          else _proxmox_firewall_foreign) | join(' and ') }}: not written by the product (no first
+      line naming fundament.virt.proxmox_firewall; a hand, the GUI or pvesh wrote it{{ '' if
+      proxmox_firewall_take_over is not match('^[0-9]{4}-[0-9]{2}-[0-9]{2}\Z') else ', after
+      ' ~ proxmox_firewall_take_over }}), and the role replaces the whole file. Shown by:
+      {{ _proxmox_firewall_foreign | map('regex_replace', '^', 'cat ') | join('; ') }}. Read it;
+      to let the product replace it, state proxmox_firewall_take_over: "YYYY-MM-DD" (the date you
+      read it and accepted the replacement, renewed after a later edit) beside the switch, then
+      run again.
 
 # A dry run of a fresh rented VM: proxmox_install only announces the packages, so pve-firewall
 # is not there to localnet or compile with. The real run installs it in an earlier role, and
@@ -208,20 +237,30 @@
 
     # A guest file or a NIC flag is the product's where it is of a guest the model fences:
     # the file by its first line, the flag by the vmid of a guest whose file this run writes
-    # (lxc_container and proxmox_vm set it before this role runs, so it stands before its file).
+    # (lxc_container and proxmox_vm set it before this role runs, so it stands before its file)
+    # or whose file, on any node, carries that line.
     - name: Name the dormant guest firewalls the product did not write
       ansible.builtin.set_fact:
         _proxmox_firewall_dormant_files: >-
-          {{ dict(_proxmox_firewall_guest_on.results | map(attribute='item.path')
-                  | zip(_proxmox_firewall_guest_on.results | map(attribute='content') | map('b64decode')))
-             | dict2items | rejectattr('value', 'match', _proxmox_firewall_mark)
+          {{ _proxmox_firewall_on_text | dict2items | rejectattr('value', 'match', _proxmox_firewall_mark)
              | map(attribute='key') | list }}
         _proxmox_firewall_dormant_nics: >-
           {{ _proxmox_firewall_guest_nics.files | map(attribute='path')
-             | reject('search', '/(' ~ (_proxmox_firewall_fenced_ids | join('|')) ~ ')[.]conf$')
+             | reject('search', '/(' ~ (_proxmox_firewall_exempt_ids | join('|')) ~ ')[.]conf$')
              | list }}
       vars:
         _proxmox_firewall_mark: '# fundament[.]virt[.]proxmox_firewall '
+        _proxmox_firewall_on_text: >-
+          {{ dict(_proxmox_firewall_guest_on.results | map(attribute='item.path')
+                  | zip(_proxmox_firewall_guest_on.results | map(attribute='content') | map('b64decode'))) }}
+        # A cluster's members run in turn: another member's fenced guest carries its flag before
+        # that member writes its file, and a file of the product's marks the flag as its own.
+        _proxmox_firewall_exempt_ids: >-
+          {{ _proxmox_firewall_fenced_ids
+             + (dict(_proxmox_firewall_guest_on.results | map(attribute='item.path')
+                     | zip(_proxmox_firewall_guest_on.results | map(attribute='content') | map('b64decode')))
+                | dict2items | selectattr('value', 'match', '# fundament[.]virt[.]proxmox_firewall ')
+                | map(attribute='key') | map('basename') | map('regex_replace', '[.]fw$', '') | list) }}
 
     # The datacenter's switch brings every guest firewall file and NIC flag to life at once;
     # the product's own are the fence it writes, the rest are not.
@@ -374,7 +413,8 @@
     state: absent
   loop: "{{ _proxmox_firewall_guest_stale }}"
 
-# pve-firewall skips a line it cannot parse with a warning; before a switch a warning refuses.
+# pve-firewall skips a line it cannot parse with a warning; before a switch a warning refuses,
+# and so does one while a guest is fenced under a datacenter level that is to be on.
 # The dry run compiles what the node holds now, not the files it would write.
 - name: Compile the firewall rules
   ansible.builtin.command:
@@ -384,9 +424,32 @@
   check_mode: false
   failed_when: >-
     _proxmox_firewall_compiled.rc != 0
-    or ((_proxmox_firewall_dc_on or _proxmox_firewall_input_on)
+    or ((_proxmox_firewall_dc_on or _proxmox_firewall_input_on or _proxmox_firewall_fence_live)
         and _proxmox_firewall_compiled.stderr | length > 0)
+  vars:
+    # A guest file the datacenter level finds live is applied at once: no switch gates it.
+    _proxmox_firewall_fence_live: "{{ _proxmox_firewall_want_dc and proxmox_firewall_guests | length > 0 }}"
   when: not _proxmox_firewall_no_pve
+
+# A stopped daemon leaves a written fence unapplied; a switch is probed below, a fence written
+# under a level already on is not, so it is asked whenever a guest is fenced.
+- name: Ask whether pve-firewall runs where a guest is fenced
+  ansible.builtin.command:
+    argv: [systemctl, is-active, pve-firewall]
+  register: _proxmox_firewall_active
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: not _proxmox_firewall_no_pve and _proxmox_firewall_want_dc and proxmox_firewall_guests | length > 0
+
+- name: Refuse to leave a guest fence written for a daemon that is not running
+  ansible.builtin.assert:
+    that: _proxmox_firewall_active.stdout | trim == 'active'
+    fail_msg: >-
+      pve-firewall is {{ _proxmox_firewall_active.stdout | trim or 'not known' }} on this node: the
+      guest files the model fences are written and nothing applies them. Start it
+      (systemctl start pve-firewall; shown by: systemctl is-active pve-firewall), then run again.
+  when: not _proxmox_firewall_no_pve and _proxmox_firewall_want_dc and proxmox_firewall_guests | length > 0
 
 - name: Show the compile's output
   ansible.builtin.debug:

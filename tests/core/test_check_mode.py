@@ -214,6 +214,8 @@ EXEMPT: dict[tuple[str, str], str] = {
     ("virt.proxmox", "Read the node config"): "pvenode ships with Proxmox VE",
     **{("virt.proxmox", name): "pvesubscription ships with Proxmox VE, which proxmox converged"
        for name in ("Read the node's subscription", "Read the node's subscription again")},
+    ("virt.proxmox_firewall", "Ask whether pve-firewall runs where a guest is fenced"):
+        "pve-firewall.service ships with Proxmox VE; a dry run of a node without it skips the task",
     ("virt.proxmox_cluster", "Read the cluster state"): "pvecm ships with Proxmox VE",
     ("virt.proxmox_cluster", "Resolve every member's name"): "getent ships with the C library",
     ("virt.proxmox_cluster", "Read the members present"): "pvecm ships with Proxmox VE",

@@ -543,10 +543,12 @@ naming the file and the command that shows it (`cat /etc/pve/firewall/cluster.fw
 /etc/pve/nodes/<node>/host.fw`). A datacenter firewall switched on by hand, or a group or alias
 of `cluster.fw` a guest file uses, would otherwise be switched off or dropped by a converge. The
 site takes the files over by stating `proxmox_firewall_take_over: "YYYY-MM-DD"` beside the
-switch: the date the operator read them and accepted that the product replaces them. A file
-with the line is the product's whatever its `enable`: the model switches a level on and off
-again (`node` back to `none`) without the date. No finding names a node that waits for it: the
-refusal is the signal.
+switch: the date the operator read them and accepted that the product replaces them. The date
+covers what a file held up to the end of that day (UTC, by the file's modification time): a
+file a hand or the GUI changed after it is refused again until the date is renewed, the guest
+files included. A file with the line is the product's whatever its `enable`: the model
+switches a level on and off again (`node` back to `none`) without the date. No finding names a
+node that waits for it: the refusal is the signal.
 
 **Before a level goes on**, in the dry run as in the real run, the role refuses, naming what it
 found:
@@ -557,7 +559,8 @@ found:
   write: the datacenter's switch brings both to life. A file is the product's by its first line,
   as the node's two are; a NIC flag has no line, so it is the product's where its vmid is a
   guest the model fences on this node (`lxc_container` and `proxmox_vm` set it earlier in the
-  same run);
+  same run) or whose `<vmid>.fw`, on any node of the cluster, carries the product's first line
+  (a member's fenced guest is not refused at another member);
 - before the datacenter goes on, another node whose `host.fw` is missing or not `enable: 0`
   (`grep -L 'enable: *0' /etc/pve/nodes/*/host.fw`): Proxmox's default is on, so the datacenter's
   switch would switch that node's input on unprepared; its own converge at `none` writes
@@ -568,7 +571,8 @@ found:
 - at the node level, rules without a NIC-wide allow of tcp 22 (ufw_base's refusal); the load
   has refused a node whose rules do not admit the controller to ssh already
   ([model/virt.md#connection](model/virt.md#connection));
-- a warning of `pve-firewall compile`, which skips a line it cannot parse.
+- a warning of `pve-firewall compile`, which skips a line it cannot parse; it refuses with a
+  guest fenced under a datacenter level that is to be on too, where the file is live at once.
 
 **The revert.** The content is written first with no level raised; then a transient timer
 starts (`systemd-run --unit=fundament-node-firewall-revert --on-active=300s`) that copies the
@@ -635,12 +639,25 @@ node, outside the guest, so the guest's root cannot lift it:
   site host. A deny toward the internet is refused by the binding (the policy already drops it).
 - `firewall=1` on every NIC of the guest: `lxc_container` through `pct set --netN`, `proxmox_vm`
   at `qm create` and, for an existing VM, by adding the flag to the line `qm config` holds (the
-  MAC, a tag or a rate stay). Both take it off where the guest is no longer fenced.
+  MAC, a tag or a rate stay). Both take it off only where the product's own `<vmid>.fw` (its
+  first line) is there and the model no longer fences the guest, and the role removes that
+  file in the same run; a guest the model does not fence keeps its NICs as they are, the flag
+  set by hand for a firewall of the guest's own included, so a site that fences nothing changes
+  nothing. Both leave the flag unset (and a set flag as it is) while a `<vmid>.fw` stands that
+  is not the product's, which the flag would bring to life before the node role refuses it;
+  where the site takes that file over, the flag follows at the next converge. A container's
+  `pct set --netN` replaces its whole line, so a rate or tag set by hand goes with it where
+  the line is set (a marker the model names is missing, or the flag changes); a VM's line is
+  never replaced.
 - The files are written with the node's two, before the switch and so under the revert timer,
-  and `pve-firewall compile` reads them. A product file for a guest no longer fenced, or whose
-  node is short of the datacenter level, is removed. A `<vmid>.fw` of a fenced guest that is not
-  the product's is refused like the node's own files, until `proxmox_firewall_take_over` states
-  the date.
+  and `pve-firewall compile` reads them, any warning of it failing the run. A product file for
+  a guest no longer fenced, or whose node is short of the datacenter level, is removed. A
+  `<vmid>.fw` of a fenced guest that is not the product's is refused like the node's own files,
+  until `proxmox_firewall_take_over` states the date (a later edit of the file refuses again).
+  Where a guest is fenced the run also asks `systemctl is-active pve-firewall` and fails while it
+  is not `active`: a fence written for a stopped daemon is applied by nobody.
+- A refusal inside a guest's rows (a deny toward the internet) is the value of the node's
+  guest option, so the load reports it as a finding with its reason.
 
 Order at a site: the node's datacenter stage first and watched for a day (it brings
 `bridge-nf-call` and conntrack's `INVALID` drops to every bridged guest, see the traps above),
@@ -874,7 +891,7 @@ Role options a site may set; every other input is bound:
 | `qnetd_packages` | list | `corosync-qnetd` | class | The quorum device's daemon |
 | `proxmox_firewall_enable` | enum | `none` | per host, or class | `none`, `datacenter` or `node`: which firewall levels go on ([proxmox_firewall](#proxmox_firewall)) |
 | `proxmox_firewall_hand_check` | str | empty | beside the switch | The date (`"YYYY-MM-DD"`) of the recorded [hand check](#the-hand-check); no level goes on without it |
-| `proxmox_firewall_take_over` | str | empty | beside the switch | The date (`"YYYY-MM-DD"`) the operator read the node's files and accepted their replacement; without it a file the product did not write is never overwritten |
+| `proxmox_firewall_take_over` | str | empty | beside the switch | The date (`"YYYY-MM-DD"`) the operator read the node's files and accepted their replacement; without it, or for a file changed after that day (UTC), a file the product did not write is never overwritten |
 | `proxmox_firewall_conntrack_allow_invalid` | bool | `false` | per host | `nf_conntrack_allow_invalid` in `host.fw` |
 | `proxmox_backup_job_nfs_options` | str | `vers=4.2` | class | The mount options of an NFS dump storage |
 | `proxmox_packages` | list | `python3`, `python3-proxmoxer` | class or host | The node's packages; a site lists its tools here (the product installs none of its own choosing) |

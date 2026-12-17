@@ -229,6 +229,46 @@ def test_fenced_guest_file_admits_out_only_the_models_set(tmp_path):
     assert not bind_lxc_container(short, "hv1")["lxc_container_guests"]["jump"]["fenced"]
 
 
+def test_a_refusal_inside_the_fence_rows_is_a_finding_with_its_reason(tmp_path):
+    """A flow the fence has no form for (a deny toward the internet that covers a fenced guest)
+    is the value of the node's guest option, with the flow in its reason, never a Refusal inside
+    the list that the projection would raise on without it."""
+    from fundament_model.bindings import Refusal
+
+    site = _fenced_example(tmp_path)
+    assert not isinstance(_bound(site, "hv1")["proxmox_firewall_guests"], Refusal)
+    with (tmp_path / "example" / "policy.yml").open("a") as handle:
+        handle.write("  jump-no-web:\n    from: {host: jump}\n    to: internet\n"
+                     "    action: deny\n    ports: [{proto: tcp, port: 80}]\n")
+    from fundament_model import load_site
+
+    refused = _bound(load_site(tmp_path / "example"), "hv1")["proxmox_firewall_guests"]
+    assert isinstance(refused, Refusal) and "jump-no-web" in str(refused)
+
+
+def test_a_guest_the_site_does_not_fence_keeps_its_nic_flag_and_its_own_file():
+    """The guest roles take the NIC flag off only beside a file of the product's, and put it on
+    only where no file of another's stands: a guest the model does not fence keeps a flag set by
+    hand and its own file's neighbourhood as it is."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "guest_args", VIRT.parent / "plugins/filter/guest_args.py")
+    args = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(args)
+    mine = _guest_fw({"rules": []})
+    assert [args.fw_file_owner(t) for t in (None, mine, mine.split("\n", 1)[1], "")] == \
+        ["none", "product", "foreign", "foreign"]
+    flagged, bare = ["name=eth0", "firewall=1"], ["name=eth0"]
+    for fenced, owner, live, flag in (
+            (False, "none", flagged, True), (False, "foreign", flagged, True),
+            (False, "none", bare, False), (False, "product", flagged, False),
+            (True, "none", bare, True), (True, "product", bare, True),
+            (True, "foreign", bare, False), (True, "foreign", flagged, True)):
+        assert args.fw_nic({"firewall": fenced}, live, owner)["firewall"] is flag, (
+            fenced, owner, live)
+
+
 def test_node_firewall_never_enables_without_controller_ssh(tasks):
     """The node level is refused without the hand check's date beside the switch, and without
     a NIC-wide allow of tcp 22; an interface-scoped or a dropping rule does not count. Both
@@ -297,7 +337,8 @@ def test_a_dormant_guest_firewall_is_refused_by_name(tasks):
 
 CLUSTER_FW, HOST_FW = "/etc/pve/firewall/cluster.fw", "/etc/pve/local/host.fw"
 FACTS = ("Read which levels are on", "Decide which level the run switches on",
-         "Read which firewall files are not the product's")
+         "Read which firewall files are not the product's",
+         "Read which foreign files changed after the date of the take-over")
 GUARD = "Refuse to replace a firewall file the product did not write"
 OFF = {"proxmox_firewall_enable": "none", "proxmox_firewall_hand_check": "",
        "proxmox_firewall_datacenter": False, "proxmox_firewall_take_over": ""}
@@ -319,6 +360,8 @@ def _guarded(tasks: list, files: dict, **switch) -> tuple[bool, str]:
     import base64
 
     variables = {**OFF, **switch, "_proxmox_firewall_guest_foreign": [],
+                 "_proxmox_firewall_there": {"results": [{"stat": {"mtime": 0}}] * 2},
+                 "_proxmox_firewall_guest_there": {"results": []},
                  "_proxmox_firewall_local": {"stat": {"exists": True, "lnk_target": "nodes/n1"}},
                  "_proxmox_firewall_live": {"results": [
                      {"item": {"item": p},

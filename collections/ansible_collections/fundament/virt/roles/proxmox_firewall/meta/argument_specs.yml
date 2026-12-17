@@ -36,9 +36,10 @@ argument_specs:
         type: str
         default: ""
         description: The date (YYYY-MM-DD, quoted) the operator read the node's cluster.fw and
-          host.fw and accepted that the product replaces them. Without it a file the product
-          did not write (no first line naming the role), whatever its enable, is never
-          overwritten; the role refuses before any write, naming it.
+          host.fw and accepted that the product replaces them. Without it, or for a file
+          changed after that day (UTC), a file the product did not write (no first line
+          naming the role), whatever its enable, is never overwritten; the role refuses before
+          any write, naming it.
       proxmox_firewall_conntrack_allow_invalid:
         type: bool
         default: false
