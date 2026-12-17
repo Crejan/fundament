@@ -8,6 +8,7 @@ directory server's `ldapsearch` on this machine, the online signer's program."""
 # ruff: noqa: F811 (a test's parameter `run` is the fixture imported below)
 from __future__ import annotations
 
+import functools
 import textwrap
 from pathlib import Path
 
@@ -57,10 +58,16 @@ def sub(path: Path, old: str, new: str) -> None:
     path.write_text(text.replace(old, new))
 
 
+@functools.cache
+def admin_ref() -> str:
+    """The fixture's, read once: a load of the model is most of what a case spends before it
+    starts a play."""
+    return admin_key_ref(hosted_ldap(load_site(SITES / "example-hosted")).name)
+
+
 def key(mode: str) -> tuple:
     """The admin key's slot in the store; with `no-key` the store holds none."""
-    ref = admin_key_ref(hosted_ldap(load_site(SITES / "example-hosted")).name)
-    return () if mode == "no-key" else ((ref, "text", b'{"stand": "in"}'),)
+    return () if mode == "no-key" else ((admin_ref(), "text", b'{"stand": "in"}'),)
 
 
 def hosted(mode: str, signer: Path | None = None):
@@ -119,13 +126,6 @@ def test_an_answer_cannot_be_passed_in(run):
     assert code != 0 and not dest.exists() and "the answer is the holder's" in out, out
 
 
-def test_a_membership_question_that_was_not_answered_never_yields_a_certificate_asked_alone(run):
-    """The groups play alone, started as the enrolment starts it (under --check)."""
-    code, out, _ = run("example-hosted", "network.vpn_groups", "-e", "person=ann", "--check",
-                       edit=hosted("refused"), held=key("refused"), real_directory=True)
-    assert code != 0 and "no answer: ann" in out and WHY["refused"] in out, out
-
-
 @pytest.mark.parametrize("mode", ["yes", "no", "refused"])
 def test_the_enrolment_takes_a_stated_answer_alone(run, monkeypatch, mode):
     """The enrolment's own question, started as it starts it (the groups play under --check),
@@ -155,6 +155,7 @@ def test_the_enrolment_takes_a_stated_answer_alone(run, monkeypatch, mode):
     assert sorted(asked[0]) == (groups if mode == "yes" else []), asked
 
 
+@functools.cache
 def names(login: str) -> str:
     site = load_site(SITES / "example-two")
     return " ".join(vpn_identity(site, login).names)

@@ -256,8 +256,10 @@ ENDS = {"its exit": 0, "a failure": 7, "a signal to the command": -signal.SIGTER
 def test_a_held_script_opens_the_store_once_and_leaves_it_closed_at_every_end(site, terminal,
                                                                               end):
     held = site.work / "held"
+    # Six calls of the product cost the test most of its time, and one end proves that they
+    # share the opening; the other ends only need the store open until they come.
     calls = [*(site.secret("init", ref) for ref in REFS), site.secret("status"),
-             site.secret("exists", REFS[0]), site.secret("list")]
+             site.secret("exists", REFS[0]), site.secret("list")] if end == "its exit" else []
     last = {"its exit": "exit 0", "a failure": "exit 7",
             "a signal to the command": "kill -TERM $$"}.get(end, "exec sleep 60")
     run = terminal(site.hold("\n".join([*calls, f"echo $$ > {held}", last])))
@@ -277,7 +279,7 @@ def test_a_held_script_opens_the_store_once_and_leaves_it_closed_at_every_end(si
     assert not alive(pid)
     assert PASSPHRASE.encode() not in run.shown
     if end != "the terminal closed":
-        assert run.shown.count(PROMPT) == 1, run.shown  # six calls of the product, one opening
+        assert run.shown.count(PROMPT) == 1, run.shown  # with its calls, one opening
         assert b"the git-crypt store is closed" in run.shown
 
 

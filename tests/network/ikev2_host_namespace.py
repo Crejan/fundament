@@ -9,8 +9,10 @@ fundament-ikev2-crl), `ansible_playbook` and the signer's `crl`, `tls_cert`, `tl
 command runs, the host converges again, the unit is stopped and the timer's command runs once
 more. Prints JSON.
 
-A plan without a signer (no `port`) is a responder whose first start waits: a check run, a
-converge, a start by hand, a converge again, one without the wait, one with it again.
+A plan without a signer (no `port`) is a responder whose first start waits, in one of two
+scenarios, each on a host of its own so that the two run side by side: `stays_down` (the
+default) is a check run, a converge, a start by hand and a converge again; `released` is a
+converge, one without the wait and one with it again.
 """
 
 from __future__ import annotations
@@ -89,6 +91,10 @@ def waiting(plan: dict, out: dict) -> dict:
     subprocess.run(["/usr/bin/systemctl", "start", "strongswan"], check=True)
     out["hand"] = host()
     out["again"] = converge(plan)
+    return out
+
+
+def released(plan: dict, out: dict) -> dict:
     out["released"] = converge(plan, "-e", json.dumps({"ikev2_responder_hold": ""}))
     out["held_again"] = converge(plan)
     return out
@@ -97,12 +103,14 @@ def waiting(plan: dict, out: dict) -> dict:
 def main() -> None:
     plan = json.loads(Path(sys.argv[1]).read_text())
     isolate(plan)
-    out = {"check": converge(plan, "--check"), "first": converge(plan)}
+    start = plan.get("scenario") == "released"
+    out = {} if start else {"check": converge(plan, "--check")}
+    out["first"] = converge(plan)
     for name, run in out.items():
         if run["rc"]:
             sys.exit(f"the {name} run failed:\n{run['output']}")
     if "port" not in plan:
-        print(json.dumps(waiting(plan, out)))
+        print(json.dumps(released(plan, out) if start else waiting(plan, out)))
         return
     serve(plan)
     out["timer"] = tick()

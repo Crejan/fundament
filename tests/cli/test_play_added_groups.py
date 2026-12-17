@@ -29,7 +29,7 @@ from test_person_cli import Pki
 from fundament_cli import person
 from fundament_cli.converge import play as play_module
 from fundament_cli.converge import release
-from fundament_model import load_site
+from fundament_model import load_site, load_site_info
 from fundament_model.vpn import certificate_segments, segment_groups, vpn_identity
 from fundament_secrets import decode
 from fundament_secrets.generators import SshKey, generator
@@ -91,10 +91,12 @@ def run(monkeypatch, capfd, short_home):
     monkeypatch.delenv(AGENT_SESSION, raising=False)
     monkeypatch.setattr(release, "product_checkout", lambda: None)
     root = fixture_release(top)
-    # A play is refused at load over a module it names, run or not.
+    # A play is refused at load over a module it names, run or not. A test never edits the
+    # vendored ones, so they are links: copying them was most of the fixture's files.
     for vendored in ("ansible/posix", "community/general", "freeipa/ansible_freeipa"):
-        shutil.copytree(ROOT / "collections" / "ansible_collections" / vendored,
-                        root / "ansible_collections" / vendored, dirs_exist_ok=True)
+        target = root / "ansible_collections" / vendored
+        shutil.rmtree(target)
+        target.symlink_to(ROOT / "collections" / "ansible_collections" / vendored)
     monkeypatch.setattr(release, "collection_root", lambda: root)
     asked = top / "asked"
     (top / "child.py").write_text(CHILD)
@@ -137,15 +139,18 @@ def run(monkeypatch, capfd, short_home):
             store.put(ref, data, kind)
         monkeypatch.setattr("fundament_secrets.open_store",
                             lambda d, public_root=None, **kw: store)
-        model = load_site(site)
+        # The runner loads the model itself; the site's name needs no more than site.yml, and
+        # the stand-in directory alone needs the groups.
+        info = load_site_info(site)
         settings = top / ".config" / "fundament" / "secrets" / "converge"
         settings.mkdir(parents=True, exist_ok=True)
-        (settings / f"{model.info.name}.{model.info.base_domain}.toml").write_text(
+        (settings / f"{info.name}.{info.base_domain}.toml").write_text(
             "agent_key_lifetime = 600\n")
-        (settings / f"{model.info.name}.{model.info.base_domain}.toml").chmod(0o600)
-        groups = sorted({g for s in certificate_segments(model)
-                         for g in segment_groups(model, s)})
+        (settings / f"{info.name}.{info.base_domain}.toml").chmod(0o600)
         if not real_directory:
+            model = load_site(site)
+            groups = sorted({g for s in certificate_segments(model)
+                             for g in segment_groups(model, s)})
             (root / "ansible_collections" / "fundament" / "identity" / "plugins" / "action"
              / "workspace_person.py").write_text(
                 DIRECTORY.format(asked=str(asked), groups=groups))

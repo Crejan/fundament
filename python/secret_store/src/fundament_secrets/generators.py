@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import base64
 import datetime
+import functools
 import json
 import secrets
 import string
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from importlib.metadata import entry_points
+from importlib.metadata import EntryPoint, entry_points
 from typing import Any, ClassVar
 
 from cryptography import x509
@@ -87,14 +88,24 @@ class Generator:
         raise NotImplementedError
 
 
+@functools.cache
+def _registered() -> dict[str, EntryPoint]:
+    """The installed generators by name, found once: a scan of every installed distribution's
+    metadata costs about 5 ms and a model load asks for each of its slots."""
+    found: dict[str, EntryPoint] = {}
+    for ep in entry_points(group=GROUP):
+        found.setdefault(ep.name, ep)
+    return found
+
+
 def generator(name: Any) -> Generator:
     """The registered generator `name`, instantiated."""
-    found = [ep for ep in entry_points(group=GROUP) if ep.name == name]
-    if not found:
-        known = sorted(ep.name for ep in entry_points(group=GROUP))
+    found = _registered().get(name)
+    if found is None:
+        known = sorted(_registered())
         raise GeneratorError(f"generator {name!r} is not registered "
                              f"(known: {', '.join(known) or 'none'})")
-    return found[0].load()()
+    return found.load()()
 
 
 def _bounded(gen: str, key: str, value: int, low: int, high: int) -> None:
