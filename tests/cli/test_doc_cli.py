@@ -805,9 +805,11 @@ def test_an_ssh_config_is_written_only_to_a_new_file_outside_the_site_and_every_
     (tmp_path / "link").symlink_to(site_dir)
     (tmp_path / "link-into").symlink_to(site_dir / "doc" / "users")
     monkeypatch.chdir(work)
-    guide = tmp_path / "guide"
-    assert doc.main(["--site", str(site_dir), "--audience", "users", "--out", str(guide)]) == 0
-    capsys.readouterr()
+    if to.startswith("guide/"):  # the one place a built guide matters; the rest never read it
+        guide = tmp_path / "guide"
+        assert doc.main(["--site", str(site_dir), "--audience", "users", "--out",
+                         str(guide)]) == 0
+        capsys.readouterr()
     before = {p: p.read_text() for p in tmp_path.rglob("*") if p.is_file()}
     assert doc.main(["--site", str(site_dir), "--ssh-config", profile, str(tmp_path / to)]) == 2
     said = capsys.readouterr()

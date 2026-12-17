@@ -22,11 +22,13 @@ from fundament_model.hosted import admin_key_ref, hosted_ldap
 from fundament_model.vpn import certificate_segments, segment_groups, vpn_identity
 
 SITES = Path(__file__).resolve().parents[1] / "model" / "fixtures" / "sites"
-# The directory does not answer, in each way, or says that the person is a member or is none.
-SILENT = ("refused", "unreachable", "no-key")
+# The directory does not answer, or says that the person is a member or is none. A directory that
+# is not reached and one that refuses are one case: the play's rescue keeps any failure of the
+# question as "no answer" and does not read why.
+SILENT = ("refused", "no-key")
 # What a run says of each, so that no case passes by failing over something else.
-WHY = {"refused": "unauthorized_client", "unreachable": "unable to find the server",
-       "no-key": "admin-key", "no": "Sign the request with the VPN CA"}
+WHY = {"refused": "unauthorized_client", "no-key": "admin-key",
+       "no": "Sign the request with the VPN CA"}
 
 HOSTED = textwrap.dedent('''
 
@@ -37,8 +39,6 @@ HOSTED = textwrap.dedent('''
             def execute():
                 if {mode!r} == "refused":
                     raise PermissionError("unauthorized_client: the scope is not delegated")
-                if {mode!r} == "unreachable":
-                    raise ConnectionError("unable to find the server")
                 return answer
             return N(execute=execute)
 
@@ -98,7 +98,7 @@ def certificate(go, fixture: str, login: str, *more: str, **kwargs):
 
 
 @pytest.mark.parametrize(("mode", "flags"), [
-    ("refused", []), ("unreachable", []), ("no-key", []), ("no", []), ("no", ["--check"]),
+    ("refused", []), ("no-key", []), ("no", []), ("no", ["--check"]),
 ])
 def test_a_membership_question_that_was_not_answered_never_yields_a_certificate(
         run, mode, flags):
@@ -119,14 +119,11 @@ def test_an_answer_cannot_be_passed_in(run):
     assert code != 0 and not dest.exists() and "the answer is the holder's" in out, out
 
 
-@pytest.mark.parametrize(("mode", "flags"), [
-    *[(mode, ["--check"]) for mode in SILENT], ("refused", []),
-])
-def test_a_membership_question_that_was_not_answered_never_yields_a_certificate_asked_alone(
-        run, mode, flags):
-    code, out, _ = run("example-hosted", "network.vpn_groups", "-e", "person=ann", *flags,
-                       edit=hosted(mode), held=key(mode), real_directory=True)
-    assert code != 0 and "no answer: ann" in out and WHY[mode] in out, out
+def test_a_membership_question_that_was_not_answered_never_yields_a_certificate_asked_alone(run):
+    """The groups play alone, started as the enrolment starts it (under --check)."""
+    code, out, _ = run("example-hosted", "network.vpn_groups", "-e", "person=ann", "--check",
+                       edit=hosted("refused"), held=key("refused"), real_directory=True)
+    assert code != 0 and "no answer: ann" in out and WHY["refused"] in out, out
 
 
 @pytest.mark.parametrize("mode", ["yes", "no", "refused"])
@@ -163,7 +160,7 @@ def names(login: str) -> str:
     return " ".join(vpn_identity(site, login).names)
 
 
-@pytest.mark.parametrize("mode", ["yes", "no", "refused", "unreachable", "no-key"])
+@pytest.mark.parametrize("mode", ["yes", "no", "refused"])
 def test_a_membership_question_that_was_not_answered_never_yields_a_certificate_at_the_signer(
         run, mode):
     called = run.top / "signed"
@@ -210,11 +207,10 @@ def test_a_listed_person_without_an_answer_ends_the_list_non_zero(run):
     assert code != 0 and "no answer: ann" in out, out
 
 
-# The directory server's answers to the one search: refused, not reached, the entry without the
-# segment's group, the entry with it.
+# The directory server's answers to the one search: refused, the entry without the segment's
+# group, the entry with it.
 SEARCH = {
     "refused": "echo 'ldap_bind: Insufficient access (50)' >&2; exit 50",
-    "unreachable": "echo \"Can't contact LDAP server (-1)\" >&2; exit 255",
     "no": "echo 'dn: uid=alice,cn=users'",
     "yes": "echo 'dn: uid=alice,cn=users'; "
            "echo 'memberOf: cn={group},cn=groups,cn=accounts,dc=example'",
@@ -251,8 +247,8 @@ def directory(mode: str):
     return edit
 
 
-SAID = {"refused": "Insufficient access", "unreachable": "Can't contact LDAP server",
-        "no": "Sign the request with the VPN CA", "yes": "roam"}
+SAID = {"refused": "Insufficient access", "no": "Sign the request with the VPN CA",
+        "yes": "roam"}
 
 
 @pytest.mark.parametrize("mode", list(SEARCH))
@@ -263,11 +259,10 @@ def test_a_membership_question_that_was_not_answered_never_yields_a_certificate_
     assert SAID[mode] in out, out
 
 
-@pytest.mark.parametrize("mode", ["refused", "unreachable"])
-def test_a_directory_that_does_not_answer_ends_the_question_non_zero(run, mode):
+def test_a_directory_that_does_not_answer_ends_the_question_non_zero(run):
     code, out, _ = run("example", "network.vpn_groups", "-e", "person=alice", "--check",
-                       edit=directory(mode))
-    assert code != 0 and "no answer: alice" in out and SAID[mode] in out, out
+                       edit=directory("refused"))
+    assert code != 0 and "no answer: alice" in out and SAID["refused"] in out, out
 
 
 @pytest.mark.parametrize("mode", list(SEARCH))

@@ -167,11 +167,7 @@ def world(tmp_path: Path):
     server.server_close()
 
 
-# ansible-playbook, with the roles.yml every check builds read as an installed package reads
-# it: a checkout reads every role's surface again in each process (2 s), which the play's own
-# model lookups pay in each run.
-PLAYBOOK = ("import sys, fundament_model.catalogue as c; c.source_checkout = lambda: None; "
-            "from ansible.cli.playbook import main; main(sys.argv[1:])")
+PLAYBOOK = "import sys; from ansible.cli.playbook import main; main(sys.argv[1:])"
 
 
 def _play(playbook: str, tmp_path: Path, site: Path, server: Provider, dns_key: str,

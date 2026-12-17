@@ -36,7 +36,12 @@ full = [
 # runs the files that run that role and no other.
 #
 # Shared by the files that go through the runner (`fundament play`, the converge CLI): the
-# runner python/cli/*, the controller plugins and playbooks of fundament.core, and every
+# runner (python/cli/src/fundament_cli/converge/*, utf8.py and the package's __init__.py: what
+# `fundament_cli.converge.play` and `.cli` import, and what the core plugins import from it; a
+# the two groups that use the person commands (the enrolment's question) name those modules
+# besides: person, enrolment and what they import; the public DNS group only imports them, through
+# the shared `run` fixture of test_play_added_groups, and an import that broke is red in those two),
+# the controller plugins and playbooks of fundament.core, and every
 # collection's filter, lookup, inventory, callback and plugin_utils plugins (a loader imports
 # those by name for any play that templates or looks something up). The files that copy a role
 # into a scratch tree do not share them.
@@ -67,7 +72,9 @@ inert = [
 # bound inputs, dependencies) do.
 [groups.live_runner]
 areas = [
-    "python/cli/*",
+    "python/cli/src/fundament_cli/__init__.py",
+    "python/cli/src/fundament_cli/utf8.py",
+    "python/cli/src/fundament_cli/converge/*",
     "collections/ansible_collections/fundament/core/plugins/*",
     "collections/ansible_collections/fundament/core/playbooks/*",
     "collections/ansible_collections/fundament/*/galaxy.yml",
@@ -83,7 +90,16 @@ tests = [
 # two play files import its `run` fixture.
 [groups.live_play_groups]
 areas = [
-    "python/cli/*",
+    "python/cli/src/fundament_cli/__init__.py",
+    "python/cli/src/fundament_cli/utf8.py",
+    "python/cli/src/fundament_cli/converge/*",
+    "python/cli/src/fundament_cli/acknowledged.py",
+    "python/cli/src/fundament_cli/check.py",
+    "python/cli/src/fundament_cli/enrolment.py",
+    "python/cli/src/fundament_cli/layout.py",
+    "python/cli/src/fundament_cli/pack.py",
+    "python/cli/src/fundament_cli/person.py",
+    "python/cli/src/fundament_cli/yamledit.py",
     "collections/ansible_collections/fundament/core/plugins/*",
     "collections/ansible_collections/fundament/core/playbooks/*",
     "collections/ansible_collections/fundament/*/plugins/filter/*",
@@ -105,7 +121,16 @@ tests = [
 
 [groups.live_play_membership]
 areas = [
-    "python/cli/*",
+    "python/cli/src/fundament_cli/__init__.py",
+    "python/cli/src/fundament_cli/utf8.py",
+    "python/cli/src/fundament_cli/converge/*",
+    "python/cli/src/fundament_cli/acknowledged.py",
+    "python/cli/src/fundament_cli/check.py",
+    "python/cli/src/fundament_cli/enrolment.py",
+    "python/cli/src/fundament_cli/layout.py",
+    "python/cli/src/fundament_cli/pack.py",
+    "python/cli/src/fundament_cli/person.py",
+    "python/cli/src/fundament_cli/yamledit.py",
     "collections/ansible_collections/fundament/core/plugins/*",
     "collections/ansible_collections/fundament/core/playbooks/*",
     "collections/ansible_collections/fundament/*/plugins/filter/*",
@@ -126,7 +151,9 @@ tests = [
 
 [groups.live_play_public_dns]
 areas = [
-    "python/cli/*",
+    "python/cli/src/fundament_cli/__init__.py",
+    "python/cli/src/fundament_cli/utf8.py",
+    "python/cli/src/fundament_cli/converge/*",
     "collections/ansible_collections/fundament/core/playbooks/*",
     "collections/ansible_collections/fundament/*/plugins/filter/*",
     "collections/ansible_collections/fundament/*/plugins/lookup/*",
@@ -175,7 +202,9 @@ tests = [
 # from the catalogue, which is built from every role's `meta/`.
 [groups.live_site_model]
 areas = [
-    "python/cli/*",
+    "python/cli/src/fundament_cli/__init__.py",
+    "python/cli/src/fundament_cli/utf8.py",
+    "python/cli/src/fundament_cli/converge/*",
     "collections/ansible_collections/fundament/core/plugins/*",
     "collections/ansible_collections/fundament/core/playbooks/*",
     "collections/ansible_collections/fundament/linux/roles/site_role/*",
@@ -201,7 +230,9 @@ tests = [
 
 [groups.live_compact_output]
 areas = [
-    "python/cli/*",
+    "python/cli/src/fundament_cli/__init__.py",
+    "python/cli/src/fundament_cli/utf8.py",
+    "python/cli/src/fundament_cli/converge/*",
     "collections/ansible_collections/fundament/core/plugins/callback/*",
     "collections/ansible_collections/fundament/linux/roles/site_role/*",
 ]

@@ -218,11 +218,11 @@ def _read(roots: tuple[Path, ...], problems: list[str],
     return out
 
 
-def read_roles(*roots: Path) -> dict[str, Any]:
+def read_roles(*roots: Path, skip_vendored: bool = False) -> dict[str, Any]:
     """Every role's declaration under the roots, by fully qualified name: its argument specs
     and meta/fundament.yml alone, data only; raises ModelError."""
     problems: list[str] = []
-    out = _read(roots, problems)
+    out = _read(roots, problems, skip_vendored)
     if problems:
         raise ModelError(problems)
     return {name: entry for name, (entry, _, _) in out.items()}

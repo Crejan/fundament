@@ -692,11 +692,14 @@ def source_checkout() -> Path | None:
 def _product_roles(c: Check, root: Path | Traversable) -> Any:
     """The product's role declarations. In a source checkout `collections/` is the source
     and the file is never read, so an argument spec edited without a rebuild is never
-    loaded stale; an installed package reads the roles.yml its build checked."""
+    loaded stale; an installed package reads the roles.yml its build checked. The surface check
+    over the role files is the build's and the landing's (`make catalogue/roles`,
+    test_the_product_passes_the_check), not every cold start's: it lexes every task file, about
+    two seconds that each `ansible-playbook` process of a test run paid again."""
     checkout = source_checkout()
     if checkout is not None:
         try:
-            return rolespecs.collect(checkout / "collections")
+            return rolespecs.read_roles(checkout / "collections", skip_vendored=True)
         except ModelError as exc:
             c.problems += exc.problems
             return None

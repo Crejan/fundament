@@ -42,7 +42,7 @@ def test_a_landing_run_names_where_its_time_went(run_tool, tmp_path):
         f'<testcase classname="x" name="t{n}" file="{path}" time="{seconds}"/>'
         for n, (path, seconds) in enumerate(cases)) + "</testsuite></testsuites>")
     done = run_tool("landing.py", "--slowest-of", str(report), "--before-first-test", "1.46", "4",
-                    "--paths", "python/cli/src/fundament_cli/main.py")
+                    "--paths", "python/cli/src/fundament_cli/converge/play.py")
     assert done.returncode == 0, done.stderr
     line = done.stdout.strip()
     assert line.startswith("landing: first test after 1.5 s of wall time on 4 workers; "

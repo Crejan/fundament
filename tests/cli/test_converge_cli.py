@@ -213,8 +213,17 @@ def test_a_run_holds_the_key_in_its_agent_and_leaves_no_run_directory(world, fak
         assert world["private"] not in path.read_bytes()
 
 
-def test_a_missing_stop_slot_is_exit_3_and_the_agent_is_gone(world, fake_child, monkeypatch,
-                                                             capsys):
+@pytest.fixture
+def undialled(monkeypatch):
+    """The fixture's hosts sit on documentation addresses that answer nobody: the probe's scan
+    returns at once what the real one returns after its ten seconds of connect timeout."""
+    from fundament_cli.converge import ways
+
+    monkeypatch.setattr(ways, "scan", lambda *args, **kwargs: [])
+
+
+def test_a_missing_stop_slot_is_exit_3_and_the_agent_is_gone(world, fake_child, undialled,
+                                                             monkeypatch, capsys):
     monkeypatch.setenv("FAKE_MODE", "missing")
     assert converge("--site", str(world["site"])) == 3
     assert "missing: site/licence" in capsys.readouterr().err
@@ -439,7 +448,7 @@ def test_a_pct_guest_is_reached_through_its_node_and_never_itself():
     assert cli.contacted(inv, ["guest"]) == ["node"]
 
 
-def test_a_run_writes_the_params_of_its_site_roles(world, fake_child, capsys):
+def test_a_run_writes_the_params_of_its_site_roles(world, fake_child, undialled, capsys):
     code = converge("--site", str(world["site"]), "--limit", "spoke1", "--no-hubs")
     assert code == 0, capsys.readouterr().err
     assert seen(world)["site_params"] == ["example.site.edge_agent.refs.json",
@@ -702,10 +711,6 @@ def test_live_a_play_reaches_its_first_task(world, monkeypatch, capfd):
 SNAPSHOT_CHILD = textwrap.dedent('''
     import json, os, runpy, sys
     from pathlib import Path
-    import fundament_model.catalogue
-    # The roles.yml every check builds, as an installed package reads it: a checkout reads
-    # every role's surface again in each process (2 s).
-    fundament_model.catalogue.source_checkout = lambda: None
     top = Path(os.environ["HOME"])
     snapshot = Path(os.environ["ANSIBLE_CONFIG"]).parent / "site"
     def held():
