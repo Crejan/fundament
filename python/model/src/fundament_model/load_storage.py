@@ -419,13 +419,9 @@ def check_storage(c: Check, site: Site) -> None:
                   f"({other})")
         if pool.snapshots and pool.snapshots not in storage.snapshots:
             c.add(f"pool {pool.name}: no snapshot policy {pool.snapshots}")
-    # sanoid is the backup role's: a tree snapshotted whole needs a ZFS backup on its host.
-    sanoid_hosts = {e.host for e in site.backups.entries.values() if e.source[0] == "zfs"}
     for pool in storage.pools.values():
         if pool.snapshot_root and not pool.snapshots:
             c.add(f"pool {pool.name}: snapshot_root without a snapshot policy")
-        if pool.snapshot_root and pool.host not in sanoid_hosts:
-            c.add(f"pool {pool.name}: snapshot_root on {pool.host}, which runs no ZFS backup")
     homes_on: dict[str, str] = {}
     for ds in storage.datasets.values():
         pool = storage.pools.get(ds.name.split("/")[0])
@@ -441,8 +437,6 @@ def check_storage(c: Check, site: Site) -> None:
                 policy = True
             if policy is None:
                 c.add(f"dataset {ds.name}: snapshot_root without a snapshot policy")
-            if pool.host not in sanoid_hosts:
-                c.add(f"dataset {ds.name}: snapshot_root on {pool.host}, which runs no ZFS backup")
         if ds.scratch is not None:
             _check_scratch(c, site, ds)
         if ds.homes is not None:

@@ -13,7 +13,14 @@ import shlex
 from dataclasses import dataclass
 from typing import Any
 
-from .datasets import backups_on, datasets_on, pools_on, snapshot_policy, zfs_dataset
+from .datasets import (
+    backups_on,
+    datasets_on,
+    pools_on,
+    runs_sanoid,
+    snapshot_policy,
+    zfs_dataset,
+)
 from .entities import BackupEntry, Repository, Site, SnapshotPolicy
 from .errors import ModelError
 from .homes import homes_on_pools
@@ -613,9 +620,12 @@ def sanoid(site: Site, host: str) -> dict[str, Any]:
             take(root, policy)
     # A tree snapshotted whole, backed up or not (the loader refused one without a policy):
     # its root, every dataset beneath with a policy of its own, and a received one without.
+    # The load's table check binds before storage is checked: a root without a policy is
+    # left out here and refused there.
     roots = [p.name for p in pools_on(site, host) if p.snapshot_root]
     for pool in roots:
-        take(pool, site.storage.snapshots[site.storage.pools[pool].snapshots or ""])
+        if policy := site.storage.snapshots.get(site.storage.pools[pool].snapshots or ""):
+            take(pool, policy)
     excluded: list[str] = []
     # A source section is recursive, so it reaches a received dataset beneath it as a whole
     # tree does: the received one is left out, or takes the policy it states itself.
@@ -625,8 +635,9 @@ def sanoid(site: Site, host: str) -> dict[str, Any]:
             roots.append(ds.name)
         under = (any(ds.name.startswith(r + "/") for r in roots)
                  or (ds.received and any(ds.name.startswith(r + "/") for r in backed)))
-        if ds.snapshot_root or (under and ds.snapshots):
-            take(ds.name, snapshot_policy(site, ds.name))
+        if (ds.snapshot_root or (under and ds.snapshots)) and (
+                policy := snapshot_policy(site, ds.name)):
+            take(ds.name, policy)
         elif under and (ds.received or ds.scratch):
             # nfs-scratch: rebuildable state is never snapshotted, even in a tree taken whole.
             excluded.append(zfs_dataset(site, ds.name).name)
@@ -659,7 +670,7 @@ def sanoid_counts(site: Site, dataset: str) -> dict[str, int] | None:
     where the host renders no sanoid (`bind_backup`), no section covers the dataset, or the
     nearest takes no snapshots."""
     zfs = zfs_dataset(site, dataset)
-    if not any(e.source[0] == "zfs" for e in backups_on(site, zfs.host)):
+    if not runs_sanoid(site, zfs.host):
         return None
     plan = sanoid(site, zfs.host)
     covering = [s for s in (*plan["sources"], *plan["excluded"], *plan["destinations"])

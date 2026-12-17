@@ -3,8 +3,9 @@
 Every backup declared for the host: the pinned restic for the kit's restic entries, procession's
 `preserve` from its pinned archive for entries on that engine, the repository key and password from
 the store, the settings of the kit's `fundament-backup` (`fundament_model.backup_plan` renders them
-and the jobs), a `preserve` file per entry on that engine, one monitored job per unit, sanoid and
-the status collector for ZFS sources, the restore-test register, the quota probe of a ZFS
+and the jobs), a `preserve` file per entry on that engine, one monitored job per unit, sanoid for
+ZFS sources and for trees the host snapshots whole (`snapshot_root`, backed up or not), the status
+collector for ZFS sources, the restore-test register, the quota probe of a ZFS
 provider, the stale sweep.
 
 Inputs: bound, see `meta/fundament.yml` (`backup_preserve_release`: `backups.yml`

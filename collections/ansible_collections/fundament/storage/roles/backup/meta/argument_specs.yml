@@ -57,6 +57,10 @@ argument_specs:
         type: bool
         required: true
         description: An entry declares a restore test. Bound.
+      backup_has_sanoid:
+        type: bool
+        required: true
+        description: An entry reads ZFS, or the host states a tree snapshotted whole. Bound.
       backup_has_zfs:
         type: bool
         required: true

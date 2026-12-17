@@ -23,6 +23,7 @@ from ._check import ANSIBLE_TAGS, ROLE, Check, ref_entity  # noqa: F401
 from .catalogue import row_key
 from .datasets import (
     backups_on,
+    runs_sanoid,
     scratch_datasets_on,
     scratch_shares_on,
     shares_on,
@@ -224,8 +225,9 @@ PREDICATES: dict[str, Predicate] = {
         lambda site, host: bool((hw := _hardware(site, host)) and hw.bmc
                                 and hw.bmc.get("sensors"))),
     "backups": Predicate(
-        "A backup entry of backups.yml runs on the host.",
-        lambda site, host: bool(backups_on(site, host))),
+        "A backup entry of backups.yml runs on the host, or the host states a ZFS tree "
+        "snapshotted whole (`snapshot_root`).",
+        lambda site, host: bool(backups_on(site, host) or runs_sanoid(site, host))),
     # fundament.storage
     "zfs_pools": Predicate(
         "The host keeps a ZFS pool the role manages: a file-keyed one, or one it may create.",

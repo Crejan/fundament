@@ -137,7 +137,8 @@ and takes no snapshots; one that states a policy gets a section of its own.
 The policy says how, not what: sanoid takes the roots of the host's ZFS
 backups, recursively, and nothing else. A site that snapshots more than it
 backs up, an operating system pool or a dump target, marks that tree
-`snapshot_root: true`. The two ways stay explicit because the sites differ:
+`snapshot_root: true`; a host with no ZFS backup then runs sanoid for those
+trees alone, through the backup role without the status collectors. The two ways stay explicit because the sites differ:
 one keeps container root filesystems out of its snapshots under a pool-wide
 policy, the other snapshots every pool whole. A tree left out of sanoid keeps
 the snapshots it has; nothing prunes them any more. `backup_plan.sanoid_counts(site,

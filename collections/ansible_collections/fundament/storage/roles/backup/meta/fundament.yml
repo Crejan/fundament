@@ -10,6 +10,7 @@ bound:
 - backup_reprovision
 - backup_read_lock_wait
 - backup_has_verify
+- backup_has_sanoid
 - backup_has_zfs
 - backup_key_files
 - backup_sanoid

@@ -243,16 +243,35 @@ def test_a_received_dataset_under_a_backup_root_is_never_snapshotted(site):
     assert sanoid_counts(site, "tank/received") is None
 
 
-def test_a_snapshot_root_needs_a_policy_and_a_zfs_backup(copy):
+def test_a_snapshot_root_needs_a_policy(copy):
     copy.replace("storage.yml", "  vault:\n    host: hv1\n    key: prompt",
-                 "  vault:\n    host: hv1\n    key: prompt\n    snapshot_root: true\n"
-                 "  spare:\n    host: jump\n    key: none\n    snapshots: standard\n"
-                 "    snapshot_root: true")
+                 "  vault:\n    host: hv1\n    key: prompt\n    snapshot_root: true")
     copy.replace("storage.yml", "  tank/received:\n    received: true",
                  "  tank/received:\n    received: true\n    snapshot_root: true")
     fails(copy, "pool vault: snapshot_root without a snapshot policy")
-    fails(copy, "pool spare: snapshot_root on jump, which runs no ZFS backup")
     fails(copy, "dataset tank/received: snapshot_root without a snapshot policy")
+
+
+def test_a_pool_without_a_backup_gets_the_snapshots_it_states(site, copy):
+    """A host with no ZFS backup runs sanoid for its snapshot_root and not the collectors; a
+    host with the backup role binds exactly what it did."""
+    from fundament_model.bindings import bind_backup
+    from fundament_model.profile_table import PREDICATES
+
+    before = bind_backup(site, "hv1")
+    copy.replace("storage.yml", "  vault:\n    host: hv1\n    key: prompt",
+                 "  vault:\n    host: hv1\n    key: prompt\n"
+                 "  scrap:\n    host: store\n    key: none\n    snapshots: standard\n"
+                 "    snapshot_root: true")
+    states = copy.load()
+    assert not PREDICATES["backups"](site, "store")
+    assert PREDICATES["backups"](states, "store")
+    spare = bind_backup(states, "store")
+    assert (spare["backup_has_sanoid"], spare["backup_has_zfs"]) == (True, False)
+    assert spare["backup_sanoid"]["sources"] == {"scrap": "standard"}
+    assert spare["backup_status"] == {}
+    assert bind_backup(states, "hv1") == before
+    assert before["backup_has_sanoid"] and before["backup_has_zfs"]
 
 
 REPLICAS = ("  backup1: {host: hv1, key: file}\n  backup2: {host: hv1, key: file}\n")

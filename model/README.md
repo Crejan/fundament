@@ -1188,9 +1188,9 @@ like a group a product role creates (`product_groups`, the player role's
   dataset takes its own policy, else the nearest ancestor's, else its
   pool's (`snapshot_policy`). sanoid snapshots the roots of the host's ZFS
   backups; `snapshot_root: true` on a pool or dataset adds its whole tree,
-  backed up or not. Such a root needs a policy and a ZFS backup on its host
-  (sanoid is the backup role's); a received dataset beneath it without a
-  policy of its own is left alone.
+  backed up or not. Such a root needs a policy; a host with no ZFS backup
+  gets sanoid for it alone (the backup role's sanoid part, no collectors); a
+  received dataset beneath it without a policy of its own is left alone.
 - `volumes`: name -> `{host, mount, size, device?, type?, mounts?}`: a LUKS
   volume (size in GiB) the host unlocks; a host with one carries the
   encrypted-volume marker (`volumes_on`). The name is its LUKS2 label, by which

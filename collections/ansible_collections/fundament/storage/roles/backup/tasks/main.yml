@@ -172,9 +172,9 @@
   ansible.builtin.import_tasks: verify.yml
   when: backup_has_verify
 
-- name: Set up snapshots and the collectors
+- name: Set up sanoid, and the collectors where an entry reads ZFS
   ansible.builtin.import_tasks: zfs.yml
-  when: backup_has_zfs
+  when: backup_has_sanoid
 
 - name: Retire what no entry accounts for
   ansible.builtin.import_tasks: retire.yml

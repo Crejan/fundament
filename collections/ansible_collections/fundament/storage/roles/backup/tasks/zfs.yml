@@ -71,38 +71,6 @@
     mode: '0644'
   notify: Restart sanoid timer
 
-- name: Ensure the textfile and registry directories exist
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: directory
-    owner: root
-    group: root
-    mode: '0755'
-  loop:
-    - "{{ backup_metrics_dir }}"
-    - /etc/node_exporter/collectors/slow
-
-- name: Deploy the status collector
-  ansible.builtin.template:
-    src: zfs-backup-exporter.sh.j2
-    dest: /usr/local/bin/fundament-zfs-status-exporter
-    owner: root
-    group: root
-    mode: '0755'
-  register: backup_zfs_collector
-
-- name: Say what the real run does after writing it
-  ansible.builtin.debug:
-    msg: "check mode: the status collector is not written yet; the real run registers it in the slow tier"
-  when: ansible_check_mode and backup_zfs_collector is changed
-
-- name: Register the status collector
-  ansible.builtin.file:
-    src: /usr/local/bin/fundament-zfs-status-exporter
-    dest: /etc/node_exporter/collectors/slow/zfs-status
-    state: link
-  when: not (ansible_check_mode and backup_zfs_collector is changed)
-
 - name: Enable the sanoid timer
   ansible.builtin.systemd:
     name: sanoid.timer
@@ -111,11 +79,48 @@
     daemon_reload: true
   when: not (ansible_check_mode and backup_sanoid_install is changed)
 
-- name: Prime the status metrics
-  ansible.builtin.command:
-    argv: [/usr/local/bin/fundament-zfs-status-exporter]
-  changed_when: false
+# Sanoid alone on a host that states only trees snapshotted whole; the collectors are the
+# ZFS entries'.
+- name: Set up the status collector and the quota probe
+  when: backup_has_zfs
+  block:
+    - name: Ensure the textfile and registry directories exist
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+      loop:
+        - "{{ backup_metrics_dir }}"
+        - /etc/node_exporter/collectors/slow
 
-- name: Set up the quota probe
-  ansible.builtin.include_tasks: quota.yml
-  when: backup_quota | length > 0
+    - name: Deploy the status collector
+      ansible.builtin.template:
+        src: zfs-backup-exporter.sh.j2
+        dest: /usr/local/bin/fundament-zfs-status-exporter
+        owner: root
+        group: root
+        mode: '0755'
+      register: backup_zfs_collector
+
+    - name: Say what the real run does after writing it
+      ansible.builtin.debug:
+        msg: "check mode: the status collector is not written yet; the real run registers it in the slow tier"
+      when: ansible_check_mode and backup_zfs_collector is changed
+
+    - name: Register the status collector
+      ansible.builtin.file:
+        src: /usr/local/bin/fundament-zfs-status-exporter
+        dest: /etc/node_exporter/collectors/slow/zfs-status
+        state: link
+      when: not (ansible_check_mode and backup_zfs_collector is changed)
+
+    - name: Prime the status metrics
+      ansible.builtin.command:
+        argv: [/usr/local/bin/fundament-zfs-status-exporter]
+      changed_when: false
+
+    - name: Set up the quota probe
+      ansible.builtin.include_tasks: quota.yml
+      when: backup_quota | length > 0

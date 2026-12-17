@@ -207,6 +207,20 @@ def backups_on(site: Site, host: str) -> list[BackupEntry]:
             and not ((src := source_hosts(site, e)) and all(site.hosts[h].planned for h in src))]
 
 
+def snapshot_roots_on(site: Site, host: str) -> list[str]:
+    """The pools and datasets of the host marked `snapshot_root`: trees sanoid snapshots whole,
+    backed up or not."""
+    return [*(p.name for p in pools_on(site, host) if p.snapshot_root),
+            *(d.name for d in datasets_on(site, host) if d.snapshot_root)]
+
+
+def runs_sanoid(site: Site, host: str) -> bool:
+    """sanoid runs where a ZFS entry reads the host's datasets or the host states a tree
+    snapshotted whole."""
+    return bool(snapshot_roots_on(site, host)
+                or any(e.source[0] == "zfs" for e in backups_on(site, host)))
+
+
 def restorable(site: Site, service: str) -> Restorable | None:
     """The service's restore: its entry with a service source and its type's block."""
     svc = site.services.get(service)
