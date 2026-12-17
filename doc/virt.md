@@ -339,7 +339,8 @@ Traps:
 
 Per guest: refuse until its received datasets arrived; make the mount sources no dataset owns; create from
 the template when absent; then on every run reconcile hostname, NICs, resolver, size, autostart, mounts, features,
-device and idmap lines and startup against `pct config`; start; bootstrap; firewall.
+device and idmap lines and startup against `pct config`; start; bootstrap; firewall. A fenced
+guest's NICs carry `firewall=1` ([the guest fence](#the-guest-fence)).
 
 Inputs, bound: `lxc_container_guests`, `lxc_container_automation_key`, `lxc_container_modules` (the
 kernel modules the guests' tunnels need, `wireguard` for a guest with a wireguard interface; loaded
@@ -453,7 +454,7 @@ Inputs, bound: `proxmox_vm_guests`, `proxmox_vm_automation_key`.
 
 Traps:
 
-- **Only `hostpci` is reconciled on an existing VM.** Any other change takes `qm destroy` and a converge.
+- **Only `hostpci` and the `firewall=1` flag of the NICs are reconciled on an existing VM.** Any other change takes `qm destroy` and a converge.
 - **`ide0` and `ide2` are q35's only IDE slots:** the ISO owns `ide2`, the seed or the drive `ide0`.
 - **Positional NIC names are the contract.** Never reorder a VM's `interfaces`; append.
 - **`qm disk resize` refuses to shrink,** and runs only between create and first start.
@@ -497,16 +498,18 @@ the controller's and the admin sources' prefixes; Proxmox adds the local network
 node's `/etc/pve/local/host.fw` (its `enable`, `ndp: 1`, `nf_conntrack_allow_invalid`, and one
 line per rule of `masquerade.host_rules`: deny before allow, one per address family and per ICMP
 type, the sources as a comma list, `-i` where a flow names an interface, a comment naming the
-flow), both written whole. `pve-firewall compile` follows the write. The product writes no guest
-`.fw` and no NIC flag; a guest keeps its firewall inside ([lxc_container](#lxc_container)).
+flow), both written whole. `pve-firewall compile` follows the write. A guest keeps its inbound
+firewall inside ([lxc_container](#lxc_container)); the node writes a guest file only for a guest
+the model fences ([The guest fence](#the-guest-fence)).
 
 Inputs: `proxmox_firewall_enable`, `proxmox_firewall_hand_check` and
 `proxmox_firewall_take_over`, per node (the host file's `params`, or a class);
 `proxmox_firewall_conntrack_allow_invalid`.
 Bound by `bind_proxmox_firewall`: `proxmox_firewall_rules` (`bindings.node_firewall_rules`),
 `proxmox_firewall_management`, `proxmox_firewall_local_network` (the prefix of the segment the
-node's names resolve on: its cluster's link, else its FQDN's; `query.names_attachment`) and
-`proxmox_firewall_datacenter`.
+node's names resolve on: its cluster's link, else its FQDN's; `query.names_attachment`),
+`proxmox_firewall_datacenter`, `proxmox_firewall_guests` and `proxmox_firewall_unfenced` (the
+guest fence below).
 
 **The switch.** `proxmox_firewall_enable` is `none` by default: both files are written with
 `enable: 0`, and nothing changes on the node. `datacenter` switches `cluster.fw` on and writes
@@ -543,8 +546,11 @@ found:
 
 - a guest firewall file with `enable: 1` (`grep -l 'enable: *1' /etc/pve/firewall/*.fw`) or a
   guest NIC with `firewall=1` (`grep -l 'firewall=1' /etc/pve/nodes/*/lxc/*.conf
-  /etc/pve/nodes/*/qemu-server/*.conf`), on any node of the cluster: the datacenter's switch
-  brings both to life;
+  /etc/pve/nodes/*/qemu-server/*.conf`), on any node of the cluster, that the product did not
+  write: the datacenter's switch brings both to life. A file is the product's by its first line,
+  as the node's two are; a NIC flag has no line, so it is the product's where its vmid is a
+  guest the model fences on this node (`lxc_container` and `proxmox_vm` set it earlier in the
+  same run);
 - before the datacenter goes on, another node whose `host.fw` is missing or not `enable: 0`
   (`grep -L 'enable: *0' /etc/pve/nodes/*/host.fw`): Proxmox's default is on, so the datacenter's
   switch would switch that node's input on unprepared; its own converge at `none` writes
@@ -605,6 +611,43 @@ Traps:
   backend with `nftables: 0` in `host.fw` and writes `policy_in: DROP`, `policy_out: ACCEPT` in
   `cluster.fw` (the defaults of both backends, stated). The status probe, the compile check, the
   localnet check and the chain order above are correct for the classic backend only.
+
+### The guest fence
+
+A guest the model fences (`outbound: fenced`, [model/policy.md#outbound](model/policy.md#outbound))
+on a node that runs this role and whose switch is `datacenter` or `node` gets its fence from the
+node, outside the guest, so the guest's root cannot lift it:
+
+- `/etc/pve/firewall/<vmid>.fw`, written whole, first line the product's like the node's two
+  files: `enable: 1`, `policy_in: ACCEPT`, `policy_out: DROP`, `ndp: 1`, `dhcp: 1` and the `OUT`
+  rows of the guest's outbound set (`policy.flows_from`), one per address family and ICMP type,
+  `-source` the guest's own addresses, `-dest` the flow's, a comment naming the flow. No `IN`
+  row: the guest's inbound firewall stays inside. An internet allow is two rows: a `DROP` of
+  the site's prefixes on the same protocol and ports, then the allow without a destination; it
+  stands after every row that names a destination, so the `DROP` never shadows a flow to a
+  site host. A deny toward the internet is refused by the binding (the policy already drops it).
+- `firewall=1` on every NIC of the guest: `lxc_container` through `pct set --netN`, `proxmox_vm`
+  at `qm create` and, for an existing VM, by adding the flag to the line `qm config` holds (the
+  MAC, a tag or a rate stay). Both take it off where the guest is no longer fenced.
+- The files are written with the node's two, before the switch and so under the revert timer,
+  and `pve-firewall compile` reads them. A product file for a guest no longer fenced, or whose
+  node is short of the datacenter level, is removed. A `<vmid>.fw` of a fenced guest that is not
+  the product's is refused like the node's own files, until `proxmox_firewall_take_over` states
+  the date.
+
+Order at a site: the node's datacenter stage first and watched for a day (it brings
+`bridge-nf-call` and conntrack's `INVALID` drops to every bridged guest, see the traps above),
+then `outbound: fenced` on the guest. A guest file written while the datacenter is live fences
+at once; nothing reverts it but the next converge.
+
+What it does not do: inbound (the guest's own ufw), a host that is no guest of a node (the load
+finding says no role writes its fence), a flow to a host name (a finding). Not verified on a
+node, and the first thing the guest-fence hand check shows (`tools/probe/guest_fence.py`, once
+at the release candidate, about 30 minutes): pve-firewall's guest options and `OUT` row syntax
+(read from Proxmox's documentation), whether the classic backend applies the file to a container's
+veth as to a VM's tap, whether `firewall=1` set by `pct set` or `qm set` on a running guest takes
+effect without a restart, and the order of the `DROP` of the site's prefixes before the internet
+allow inside one file.
 
 ### The first run on a live node
 

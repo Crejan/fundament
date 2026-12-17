@@ -3,7 +3,9 @@
 A Proxmox node's own firewall, pve-firewall with its iptables backend: `cluster.fw` (the
 datacenter's switch, the `management` IP set) and the node's `host.fw` (its switch, ndp, the
 conntrack option, its rules from the model, deny before allow, both families, ICMP included),
-both written whole. No guest firewall file, no NIC flag. More: `doc/virt.md#proxmox_firewall`.
+both written whole. Beside them one guest file per fenced guest of the node (`<vmid>.fw`: `policy_out:
+DROP`, the guest's outbound set as `OUT` rows, no `IN`), only where the datacenter level is to be on;
+the NIC flag is `lxc_container`'s and `proxmox_vm`'s. More: `doc/virt.md#proxmox_firewall`.
 
 Inputs: `proxmox_firewall_enable` (`none`, `datacenter`, `node`; default `none`),
 `proxmox_firewall_hand_check` (the date of the recorded read-only hand check) and
@@ -16,7 +18,7 @@ not write (no first line naming the role: a hand, the GUI or pvesh wrote it) is 
 whatever its enable, at `none` too: the role refuses before any write, naming it and `cat
 <file>`, until the site states `proxmox_firewall_take_over: "YYYY-MM-DD"` beside the switch.
 A file that is there and cannot be read fails the run. A file with that line is the product's: the model switches it on and off. Before a level goes on it
-refuses a guest `.fw` with enable 1 or a NIC with `firewall=1`, a `pve-firewall localnet` other
+refuses a guest `.fw` with enable 1 or a NIC with `firewall=1` that the product did not write, a `pve-firewall localnet` other
 than the model's network, rules without a NIC-wide ssh allow, and a compile warning; then a
 transient timer copies the product's file with enable 0 back unless a fresh ssh connection (and
 on a cluster member the quorum and the corosync links) proves the node reachable.

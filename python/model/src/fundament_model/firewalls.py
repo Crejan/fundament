@@ -11,10 +11,10 @@ from typing import Any
 
 from .derived import NODE_FIREWALL, rendered_flows
 from .destinations import destinations as destinations_of
-from .entities import FQDN, GUEST_KINDS, Site
+from .entities import FENCED, FQDN, GUEST_KINDS, Site
 from .masquerade import host_rules
 from .memo import per_site
-from .policy import fenced_hosts, flows_from, own_sources
+from .policy import fenced_hosts, flows_from, outbound, own_sources
 from .profile_table import Param, level_values, role_list
 from .query import expand_classes, hypervisor
 
@@ -75,6 +75,14 @@ def egress_off(site: Site, host: str) -> tuple[str, str, Param] | None:
     if found is None or found.value in NODE_LEVELS_ON:
         return None
     return node, NODE_ENABLE, found
+
+
+def fenced_guest(site: Site, host: str) -> bool:
+    """Whether the node writes the host's outbound fence now: the host is fenced, a guest of a
+    node that runs the role, and the node's switch is at the datacenter level or above, so its
+    guest file is live. The guest file and the NIC flag go together on this."""
+    return (outbound(site, host) == FENCED and egress_role(site, host) is not None
+            and egress_off(site, host) is None)
 
 
 def _off(site: Site, host: str) -> tuple[str, Param] | None:

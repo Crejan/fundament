@@ -143,7 +143,8 @@
       when: *ct_hostname_when
       changed_when: true
 
-    # Compared marker by marker: Proxmox re-serialises netN sorted and appends type=veth.
+    # Compared marker by marker: Proxmox re-serialises netN sorted and appends type=veth. A
+    # `firewall=1` the model no longer wants is a difference too: the set replaces the whole line.
     # Each sync below is announced by the debug before it, over the same comparison (a YAML
     # alias of its vars and condition), with the config line as it is and as the real run sets it.
     - name: "Say which NICs of {{ _ct.name }} the real run re-syncs"
@@ -155,6 +156,7 @@
       vars: &ct_nic_vars
         _live: "{{ _ct_config.stdout | regex_search('(?m)^net' ~ idx ~ ': .*$') | default('', true) | lower }}"
         _markers: "{{ (item | fundament.virt.pct_net | lower).split(',') }}"
+        _live_markers: "{{ (_live | regex_replace('^net[0-9]+: ', '')).split(',') }}"
       loop: "{{ _ct.nics }}"
       loop_control: &ct_nic_loop
         index_var: idx
@@ -162,7 +164,8 @@
       when:
         - ansible_check_mode
         - &ct_nic_when >-
-          _markers | difference((_live | regex_replace('^net[0-9]+: ', '')).split(',')) | length > 0
+          _markers | difference(_live_markers) | length > 0
+          or ('firewall=1' in _live_markers and 'firewall=1' not in _markers)
       changed_when: true
 
     - name: "Sync the NICs of {{ _ct.name }}"

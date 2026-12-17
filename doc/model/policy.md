@@ -809,9 +809,10 @@ adds `out <host> firewall off`. The generated host page shows the outbound set u
 firewall page, and the flow pages name `outbound <host>` in "At", only for a site that fences
 something: a site that fences nothing has no `out` line, no page change and no finding.
 
-No role writes the guest file yet ([../virt.md#proxmox_firewall](../virt.md#proxmox_firewall)
-says what the node writes today); the model states the set, the lock pins it and the findings
-say what is not enforced. The Aerleon export reads the flows as before and states no fence.
+`fundament.virt.proxmox_firewall` writes the guest file and `lxc_container` and `proxmox_vm` set
+the NIC flag ([../virt.md#the-guest-fence](../virt.md#the-guest-fence)); the lock pins the set
+and the findings say what is not enforced. The Aerleon export reads the flows as before and
+states no fence.
 
 ## NAT
 

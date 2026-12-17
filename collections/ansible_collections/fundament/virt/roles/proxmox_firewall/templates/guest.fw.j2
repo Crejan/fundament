@@ -1,0 +1,14 @@
+# fundament.virt.proxmox_firewall writes this file whole; an edit here is replaced.
+[OPTIONS]
+
+enable: 1
+policy_in: ACCEPT
+policy_out: DROP
+ndp: 1
+dhcp: 1
+
+[RULES]
+
+{% for r in guest.rules %}
+OUT {{ r.action }}{{ (' -source ' ~ r.source) if r.source else '' }}{{ (' -dest ' ~ r.dest) if r.dest else '' }}{{ (' -p ' ~ r.proto) if r.proto else '' }}{{ (' -dport ' ~ r.dport) if r.dport else '' }}{{ (' -icmp-type ' ~ r.icmp_type) if r.icmp_type else '' }} -log {{ 'info' if r.log else 'nolog' }} # flow {{ r.flow }}
+{% endfor %}

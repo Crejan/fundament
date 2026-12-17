@@ -9,6 +9,7 @@ Inputs: bound (`bind_proxmox_vm`); the size and storage defaults of a VM that na
 
 Traps: `ide0` and `ide2` are q35's only IDE slots. Positional NIC names are the contract: never reorder
 `interfaces`. `citype nocloud` because Proxmox picks the datasource from ostype. Existing VMs are not
-reconciled beyond `hostpci`. A rebuilt VM has new host keys; forgetting them on the controller is the
+reconciled beyond `hostpci` and the `firewall=1` flag of their NICs (set on every NIC of a fenced
+guest, the node's guest file in `proxmox_firewall` does the rest; taken off where it is not fenced). A rebuilt VM has new host keys; forgetting them on the controller is the
 operator's (a role does not delegate).
 A VM is absent where `qm list` does not name its vmid; a failed list or status read fails the run.

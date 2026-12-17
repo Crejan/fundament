@@ -159,6 +159,7 @@ from .people import (
 )
 from .policy import (
     admin_sources,
+    flows_from,
     flows_to,
     group_prefixes,
     nat,
@@ -1099,6 +1100,56 @@ def node_firewall_rules(site: Site, host: str) -> list[dict[str, Any]]:
     return out
 
 
+def _guest_rows(rule: Any, action: str, dests: tuple[str, ...], log: bool) -> list[dict[str, Any]]:
+    dport = "" if rule.ports is None else str(rule.ports).replace("-", ":")
+    return [{"action": action, "source": source, "dest": dest, "dport": dport,
+             "proto": "" if rule.proto == "any" else _PVE_PROTOS.get(rule.proto, rule.proto),
+             "icmp_type": kind, "log": log, "flow": rule.flow}
+            for source in _source_lists(rule.sources) for dest in _source_lists(dests) or [""]
+            for kind in rule.icmp_types or ("",)]
+
+
+def guest_fence_rows(site: Site, guest: str) -> list[dict[str, Any]] | Refusal:
+    """The OUT rows of a fenced guest's file, one per rule of `flows_from` (per address family,
+    per ICMP type, the lists cut where pve-firewall stops taking them). pve-firewall takes the
+    first rule that matches, so a rule that excludes the site's prefixes (an internet allow) is
+    two: a DROP of those prefixes on the same protocol and ports, then the allow without a
+    destination, and it comes after every rule that names its own destinations, else the DROP
+    would shadow a flow to a site host on the same port. A deny toward the internet has no
+    form: the file's policy drops it already, and a DROP of "everything but the site" cannot be
+    said."""
+    plain, wide = [], []
+    for rule in flows_from(site, guest):
+        if rule.exclude and rule.action != "allow":
+            return Refusal(
+                f"host {guest}: flow {rule.flow} denies the internet; a fenced guest's file has "
+                "no form for it (its policy already drops what no flow allows): delete the flow "
+                "or narrow the allow it was meant to cut")
+        (wide if rule.exclude else plain).append(rule)
+    out = [r for rule in plain
+           for r in _guest_rows(rule, _PVE_ACTIONS[rule.action], rule.destinations, rule.log)]
+    for rule in wide:
+        out += _guest_rows(rule, "DROP", rule.exclude, False)
+        out += _guest_rows(rule, "ACCEPT", (), rule.log)
+    return out
+
+
+def _fenced_guests(site: Site, node: str) -> tuple[list[dict[str, Any]], list[str]]:
+    """The guests of the node whose file it writes (vmid, name, OUT rows), and the vmids of its
+    other guests: a file of the product's for one of those is a fence taken off, which the role
+    removes."""
+    from .firewalls import fenced_guest  # firewalls imports the profile table, which imports us
+
+    fenced, rest = [], []
+    for name in (*guests_on(site, node, "container"), *guests_on(site, node, "vm")):
+        vmid = guest(site, name).vmid
+        if fenced_guest(site, name):
+            fenced.append({"name": name, "vmid": vmid, "rules": guest_fence_rows(site, name)})
+        else:
+            rest.append(str(vmid))
+    return sorted(fenced, key=lambda g: g["vmid"]), sorted(rest)
+
+
 def _datacenter(site: Site, host: str) -> bool | Refusal:
     """Whether the node's switch reaches the datacenter level; cluster.fw is one file for every
     member, so a cluster whose members' switches disagree on it is refused."""
@@ -1122,8 +1173,9 @@ def _datacenter(site: Site, host: str) -> bool | Refusal:
 def bind_proxmox_firewall(site: Site, host: str) -> dict[str, Any]:
     """The node's rules (`node_firewall_rules`), the management IP set (the controller's and
     the admin sources' prefixes), the network Proxmox should detect as the node's
-    local_network (the segment its names resolve on: `names_attachment`), and whether the
-    datacenter firewall is on (`_datacenter`)."""
+    local_network (the segment its names resolve on: `names_attachment`), whether the
+    datacenter firewall is on (`_datacenter`), and the guests whose outbound fence it writes
+    (`_fenced_guests`)."""
     from .profile_table import level_values  # profile_table imports the catalogue, which imports us
 
     require_host(site, host)
@@ -1132,6 +1184,7 @@ def bind_proxmox_firewall(site: Site, host: str) -> dict[str, Any]:
                                            if site.info.controller is not None else ())]
     level = level_values(site, host)[0].get(NODE_ENABLE)
     hub = _hub_node(site, host) and level is not None and level.value != "none"
+    fenced, unfenced = _fenced_guests(site, host)
     return {
         "proxmox_firewall_rules": Refusal(
             f"host {host}: a cloud hub's firewall is the hub's raw iptables, which stands before "
@@ -1143,6 +1196,8 @@ def bind_proxmox_firewall(site: Site, host: str) -> dict[str, Any]:
             f"host {host}: no attachment on the segment its names resolve on (its cluster's "
             "link, else a zoned one); Proxmox takes its local_network from there"),
         "proxmox_firewall_datacenter": _datacenter(site, host),
+        "proxmox_firewall_guests": fenced,
+        "proxmox_firewall_unfenced": unfenced,
     }
 
 
@@ -1225,12 +1280,17 @@ def _nics(site: Site, spec: GuestSpec) -> list[dict[str, Any]]:
 
 
 def _guest_common(site: Site, name: str, spec: GuestSpec) -> dict[str, Any]:
+    from .firewalls import fenced_guest  # firewalls imports the profile table, which imports us
+
     rec = fqdn_attachment(site, name)
     search = list(search_list(site, rec.segment)) if rec else []
+    fenced = fenced_guest(site, name)
     return {
         "name": name, "vmid": spec.vmid, "memory": spec.memory or 0, "vcpus": spec.vcpus or 0,
         "disk": spec.disk or 0, "swap": spec.swap, "onboot": spec.onboot,
-        "startup": spec.startup or {}, "storage": spec.storage or "", "nics": _nics(site, spec),
+        "startup": spec.startup or {}, "storage": spec.storage or "",
+        # Every NIC of a fenced guest carries the flag: one without it bypasses the guest file.
+        "fenced": fenced, "nics": [{**n, "firewall": fenced} for n in _nics(site, spec)],
         "nameservers": list(resolvers(site, name)), "search": search,
         "resolver_owner": resolver_owner(site, name),
     }

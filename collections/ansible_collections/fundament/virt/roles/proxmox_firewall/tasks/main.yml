@@ -2,7 +2,9 @@
 # proxmox_firewall: Proxmox's own firewall (pve-firewall, its iptables backend), the datacenter's
 # cluster.fw and this node's host.fw, both whole. A level goes on only through the site's
 # switch with the hand check's date beside it, after the preflight, the compile and the start
-# of a revert timer; a probe over a fresh connection stops the timer.
+# of a revert timer; a probe over a fresh connection stops the timer. Beside them, one file per
+# guest the model fences (the guest's outbound set, policy_out DROP), written before the switch
+# so the timer covers it, and only where the datacenter level is to be on: below it nothing is.
 
 - name: Refuse a switch without the recorded hand check, or one its cluster disagrees with
   ansible.builtin.assert:
@@ -73,6 +75,42 @@
     path: /etc/pve/local
   register: _proxmox_firewall_local
 
+# The guest files that exist, for a fenced guest (replaced whole) and for one that is no longer
+# fenced (its file of the product's is removed, any other left alone). A guest file is the
+# product's by its first line, as the node's two are.
+- name: Name the guests whose files this role looks at
+  ansible.builtin.set_fact:
+    _proxmox_firewall_fenced_ids: "{{ proxmox_firewall_guests | map(attribute='vmid') | map('string') | list }}"
+    _proxmox_firewall_unfenced_ids: "{{ proxmox_firewall_unfenced | map('string') | list }}"
+
+- name: Look for the guest firewall files of this node's guests
+  ansible.builtin.stat:
+    path: "/etc/pve/firewall/{{ item }}.fw"
+  loop: "{{ _proxmox_firewall_fenced_ids + _proxmox_firewall_unfenced_ids }}"
+  register: _proxmox_firewall_guest_there
+
+- name: Read the guest firewall files as they stand
+  ansible.builtin.slurp:
+    src: "{{ item.stat.path }}"
+  loop: "{{ _proxmox_firewall_guest_there.results | selectattr('stat.exists') | list }}"
+  loop_control:
+    label: "{{ item.stat.path }}"
+  register: _proxmox_firewall_guest_live
+
+- name: Read which guest firewall files are not the product's
+  ansible.builtin.set_fact:
+    _proxmox_firewall_guest_foreign: >-
+      {{ _proxmox_firewall_guest_text | dict2items | selectattr('key', 'in', _proxmox_firewall_fenced_ids)
+         | rejectattr('value', 'match', _proxmox_firewall_guest_mark) | map(attribute='key') | list }}
+    _proxmox_firewall_guest_stale: >-
+      {{ _proxmox_firewall_guest_text | dict2items | selectattr('key', 'in', _proxmox_firewall_unfenced_ids)
+         | selectattr('value', 'match', _proxmox_firewall_guest_mark) | map(attribute='key') | list }}
+  vars:
+    _proxmox_firewall_guest_mark: '# fundament[.]virt[.]proxmox_firewall '
+    _proxmox_firewall_guest_text: >-
+      {{ dict(_proxmox_firewall_guest_live.results | map(attribute='item.item') | map('string')
+              | zip(_proxmox_firewall_guest_live.results | map(attribute='content') | map('b64decode'))) }}
+
 # A file the product wrote starts with the line naming the role, whatever its enable: the
 # model may switch it off. Any other (written by hand, through the GUI or by pvesh, which drop
 # comments) stays as it is until the site takes it over: a converge would switch off a level
@@ -87,7 +125,9 @@
          + ([_proxmox_firewall_host_fw]
             if '/etc/pve/local/host.fw' in _proxmox_firewall_held
             and _proxmox_firewall_text[1] is not search(_proxmox_firewall_mark, multiline=True)
-            else []) }}
+            else [])
+         + (_proxmox_firewall_guest_foreign | map('regex_replace', '^(.*)$', '/etc/pve/firewall/\\1.fw')
+            | list) }}
   vars:
     _proxmox_firewall_mark: '^# fundament[.]virt[.]proxmox_firewall '
     _proxmox_firewall_held: >-
@@ -148,6 +188,14 @@
         contains: '^\s*enable:\s*1\s*$'
       register: _proxmox_firewall_guest_files
 
+    - name: Read the guest firewall files that are on
+      ansible.builtin.slurp:
+        src: "{{ item.path }}"
+      loop: "{{ _proxmox_firewall_guest_files.files }}"
+      loop_control:
+        label: "{{ item.path }}"
+      register: _proxmox_firewall_guest_on
+
     - name: Find the guest NICs that carry the firewall flag
       ansible.builtin.find:
         paths: /etc/pve/nodes
@@ -158,18 +206,35 @@
         contains: '^net[0-9]+:.*firewall=1'
       register: _proxmox_firewall_guest_nics
 
+    # A guest file or a NIC flag is the product's where it is of a guest the model fences:
+    # the file by its first line, the flag by the vmid of a guest whose file this run writes
+    # (lxc_container and proxmox_vm set it before this role runs, so it stands before its file).
+    - name: Name the dormant guest firewalls the product did not write
+      ansible.builtin.set_fact:
+        _proxmox_firewall_dormant_files: >-
+          {{ dict(_proxmox_firewall_guest_on.results | map(attribute='item.path')
+                  | zip(_proxmox_firewall_guest_on.results | map(attribute='content') | map('b64decode')))
+             | dict2items | rejectattr('value', 'match', _proxmox_firewall_mark)
+             | map(attribute='key') | list }}
+        _proxmox_firewall_dormant_nics: >-
+          {{ _proxmox_firewall_guest_nics.files | map(attribute='path')
+             | reject('search', '/(' ~ (_proxmox_firewall_fenced_ids | join('|')) ~ ')[.]conf$')
+             | list }}
+      vars:
+        _proxmox_firewall_mark: '# fundament[.]virt[.]proxmox_firewall '
+
     # The datacenter's switch brings every guest firewall file and NIC flag to life at once;
-    # the product writes neither.
+    # the product's own are the fence it writes, the rest are not.
     - name: Refuse to switch on while a guest firewall lies dormant
       ansible.builtin.assert:
         that:
-          - _proxmox_firewall_guest_files.files | length == 0
-          - _proxmox_firewall_guest_nics.files | length == 0
+          - _proxmox_firewall_dormant_files | length == 0
+          - _proxmox_firewall_dormant_nics | length == 0
         fail_msg: >-
           Switching Proxmox's firewall on would bring a dormant guest firewall to life:
-          {{ ((_proxmox_firewall_guest_files.files | map(attribute='path')
+          {{ ((_proxmox_firewall_dormant_files
                | map('regex_replace', '$', ' has enable 1') | list)
-              + (_proxmox_firewall_guest_nics.files | map(attribute='path')
+              + (_proxmox_firewall_dormant_nics
                  | map('regex_replace', '$', ' has a NIC with firewall=1') | list))
              | join('; ') }}.
           Shown by: grep -l 'enable: *1' /etc/pve/firewall/*.fw; grep -l 'firewall=1'
@@ -272,6 +337,42 @@
   vars:
     _proxmox_firewall_on: "{{ _proxmox_firewall_live_host and _proxmox_firewall_want_node }}"
   when: not ansible_check_mode
+
+# The guest files of the fenced guests, switching nothing on (the datacenter's switch does):
+# written before it, so the revert timer covers them too. Where the datacenter level is not to
+# be on, nothing is written; a file of the product's for a guest no longer fenced goes in any
+# case. Written in place like the node's own, for the same reason.
+- name: Look for the guests' firewall directory
+  ansible.builtin.stat:
+    path: /etc/pve/firewall
+  register: _proxmox_firewall_dir
+
+- name: Make the guest firewall files exist
+  ansible.builtin.command:
+    argv: [touch, "/etc/pve/firewall/{{ item.vmid }}.fw"]
+    creates: "/etc/pve/firewall/{{ item.vmid }}.fw"
+  loop: "{{ proxmox_firewall_guests if _proxmox_firewall_want_dc else [] }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: not ansible_check_mode
+
+- name: Write the guest firewall files of the fenced guests
+  ansible.builtin.template:
+    src: guest.fw.j2
+    dest: "/etc/pve/firewall/{{ item.vmid }}.fw"
+    unsafe_writes: true
+  vars:
+    guest: "{{ item }}"
+  loop: "{{ proxmox_firewall_guests if _proxmox_firewall_want_dc else [] }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: not ansible_check_mode or _proxmox_firewall_dir.stat.exists
+
+- name: Remove the guest firewall files of guests no longer fenced
+  ansible.builtin.file:
+    path: "/etc/pve/firewall/{{ item }}.fw"
+    state: absent
+  loop: "{{ _proxmox_firewall_guest_stale }}"
 
 # pve-firewall skips a line it cannot parse with a warning; before a switch a warning refuses.
 # The dry run compiles what the node holds now, not the files it would write.

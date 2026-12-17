@@ -5,3 +5,5 @@ bound:
   - proxmox_firewall_management
   - proxmox_firewall_local_network
   - proxmox_firewall_datacenter
+  - proxmox_firewall_guests
+  - proxmox_firewall_unfenced

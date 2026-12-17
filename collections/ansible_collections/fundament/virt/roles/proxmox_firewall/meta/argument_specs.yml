@@ -11,8 +11,11 @@ argument_specs:
         hand check stands beside it. Before switching on it refuses a dormant guest firewall,
         a local network other than the model's and rules without a NIC-wide SSH allow; it
         starts a timer that switches the level off again unless a fresh SSH connection, and on
-        a cluster member the quorum and the corosync links, prove the node reachable. It
-        writes no guest firewall file and no NIC flag.
+        a cluster member the quorum and the corosync links, prove the node reachable. For each
+        guest the model fences (outbound fenced) it also writes the guest's file in /etc/pve/firewall whole, where the
+        datacenter firewall is to be on, with policy_out DROP and the guest's outbound set as
+        OUT rows, no IN rows. It removes the file of its own for a guest no
+        longer fenced, and sets no NIC flag (lxc_container and proxmox_vm do).
     options:
       proxmox_firewall_enable:
         type: str
@@ -65,3 +68,17 @@ argument_specs:
         default: false
         description: The datacenter firewall is on, the same on every member of a cluster.
           Bound.
+      proxmox_firewall_guests:
+        type: list
+        elements: dict
+        default: []
+        description: The fenced guests of this node whose guest file is written, each C(name),
+          C(vmid) and C(rules), the OUT rows in file order (C(action), C(source), C(dest),
+          C(proto), C(dport), C(icmp_type), C(log), C(flow)). Empty where the datacenter
+          firewall is not to be on. Bound.
+      proxmox_firewall_unfenced:
+        type: list
+        elements: str
+        default: []
+        description: The vmids (as strings) of this node's other guests; a guest file of the product's for
+          one of them is removed. Bound.

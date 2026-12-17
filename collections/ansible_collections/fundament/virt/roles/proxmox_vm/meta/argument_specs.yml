@@ -6,14 +6,16 @@ argument_specs:
     description:
       - Per VM, on the node through qm - fetch its image when absent, build a NoCloud seed or use
         Proxmox's cloud-init drive by the image's dialect, qm create when absent, grow an imported
-        disk once, reconcile passthrough devices against the live config and start it. An
+        disk once, reconcile passthrough devices and the firewall flag of the NICs against the live config
+        and start it. An
         unattended install from an ISO is waited for, then booted. A rebuild is qm destroy plus a
         converge.
     options:
       proxmox_vm_guests:
         type: dict
         default: {}
-        description: VM name to its record (vmid, size, firmware, machine, image, nics, pci, usb,
+        description: VM name to its record (vmid, size, firmware, machine, image, nics (each with
+          C(firewall) true on a guest the node fences), fenced, pci, usb,
           serial, onboot, startup, resolver, resolver_owner (product, or mesh where the guest's
           mesh client writes resolv.conf)). Bound.
       proxmox_vm_automation_key:

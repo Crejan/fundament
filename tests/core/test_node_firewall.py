@@ -83,6 +83,13 @@ def _host_fw(rules: list) -> str:
         trust_as_template(text))
 
 
+def _guest_fw(guest: dict) -> str:
+    from ansible.template import trust_as_template
+
+    return _templar({"guest": guest}).template(
+        trust_as_template((ROLE / "templates/guest.fw.j2").read_text()))
+
+
 DENY = "  office-not-admin: {from: {segment: office}, to: {segment: admin}, action: deny}\n"
 
 
@@ -123,6 +130,105 @@ def test_node_rules_are_the_models_rules(tmp_path):
                 and r.action == "allow"]
 
 
+FENCE = """\
+  jump-web:
+    from: {host: jump}
+    to: internet
+    action: allow
+    ports: [{proto: tcp, port: 443}]
+"""
+DATACENTER = ("params:\n  fundament.virt.proxmox_firewall.proxmox_firewall_enable: datacenter\n"
+              "  fundament.virt.proxmox_firewall.proxmox_firewall_hand_check: \"2026-12-01\"\n")
+
+
+def _fenced_example(tmp_path: Path, level: str = DATACENTER):
+    import shutil
+
+    from fundament_model import load_site
+
+    shutil.copytree(SITES / "example", tmp_path / "example")
+    root = tmp_path / "example"
+    for rel, text in (("hosts/jump.yml", "outbound: fenced\n"), ("policy.yml", FENCE),
+                      ("hosts/hv1.yml", level)):
+        with (root / rel).open("a") as handle:
+            handle.write(text)
+    return load_site(root)
+
+
+def _out_rows(text: str) -> dict:
+    """The OUT rows of a guest file: (action, flow, protocol, ports, ICMP type) to the set of
+    (source, destination) pairs; an empty destination is any address."""
+    rows: dict = {}
+    for line in text.splitlines():
+        if not line.startswith("OUT "):
+            continue
+        words, _, comment = line.partition(" # ")
+        words = words.split()
+        opts = dict(zip(words[2::2], words[3::2], strict=True))
+        key = (words[1], comment.removeprefix("flow "), opts.get("-p", ""),
+               opts.get("-dport", ""), opts.get("-icmp-type", ""))
+        rows.setdefault(key, set()).update(
+            (src, dest) for src in opts["-source"].split(",")
+            for dest in opts.get("-dest", "").split(","))
+    return rows
+
+
+def test_fenced_guest_file_admits_out_only_the_models_set(tmp_path):
+    """The guest file's OUT rows are exactly the model's outbound set of that guest (an internet
+    allow after a DROP of the site's prefixes on its ports), its policy_out is DROP and it
+    carries no IN row; a guest that is not fenced gets no file and no NIC flag, and its vmid is
+    among those whose file of the product's goes."""
+    import importlib.util
+
+    from fundament_model.bindings import bind_lxc_container
+    from fundament_model.policy import flows_from
+
+    site = _fenced_example(tmp_path)
+    bound = _bound(site, "hv1")
+    [fenced] = bound["proxmox_firewall_guests"]
+    text = _guest_fw(fenced)
+    assert fenced["name"] == "jump" and text.startswith("# fundament.virt.proxmox_firewall ")
+    assert "\npolicy_out: DROP\n" in text and "\nenable: 1\n" in text
+    assert not [line for line in text.splitlines() if line.startswith("IN ")]
+    protocols = {"any": "", "icmpv6": "ipv6-icmp"}
+    expected: dict = {}
+    for rule in flows_from(site, "jump"):
+        proto = protocols.get(rule.proto, rule.proto)
+        ports = "" if rule.ports is None else str(rule.ports).replace("-", ":")
+        for kind in rule.icmp_types or ("",):
+            key = (proto, ports, kind)
+            if rule.exclude:
+                expected.setdefault(("DROP", rule.flow, *key), set()).update(
+                    (s, d) for s in rule.sources for d in rule.exclude)
+            expected.setdefault(
+                ({"allow": "ACCEPT", "deny": "DROP", "reject": "REJECT"}[rule.action],
+                 rule.flow, *key), set()).update(
+                (s, d) for s in rule.sources for d in (() if rule.exclude else rule.destinations)
+                or ("",))
+    assert _out_rows(text) == expected
+    assert any(action == "DROP" and flow == "jump-web" for action, flow, *_ in expected)
+    assert any(dest == "" for pairs in expected.values() for _, dest in pairs)
+
+    # the NIC flag follows the same decision, and only that guest's NICs carry it
+    spec = importlib.util.spec_from_file_location(
+        "guest_args", VIRT.parent / "plugins/filter/guest_args.py")
+    args = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(args)
+    guests = bind_lxc_container(site, "hv1")["lxc_container_guests"]
+    assert guests["jump"]["fenced"] and all(
+        "firewall=1" in args.pct_net(n).split(",") for n in guests["jump"]["nics"])
+    others = [g for name, g in guests.items() if name != "jump"]
+    assert others and not any(g["fenced"] or "firewall=1" in args.pct_net(n)
+                              for g in others for n in g["nics"])
+    assert str(next(g["vmid"] for n, g in guests.items() if n == "store")) in \
+        bound["proxmox_firewall_unfenced"]
+
+    # below the datacenter level nothing is fenced: no file, no flag
+    short = _fenced_example(tmp_path / "short", level="")
+    assert _bound(short, "hv1")["proxmox_firewall_guests"] == []
+    assert not bind_lxc_container(short, "hv1")["lxc_container_guests"]["jump"]["fenced"]
+
+
 def test_node_firewall_never_enables_without_controller_ssh(tasks):
     """The node level is refused without the hand check's date beside the switch, and without
     a NIC-wide allow of tcp 22; an interface-scoped or a dropping rule does not count. Both
@@ -145,23 +251,48 @@ def test_node_firewall_never_enables_without_controller_ssh(tasks):
     assert names.index(str(dated.name)) < first_write and names.index(str(ssh.name)) < first_write
 
 
+def _facts(task, variables: dict) -> dict:
+    """The facts a set_fact task makes, as the templar reads them."""
+    templar = _templar(variables)
+    scoped = {**variables, **{k: templar.template(v) for k, v in (task.vars or {}).items()}}
+    return variables | {k: _templar(scoped).template(v) for k, v in task.args.items()}
+
+
 def test_a_dormant_guest_firewall_is_refused_by_name(tasks):
-    """A guest file with enable 1 or a NIC with the flag refuses the switch, naming each and
-    the commands that show them."""
+    """A guest file with enable 1 or a NIC with the flag that the product did not write refuses
+    the switch, naming each and the commands that show them; the product's own file (its first
+    line) and the flag of a guest it fences pass."""
+    import base64
+
     refuse = _task(tasks, "Refuse to switch on while a guest firewall lies dormant")
-    files = {"files": [{"path": "/etc/pve/firewall/105.fw"}]}
-    nics = {"files": [{"path": "/etc/pve/nodes/n1/qemu-server/107.conf"}]}
-    none = {"files": []}
-    variables = {"_proxmox_firewall_guest_files": files, "_proxmox_firewall_guest_nics": nics}
-    assert not _holds(refuse, variables)
-    assert _holds(refuse, {"_proxmox_firewall_guest_files": none,
-                           "_proxmox_firewall_guest_nics": none})
-    message = _templar(variables).template(refuse.args["fail_msg"])
-    assert "/etc/pve/firewall/105.fw has enable 1" in message
-    assert "/etc/pve/nodes/n1/qemu-server/107.conf has a NIC with firewall=1" in message
-    assert "grep -l 'enable: *1' /etc/pve/firewall/*.fw" in message
-    assert "grep -l 'firewall=1' /etc/pve/nodes/*/lxc/*.conf /etc/pve/nodes/*/qemu-server/*.conf" \
-        in " ".join(message.split())
+    name = _task(tasks, "Name the dormant guest firewalls the product did not write")
+
+    def text(body: str) -> str:
+        return base64.b64encode(body.encode()).decode()
+
+    def state(on: dict, nics: list, fenced: list) -> dict:
+        return _facts(name, {
+            "_proxmox_firewall_guest_on": {"results": [
+                {"item": {"path": path}, "content": text(body)} for path, body in on.items()]},
+            "_proxmox_firewall_guest_nics": {"files": [{"path": p} for p in nics]},
+            "_proxmox_firewall_fenced_ids": fenced})
+
+    mine = _guest_fw({"rules": []})
+    hand = "[OPTIONS]\n\nenable: 1\n"
+    nic = "/etc/pve/nodes/n1/qemu-server/107.conf"
+    assert _holds(refuse, state({"/etc/pve/firewall/105.fw": mine}, [nic], ["107"]))
+    assert _holds(refuse, state({}, [], []))
+    unmarked = mine.split("\n", 1)[1]  # the GUI or pvesh dropped the line
+    for on, nics in (({"/etc/pve/firewall/105.fw": hand}, []), ({"/etc/pve/firewall/105.fw":
+                                                                  unmarked}, []), ({}, [nic])):
+        variables = state(on, nics, ["108"])
+        assert not _holds(refuse, variables)
+        message = _templar(variables).template(refuse.args["fail_msg"])
+        assert (nic + " has a NIC with firewall=1" in message if nics
+                else "/etc/pve/firewall/105.fw has enable 1" in message)
+        assert "grep -l 'enable: *1' /etc/pve/firewall/*.fw" in message
+        assert ("grep -l 'firewall=1' /etc/pve/nodes/*/lxc/*.conf "
+                "/etc/pve/nodes/*/qemu-server/*.conf") in " ".join(message.split())
 
 
 CLUSTER_FW, HOST_FW = "/etc/pve/firewall/cluster.fw", "/etc/pve/local/host.fw"
@@ -187,7 +318,7 @@ def _guarded(tasks: list, files: dict, **switch) -> tuple[bool, str]:
     lets the run write, and its message."""
     import base64
 
-    variables = {**OFF, **switch,
+    variables = {**OFF, **switch, "_proxmox_firewall_guest_foreign": [],
                  "_proxmox_firewall_local": {"stat": {"exists": True, "lnk_target": "nodes/n1"}},
                  "_proxmox_firewall_live": {"results": [
                      {"item": {"item": p},

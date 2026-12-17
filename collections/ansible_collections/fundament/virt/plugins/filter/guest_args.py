@@ -2,9 +2,12 @@
 
 
 def pct_net(nic):
-    """`pct --netN`: name, bridge, MAC, address, and the gateway where it carries the default."""
+    """`pct --netN`: name, bridge, MAC, address, and the gateway where it carries the default;
+    `firewall=1` where the node writes the guest's outbound fence."""
     parts = [f"name={nic['interface']}", f"bridge={nic['bridge']}", f"hwaddr={nic['mac']}",
              f"ip={nic['cidr']}"]
+    if nic.get("firewall"):
+        parts.append("firewall=1")
     if nic.get("gateway"):
         parts.append(f"gw={nic['gateway']}")
     if nic.get("cidr6"):
@@ -30,7 +33,8 @@ def ufw_rule(row):
 
 
 def qm_net(nic):
-    return f"virtio,bridge={nic['bridge']},macaddr={nic['mac']}"
+    return (f"virtio,bridge={nic['bridge']},macaddr={nic['mac']}"
+            + (",firewall=1" if nic.get("firewall") else ""))
 
 
 def seed_interface(nic):

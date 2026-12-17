@@ -8,15 +8,16 @@ argument_specs:
         reconcile NICs, resolver, size, mounts, features, devices and startup against the
         live config on every run, start it, bootstrap python3, sshd and the automation key
         for the first converge (and, for a guest it creates whose half the site holds, its
-        slot's host key), and apply its inbound firewall from outside. The guest's own
+        slot's host key), and apply its inbound firewall from outside. A fenced guest's NICs carry
+        firewall=1, so the node's firewall file for it (proxmox_firewall) applies. The guest's own
         converge follows in its tier.
     options:
       lxc_container_guests:
         type: dict
         default: {}
-        description: Guest name to its record (vmid, hostname (its FQDN where it has one), size, image, nics, nameservers, search,
+        description: Guest name to its record (vmid, hostname (its FQDN where it has one), size, image, nics (each with C(firewall) true on a fenced guest), nameservers, search,
           resolver_owner (product, or mesh where the guest's mesh client writes resolv.conf),
-          features, devices, idmap, mounts, received, firewall, onboot, startup, operator_run, whether its run state is the operator's,
+          fenced, features, devices, idmap, mounts, received, firewall, onboot, startup, operator_run, whether its run state is the operator's,
           host_key, the ref of its ssh-host-key slot and its committed Ed25519 half `{ref, public}` that a guest this run creates is
           born with, or empty where the site holds no half). A mount row of a volume's directory
           handed to an unprivileged guest as `shift` carries `owner`, the node's uid of the guest's

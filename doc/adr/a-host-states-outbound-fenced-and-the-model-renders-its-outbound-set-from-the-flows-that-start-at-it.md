@@ -78,8 +78,8 @@ decision for the operator.
 ## Consequences
 
 - A site that fences nothing keeps its lock byte for byte; a repin changes nothing for it.
-- This change builds the model half. No role writes a fence yet: a fenced guest reads as not
-  enforced until the node writes its guest file, and a host with no role is a finding.
+- The model half states the set; the node's `proxmox_firewall` writes the guest file and the NIC
+  flag follows in `lxc_container` and `proxmox_vm`. A host with no role is a finding.
 - A fenced host may need flows it never had a reason to state: whatever it reaches must be a flow
   from it. The implicit flows cover the platform's own services.
 - `ports` toward the internet narrows an unfenced appliance rule too, and splits its rule per port.

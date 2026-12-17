@@ -201,7 +201,7 @@
   register: _vm_config
   changed_when: false
   check_mode: false
-  when: _vm.pci | length > 0
+  when: _vm.pci | length > 0 or _vm_exists
 
 # Guarded by the live config: an unguarded `qm set --hostpciN` reports changed on every run, and
 # real drift could not be told from the noise. As a set: PVE re-serialises the string.
@@ -234,6 +234,40 @@
   loop: "{{ _vm.pci }}"
   loop_control: *vm_pci_loop
   when: *vm_pci_when
+  changed_when: true
+
+# `qm create` sets the flag of a new VM. An existing VM's NIC keeps the line Proxmox holds (the
+# MAC, a tag or a rate set by hand) and only the flag is added or taken off, so a guest that is
+# fenced no longer, or not yet, has its NICs agree with the node's guest file.
+- name: "Say which NICs of {{ _vm.name }} the real run sets the firewall flag on or off"
+  ansible.builtin.debug:
+    msg:
+      - "{{ _vm.name }}: qm set {{ _vmid }} --net{{ idx }}"
+      - "before: net{{ idx }}: {{ _live }}"
+      - "after:  net{{ idx }}: {{ _want }}"
+  vars: &vm_firewall_vars
+    _live: >-
+      {{ (_vm_config.stdout | default('') | regex_search('(?m)^net' ~ idx ~ ': .*') | default('', true))
+         | regex_replace('^net[0-9]+: ', '') | trim }}
+    _want: "{{ (_live | regex_replace(',firewall=[01]', '')) ~ (',firewall=1' if item.firewall | default(false) else '') }}"
+  loop: "{{ _vm.nics }}"
+  loop_control: &vm_firewall_loop
+    index_var: idx
+    label: "net{{ idx }} {{ item.bridge }}"
+  when:
+    - ansible_check_mode
+    - &vm_firewall_when >-
+      _vm_exists and _live | length > 0
+      and ('firewall=1' in _live.split(',')) != (item.firewall | default(false) | bool)
+  changed_when: true
+
+- name: "Set the firewall flag of the NICs of {{ _vm.name }}"
+  ansible.builtin.command:
+    argv: [qm, set, "{{ _vmid }}", "--net{{ idx }}", "{{ _want }}"]
+  vars: *vm_firewall_vars
+  loop: "{{ _vm.nics }}"
+  loop_control: *vm_firewall_loop
+  when: *vm_firewall_when
   changed_when: true
 
 # A running VM is not started (the status read says so), so the dry run announces only

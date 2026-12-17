@@ -82,3 +82,10 @@ holds that choice and the design built around it. Home text:
 - Implemented in `fundament.virt.proxmox_firewall`, `fundament_model.bindings`
   (`bind_proxmox_firewall`, `node_firewall_rules`) and `fundament_model.derived` (the kinds
   `cluster` and `pve-management`).
+
+## Corrections
+
+- 2026-12-17: the statement that the product writes no guest firewall file and no NIC flag holds only for a
+  guest the model does not fence. For a guest that states `outbound: fenced` the node writes its
+  guest file and the guest's NICs carry `firewall=1`; the decision (the node's firewall is
+  Proxmox's own, inbound stays in the guest) stands.
