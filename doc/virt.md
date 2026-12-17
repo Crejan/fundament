@@ -61,6 +61,9 @@ vendor-data) over it, so the role reads what cloud-init's own merge makes of the
 naming the files that sort after its own, where one still manages the name; a file of the image is never edited or deleted.
 After the reboot the node's name is judged again, before `proxmox-ve`: a hosts line cloud-init took back stops the run there.
 A rerun on a host that came back so resets and starts the Proxmox units that stayed failed.
+Where `pve-cluster` was failed it also runs `pvecm updatecerts` once: the postinst of `pve-manager`
+ignores that command's failure and leaves `/etc/pve` without its skeleton (`priv`, `nodes`), and
+every write there then answers that the cluster filesystem is not online.
 
 Inputs: `proxmox_install_node_name` (bound: the host's own name; its hostname must be it and must
 resolve to an address that is not loopback, which `base` writes); `proxmox_install_hosts_address` (bound: the

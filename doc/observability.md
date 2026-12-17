@@ -64,7 +64,8 @@ contribution is active when the site has a provider of the type or a host of the
 Rule packs: `node`, `watchdog`, `jobs`, `backup` (the last two generated from `jobs.yml` and
 `backups.yml`), `updates`, `disk-unseal`, `network`, `fallback-ssh`, `smart`, `psu`, `ups`,
 `hypervisors`, `zfs-backup`, `nfs-server`, `directory-access`, `log-pull`, `certificates`,
-`approval-directory` ([model/approvals.md](model/approvals.md#on-a-site-with-a-directory)).
+`vulnerabilities`, `approval-directory`
+([model/approvals.md](model/approvals.md#on-a-site-with-a-directory)).
 
 ## Contracts with other roles
 
@@ -141,15 +142,17 @@ Rule packs: `node`, `watchdog`, `jobs`, `backup` (the last two generated from `j
 
 Run on 2026-12-17 in the agent guest, at `agent/main` b0269771 with the fix that this record
 found (the `certificates` pack was missing from `prometheus_shipped_packs`). Valid until a
-template or a rule pack of the collection, or a binding that feeds one, changes.
+template or a rule pack of the collection, or a binding that feeds one, changes. One template
+has been added since, `known_hosts.j2` of `vuln_scan` (3d79f12f): this record did not render it,
+so it stands for the other 77 template files and the 19 rule packs, not for that one.
 
 **What ran.** A copy of the fixture site `example` with every service the roles key on declared
 (`alerting`, `dashboards`, `log-store`, `log-source`, `ups`, `approval-broker`, `gpu-exporter`,
 `topology-exporter`, besides the fixture's `prometheus` and `syslog`). Per host, the model's
 resolved inputs of each observability role (secrets as a placeholder) went to ansible-core
 2.21.5's `template` module against the role's own templates, a pass with the distribution fact
-`Debian` and a pass with `Ubuntu`. All 77 template files of the 18 roles rendered, none under
-`ignore_errors`. Of those, the 19 rule packs, `prometheus.yml` and `alertmanager.yml` went to
+`Debian` and a pass with `Ubuntu`. All 77 template files of the 18 roles that the tree held then
+rendered, none under `ignore_errors`. Of those, the 19 rule packs, `prometheus.yml` and `alertmanager.yml` went to
 the vendors' tools; the rest was parsed or syntax checked as below.
 
 | Checked by | What | Result |
@@ -563,6 +566,7 @@ A service left out leaves its role out. "Default" is what applies when the row i
 | `directory-access` | `ipa_drift_lookback`, `ipa_drift_window`, `ipa_drift_settle` | 1d, 6h, 30m | next digest, longest outage, a missed scrape |
 | `directory-access` | `ipa_cert_warn_seconds`, `ipa_cert_critical_seconds`, `ipa_ca_cert_warn_seconds` | 30, 14, 365 days | time to schedule a rotation |
 | `directory-access` | `ipa_ca_down_for`, `ipa_crl_expired_for`, `ipa_exporter_degraded_for` | 10m, 1h, 6h | a restart behind an update |
+| `nfs-server` | `scratch_quota_warn_ratio` | 0.9 | the alert at nine tenths of a person's scratch quota ([storage.md](storage.md)) |
 | `log-pull` | `log_pull_stale_seconds` | 10800 | two skipped hourly runs |
 | `vulnerabilities` | `vuln_fix_for`, `vuln_exploited_for` | 3d, 1d | unattended updates patch within a day: three days means something holds the fix; an exploited one goes out after a day |
 | `vulnerabilities` | `vuln_db_stale_seconds`, `vuln_inventory_stale_seconds`, `vuln_scan_failed_for` | 259200, 172800, 6h | three missed database updates; two missed scans, or a host's pull or collector stopped for two days; a scan that fails through a working day |

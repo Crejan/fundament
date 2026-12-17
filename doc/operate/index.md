@@ -35,7 +35,7 @@ sequenceDiagram
 | Step | Who | Command | Expect |
 |---|---|---|---|
 | Edit | agent | the files the task page names | |
-| Check | agent | `fundament check` | exit 0 `ok`; 1 with `finding:`, `role:` or `release:` lines; 2 `model:` lines on stderr, the site does not load ([read-findings.md](read-findings.md)) |
+| Check | agent | `fundament check` | exit 0 `ok`; 1 with `finding:`, `role:`, `release:` or `layout:` lines; 2 `model:` lines on stderr, the site does not load ([read-findings.md](read-findings.md)) |
 | Flows | agent | `fundament flows` | the lock against the model, `-`/`+` lines; exit 0 equal, 1 different, 2 no load. After review `fundament flows --apply` rewrites `policy.lock` and `policy.proposed.yml` ([../model/policy.md#policylock](../model/policy.md#policylock)) |
 | Slots | agent | `fundament secret slots` | one line per slot: ref, `kind=`, `gate=`, `generator=`, `required=`, `public=`; reads no store. A new `gate=stop` slot is a value the operator must import |
 | Commit | agent | `git commit` on the branch | the lock and any `policy.proposed.yml` in the same commit |
@@ -45,9 +45,9 @@ sequenceDiagram
 | Converge | operator | `fundament converge --check`, then without `--check` | exit codes: [failed-converge.md](failed-converge.md) |
 | Commit halves | operator | `git commit public/` | the report lists the public halves the gate wrote; the next run is refused until they are committed |
 
-The agent never runs `fundament secret` other than `slots`, `converge`, `play`, `part`,
-`controller`, `ssh`, `cp`, `adopt`, `discover`, `boot`, `iso`, `ca list` or `ca revoke`: they open the store,
-reach hosts or write outside the site files ([../secret-store/index.md#the-agent-boundary](../secret-store/index.md#the-agent-boundary)).
+The agent never runs `fundament secret` other than `slots`, and never runs `converge`, `play`,
+`part`, `person`, `controller`, `ssh`, `cp`, `adopt`, `discover`, `boot`, `iso`, `ca list` or
+`ca revoke`: they open the store, reach hosts or write outside the site files ([../secret-store/index.md#the-agent-boundary](../secret-store/index.md#the-agent-boundary)).
 It writes the operator each command complete: the directory, the command, what to expect.
 
 ## Tasks
@@ -136,25 +136,27 @@ nothing names it. `part` takes the path of a part of a site there, `--site SITE/
 | `fundament flows [--site DIR] [--apply\|--baseline\|--accept NAME...] [--prune]` | `policy.lock` and `policy.proposed.yml` against the model | agent |
 | `fundament doc [--site DIR] [--out DIR] [--build\|--serve [--port N]]` | the site's documentation from its model, default `.cache/doc`; `--serve` builds it in the user's cache and serves it on localhost until Ctrl-C | agent |
 | `fundament doc [--site DIR] --audience users [--out DIR] [--build\|--serve [--port N]]` | the site's user guide, one page per person profile, default `.cache/doc-users` ([publish-user-guide.md](publish-user-guide.md)) | agent |
+| `fundament doc [--site DIR] --ssh-config PROFILE FILE` | one profile's ssh client config alone, an administrator's included, written to a new file of mode 0600 outside the site | agent |
+| `fundament doc --reference-only [--out DIR] [--build\|--serve [--port N]]` | the release's reference (roles, playbooks, catalogue) and its own docs, no site read | agent |
 | `fundament overview [--site DIR] [--runs DIR] [--out FILE]` | one static page: the hosts and which are in sync by this controller's converge reports, the findings, persons and groups ([site-overview.md](site-overview.md)) | agent |
 | `fundament clients [--site DIR]` | the OIDC clients the site's issuer carries, to register by hand at an external issuer | agent |
-| `fundament names [--site DIR] show\|next\|check\|park\|retire` | the name pools; `park` and `retire` write with `--apply` | agent |
+| `fundament names [--site DIR] show\|next\|check\|park\|retire\|departed` | the name pools; `park` and `retire` write with `--apply`; `departed NAME [--from REV]` plans the removal of a host that is no longer in the model | agent |
 | `fundament query [--site DIR] domain\|realm\|host HOST\|service SERVICE` | one name of the model per line, for a script that must not write it out; reads the working tree | agent |
 | `fundament secret [--site DIR] slots` | the slots the model derives; no store | agent |
 | `fundament secret [--site DIR] <op>` | every other store operation ([../secret-store/cli.md#subcommands](../secret-store/cli.md#subcommands)) | operator |
-| `fundament converge [--site DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]` | converge the site from its model | operator |
-| `fundament play [--site DIR] COLLECTION.PLAYBOOK [-e KEY=VALUE]... [--check] [--diff]`, `fundament play --list` | a lifecycle playbook | operator; the plays that act on a person, issue or revoke a credential or read a provider's token (`fundament play --list`: `identity.onboard`, `offboard`, `person_status`, `recovery_window`, `issue_certificate`, `rotate_certificate`, `hbac_enforce`, `restore_directory`, `ca_*`, `storage.nfs_crl`, `network.vpn_client_cert`, `network.vpn_list`, `network.mesh_inventory`, `network.mesh_converge`) and the pack of a part (`storage.pack_part`) are refused in an agent session, `--check` included, as `fundament ca list` and `ca revoke` are; the refusal stops a mistake and is no boundary, a sandboxed agent cannot read the store |
+| `fundament converge [--site DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs] [--rekey HOST] [--at HOST=ADDRESS]...` | converge the site from its model (`--rekey` accepts the key one reinstalled host presents, for this run only; `--at` dials a cloud VM at an address and not in its tunnel) | operator |
+| `fundament play [--site DIR] COLLECTION.PLAYBOOK [-e KEY=VALUE]... [--check] [--diff] [--at HOST=ADDRESS]...`, `fundament play --list` | a lifecycle playbook | operator; the plays that act on a person, issue or revoke a credential or read a provider's token (`fundament play --list`: `identity.onboard`, `offboard`, `person_status`, `recovery_window`, `issue_certificate`, `rotate_certificate`, `hbac_enforce`, `restore_directory`, `ca_*`, `storage.nfs_crl`, `network.vpn_client_cert`, `network.vpn_groups`, `network.vpn_list`, `network.vpn_sign`, `network.mesh_inventory`, `network.mesh_converge`) and the pack of a part (`storage.pack_part`) are refused in an agent session, `--check` included, as `fundament ca list` and `ca revoke` are; the refusal stops a mistake and is no boundary, a sandboxed agent cannot read the store |
 | `fundament part build --site SITE/<part>` | the converges and plays that build a part of a site at home, in order; stops where a human must act and goes on when run again ([build-part.md](build-part.md)) | operator |
 | `fundament part pack --site SITE/<part> [--overwrite NAME]... [--check]` | what a part travels with, sent from the site before departure and never back: the newest directory archive, its homes and shares ([pack-part.md](pack-part.md)) | operator; refused in an agent session |
 | `fundament controller [--site DIR] check`, `fundament controller [--site DIR] import-known-hosts FILE` | whether this controller can converge the site, one line per prerequisite; another controller's carried `known_hosts` merged in | operator |
 | `fundament controller [--site DIR] rename-site [--from-domain OLD] [--check]` | the store, the converge's settings and the run state moved to the key of the site's new base domain; the old items put aside as `<name>.moved`, nothing deleted ([change-base-domain.md](change-base-domain.md)) | operator; refused in an agent session |
-| `fundament ssh [--site DIR] HOST [-t] [--rekey HOST] [-- CMD...]` | a shell or a command on a model host as root with the automation key, host keys pinned, never trusted on first use (`--rekey` accepts the key one host with a committed half presents, for this session only); a pct guest on its node | operator; refused in an agent session |
+| `fundament ssh [--site DIR] HOST [-t] [--at HOST=ADDRESS]... [--rekey HOST] [-- CMD...]` | a shell or a command on a model host as root with the automation key, host keys pinned, never trusted on first use (`--rekey` accepts the key one host with a committed half presents, for this session only); a pct guest on its node | operator; refused in an agent session |
 | `fundament ssh-config [--site DIR]` | what a `fundament ssh` session pins for every host; no store, writes nothing | agent |
-| `fundament cp [--site DIR] SRC DST [--owner USER[:GROUP]] [--mode MODE] [--delete]` | one copy to or from a model host (`HOST:PATH`) in a `fundament ssh` session; owner and mode set on the host | operator; refused in an agent session |
+| `fundament cp [--site DIR] SRC DST [--owner USER[:GROUP]] [--mode MODE] [--delete] [--at HOST=ADDRESS]...` | one copy to or from a model host (`HOST:PATH`) in a `fundament ssh` session; owner and mode set on the host | operator; refused in an agent session |
 | `fundament discover [--site DIR]` | unreserved leases on the segments a new machine lands on, over SSH to the DHCP provider | operator |
 | `fundament adopt [--site DIR] --class CLASS [--apply]` | a new BMC machine into the model; reads the store | operator |
 | `fundament boot [--site DIR] HOST [--to pxe\|bios\|shell] [--list]` | one boot of a host through its BMC | operator |
-| `fundament ca client-config [--site DIR]`, `fundament ca list [--site DIR] [LOGIN] [--json]`, `fundament ca revoke [--site DIR] [--host] <serial\|person>` | the online signer's enrolment contract (JSON); its valid certificates and the appliances' revocation lists ([../identity.md](../identity.md#the-online-signer-step_ca)); a revocation at the signer and the appliances, or with `--host` of a host certificate's serial: into `public/site/ca/revoked.txt` and the CRL to the NFS-over-TLS servers ([../storage.md#nfs_tls](../storage.md#nfs_tls)) and the approval broker's host ([revoke-host-certificate.md](revoke-host-certificate.md)) | agent; operator; operator |
+| `fundament ca client-config [--site DIR]`, `fundament ca list [--site DIR] [LOGIN] [--json]`, `fundament ca revoke [--site DIR] [--host] [--check] <serial\|person>` | the online signer's enrolment contract (JSON); its valid certificates and the appliances' revocation lists ([../identity.md](../identity.md#the-online-signer-step_ca)); a revocation at the signer and the appliances, or with `--host` of a host certificate's serial: into `public/site/ca/revoked.txt` and the CRL to the NFS-over-TLS servers ([../storage.md#nfs_tls](../storage.md#nfs_tls)) and the approval broker's host ([revoke-host-certificate.md](revoke-host-certificate.md)) | agent; operator; operator |
 | `fundament person invite [--site DIR] LOGIN [--days N] [--out DIR]` | a one-time code on the terminal and the site bundle for a person's machine ([add-person.md](add-person.md#approval-keys)) | operator; refused in an agent session |
 | `fundament person offboard [--site DIR] LOGIN [--check] [--json]` | ends what a person holds at the directory and its CA, the IdP, the signer and the dashboards, then status; exit code is status's ([offboard-person.md](offboard-person.md#the-command)) | operator; refused in an agent session |
 | `fundament person status [--site DIR] LOGIN [--json]` | what a person still holds, one row per holder, from every holder whatever their profile says; changes no state of the site or of a holder ([offboard-person.md](offboard-person.md#what-a-person-still-holds)) | operator; refused in an agent session |
@@ -162,4 +164,4 @@ nothing names it. `part` takes the path of a part of a site there, `--site SITE/
 | `fundament person vpn-cert [--site DIR] LOGIN REQUEST [--out DIR] [--at HOST=ADDRESS]` | on a site with a `ca` service: has the signer sign a VPN signing request from a file, without an enrolment, and writes the certificate and `site-ca.pem` ([../network.md#a-certificate-from-a-request-in-a-file](../network.md#a-certificate-from-a-request-in-a-file)) | operator; refused in an agent session |
 | `fundament iso build [--site DIR] [--release R]`, `fundament iso usb [ISO]` | the site's autoinstall ISO; writing it to a stick | operator |
 
-Twenty commands in the entry-point group `fundament.commands`, plus `--version`.
+Twenty-one commands in the entry-point group `fundament.commands`, plus `--version`.

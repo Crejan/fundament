@@ -189,6 +189,10 @@ DIR/docs/firewall/        per appliance its converge plan; per host its inbound 
 DIR/docs/storage.md       shares (diagram), pools, datasets, backups
 DIR/docs/services.md      endpoints, publications and their auth
 DIR/docs/people.md        identity groups, access, grants, root
+DIR/docs/providers.md     the outside parties `site.yml` names under providers, none of their
+                          secrets (only where it names any)
+DIR/docs/site-catalogue.md  what the site's `catalogue/` and site roles add to the product's,
+                          each entry with the product entry it builds on
 DIR/docs/findings.md      `fundament check`'s lines, grouped by what found them, each group
                           with the page that explains it
 DIR/docs/site/            every Markdown file beside site.yml and the site's doc/, as they are;
@@ -207,9 +211,9 @@ row of the start page and the part's `values` on the catalogue page. The other p
 site's alone; a part's path as `--site` is a usage error, and a part that does not load
 refuses the handbook as the site would (`model: part <part>: ...`).
 
-`--reference-only` reads no site: it writes `DIR/docs/index.md` and `DIR/docs/reference/`
-of the installed release alone, so a site that does not load yet still has its catalogue
-and roles to look things up in. A `--site` or `--audience users` beside it is a usage error
+`--reference-only` reads no site: it writes `DIR/docs/index.md`, `DIR/docs/reference/` and
+`DIR/docs/product/` (the release's own docs and the index of its ADRs) of the installed release
+alone, so a site that does not load yet still has its catalogue and roles to look things up in. A `--site` or `--audience users` beside it is a usage error
 (exit 2).
 
 `--audience users` writes the site's user guide instead of the handbook (`--audience admins`,
@@ -1314,9 +1318,10 @@ first use again. A guest of the gateway and a `pct` guest of a cloud node follow
 
 The report has one `way to <host>:` line per host with more than one way: the way taken and why.
 A session prints it where the way is not the tunnel and keeps it in its record (`ways`). A play
-also chooses the way to every cloud VM that is an IKEv2 responder and has a known key, named or
-not, since a revocation or a leaver reaches it. `--at` for one of those that has no known key and
-that no `-e` value names is refused with that reason: a play makes no first contact with it.
+also chooses the way to every host it reaches without being told its name: a cloud VM that is an
+IKEv2 responder (a revocation or a leaver reaches it), the online signer, and the directory's
+servers on a directory site, where a key of it is known. `--at` for one of those that has no known
+key and that no `-e` value names is refused with that reason: a play makes no first contact with it.
 
 A way holds for the whole run. A responder that starts during a run closes the door within a
 minute: an open connection survives, a new one to the public address does not, and the hosts that
