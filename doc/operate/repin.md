@@ -54,6 +54,14 @@ to the new one. These notes are the changelog a site reads; nothing is generated
 
 ## 0.8.0
 
+### A failed ticket sync alerts
+
+On a realm member (class `directory-client`) the failed-unit alert now watches
+`fundament-krb-sync.service` beside `sssd.service`: a crashed, mis-set or timed-out sync raises
+`SystemdServiceFailed` after 15 minutes, where it was silent before. Nothing to do in the site;
+converge the metrics server and the realm members to carry it. A site that turns the sync off
+(`ticket_sync_enabled: false`) gets a held failed state reset on its next converge.
+
 ### A release is installed from its published wheels
 
 A release has its wheels on GitHub under its tag, and a controller installs them there instead of

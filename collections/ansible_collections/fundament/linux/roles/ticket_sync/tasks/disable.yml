@@ -58,3 +58,17 @@
     state: stopped
     enabled: false
   when: ticket_sync_timer_present.stat.exists
+
+# The class's failed-unit alert watches the sync's unit, and a oneshot stays `failed` until its
+# next start or a reset: with the timer stopped that would be for ever. Runtime state, no file:
+# not a change of the host's configuration, so it reports none.
+- name: Look for the sync's unit
+  ansible.builtin.stat:
+    path: /etc/systemd/system/fundament-krb-sync.service
+  register: ticket_sync_unit_present
+
+- name: Forget the failed run of a sync that is turned off
+  ansible.builtin.command:
+    argv: [systemctl, reset-failed, fundament-krb-sync.service]
+  changed_when: false
+  when: ticket_sync_unit_present.stat.exists

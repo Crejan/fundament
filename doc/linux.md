@@ -1000,6 +1000,10 @@ Traps:
   sorts last; it exits 0 always. Disabled: the hook out first, or a login starts a unit
   about to go.
 - Plain `krb5` authenticates the mount but not the data, so such a home shares no ticket.
+- The class `directory-client` watches the unit (`SystemdServiceFailed`): a crash, a settings
+  error or the start timeout, not a user whose renewal failed (those are journal lines only), and
+  not a timer that stopped. The unit is a oneshot: `inactive` between runs, `failed` until the
+  next run succeeds. Disabled, the role resets a held `failed`.
 
 The program's root pass, one per tick: removes a `krb5cc_<uid>` name the uid does not own
 (a user cannot replace another owner's file in sticky `/tmp`); renews each ticket of the

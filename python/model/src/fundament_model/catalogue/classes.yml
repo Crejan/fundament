@@ -74,8 +74,9 @@ directory-client:
   # The client's roles run only on a directory site (when: realm_member): a local site's
   # workstation, bastion and file server converge no identity row.
   profiles: [directory-client]
-  # The ticket sync's timer is not monitored: a class may turn the sync off.
-  observability: {units: [sssd.service]}
+  # The sync's unit is a oneshot a timer starts: `inactive` between runs, `failed` only after a
+  # crash or a timeout. A class that turns the sync off has the role reset a failed state.
+  observability: {units: [sssd.service, fundament-krb-sync.service]}
 
 hypervisor:
   description: Carries containers and VMs for other hosts; a rented VM with no console is one only as the tunnel hub (class cloud-hub), where Proxmox is installed on its Debian image.

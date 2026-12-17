@@ -62,6 +62,12 @@ def test_host_without_directory_client_gets_no_client_and_no_directory_secret(be
     assert "sssd.service" not in monitored_units(site, "bench1")
 
 
+def test_a_failed_ticket_sync_run_is_watched_on_realm_members_only(bench):
+    site = bench.load()
+    assert "fundament-krb-sync.service" in monitored_units(site, "desk1")
+    assert "fundament-krb-sync.service" not in monitored_units(site, "bench1")
+
+
 def test_host_without_directory_client_gets_no_holder_from_the_product(bench):
     """Root's keys are the administrator's, placed by hand: no `root` person's key and no
     group's grant reaches the host, the automation key and a command account's grant do, and

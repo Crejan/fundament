@@ -137,7 +137,7 @@ offboarding included; the product keeps no list of who holds root there
 |---|---|
 | roles | no `ldap_client`; on a directory site no realm membership and no `identity_client`, `login_gate` or `ticket_sync` |
 | slots | no `host/<host>/ldap-client` and no `join-password`; a stored one is an orphan |
-| monitoring | the units of the classes with `realm: true` (`sssd.service`) are not watched |
+| monitoring | the units of the classes with `realm: true` (`sssd.service`, `fundament-krb-sync.service`) are not watched |
 | flows | the directory flows leave it out ([policy.md](policy.md)) |
 | root's key file | the automation key and a cluster member's cluster keys; no `root: true` person's key |
 | `/root/.ssh/authorized_keys` | read by sshd beside it, whatever `/home` is, and written by no role |
