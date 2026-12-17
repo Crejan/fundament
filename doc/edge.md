@@ -273,7 +273,7 @@ Traps:
 | `redirects` (map, default empty) | proxy service `params` | Retired name to the name it redirects to, both relative to the base domain |
 | `publish` on each service: `names`, `via`, `auth`; `aliases`, `path`, `endpoint`, `upstream_tls` (`plain` acknowledges a clear hop off a backend segment), `rate_limit`, `locations`, `listen`, `hidden`, `default`, `port` | `services.yml` | What the proxy renders, certifies and names |
 | A flow admitting 80 on the proxy | `policy.yml` | `nginx_reverse_proxy_http_redirect` derives from it (bound); none, no listener on 80 |
-| `nginx_reverse_proxy_index_logout_url` (str, default empty) | host `params` | The landing page's logout link |
+| `nginx_reverse_proxy_index_logout_url` (str) | host `params` | The landing page's logout link; the logout return of the site's one captive portal (`segments.yml` `portal` `sso`) where no level states it, empty without one |
 | `nginx_reverse_proxy_rate_limits` (dict, default general 30r/s, auth 5r/s) | class | Rate classes; the model's `general` and `auth` must stay keys |
 | An IdP service with a public publication `via` a proxy | `services.yml` | The landing page's account link (bound); the gate's issuer. The `idp` type is `tls_front`: `via: self` and a public flow to its ports are refused; a `reverse-proxy` service on the IdP host fronts it |
 | `acme` provider: `directory`, `dns`, `dns_hook`; `contact`, `key_type` | `site.yml` `providers` | The CA's ACME URL, the `public-dns` provider, acme.sh's hook name (`dns_nsupdate`, ...; per `public-dns` driver below; `dns_hetzner` is refused), the account's role address (else `site.yml` `contact`), `ec-256` or `ec-384` |

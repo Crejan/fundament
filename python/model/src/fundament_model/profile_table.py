@@ -29,6 +29,7 @@ from .datasets import (
     volumes_on,
 )
 from .dns_zone import forwards as zone_forwards
+from .domain import DERIVED_INPUTS
 from .edge import certificates
 from .entities import Cpu, HardwareProfile, ProfileRow, Site
 from .entitlements import group_limits
@@ -68,7 +69,7 @@ from .secret_slots import derive_all, host_slots, parse_ref
 from .split_dns import split_dns
 
 LEVELS = ("binding", "host", "hardware", "cpu", "part-class", "site-class", "product-class",
-          "default")
+          "derived", "default")
 # No bound string spans a line of a configuration file (design note base-roles 1.1). A PEM
 # certificate does, and only it: each line a marker or base64 carries no directive, and its
 # roles write it whole, as a file or an API field.
@@ -588,6 +589,9 @@ def level_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
                             + "); set it on the host's hardware row or a class above")
                     found = Param(given[0][1], level)
                     break
+            if found is None and key in DERIVED_INPUTS:
+                value = DERIVED_INPUTS[key](site, host)
+                found = None if value is None else Param(value, "derived")
             if found is None:
                 if spec.required:
                     out[key] = Param(bindings.Refusal(

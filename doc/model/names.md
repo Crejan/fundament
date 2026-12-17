@@ -123,6 +123,7 @@ another form is derived where the site states nothing, and a stated value wins
 | `public-dns` provider | `zone` | `<base_domain>` |
 | a segment's `portal` `sso` | `origin` | `https://<portal zone>.<base_domain>`, with `:<port>` where the `sso` states `port` |
 | a segment's `portal` `sso` | `logout_return` | the origin and `/?do=logout` |
+| `nginx_reverse_proxy` input | `nginx_reverse_proxy_index_logout_url` | the logout return of the site's one captive portal (level `derived`; none or several portals: empty) |
 | `persons.yml` | `mail` | `<login>@<base_domain>` (as before) |
 
 A stated value that equals its derivation is a finding, `redundant` (`fundament check`,
@@ -135,7 +136,7 @@ What stays stated, because the product cannot derive it: the realm's `domain`
 ([people.md#realms-domain](people.md#realms-domain)), whose presence opts the members of a
 segment without a zone into a name under it and which a live realm fixes; a pinned
 `webauthn.rp_id`, which a rename would orphan; and the inputs a site gives a role, such as the
-logout URL of the proxy's index page, a chat server's administrator or an email template.
+chat server's administrator or an email template.
 Those are the site's own words, found by the check where they must follow the domain: read the
 names from the model ([`fundament query`](#reading-the-names)), never write them out a second time.
 

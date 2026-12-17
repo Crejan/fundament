@@ -8,18 +8,25 @@ import shutil
 
 import pytest
 
-from fundament_model import all_flows, load_site, names
+from fundament_model import all_flows, load_site, names, params_for
 from fundament_model.hosted import external_issuer, hosted_ldap
 
 SITES = ("example", "example-two", "example-home", "example-hosted")
 NEW = "moved.example.com"
+LOGOUT = "fundament.edge.nginx_reverse_proxy.nginx_reverse_proxy_index_logout_url"
+PORTAL = ('sso: {origin: "https://portal.example.org", '
+          'logout_return: "https://portal.example.org/bye"}')
 
 
 @pytest.mark.parametrize("name", SITES)
 def test_a_sites_domain_changes_by_one_entry(sites_dir, tmp_path, name):
-    before = load_site(sites_dir / name)
-    old = before.info.base_domain
     shutil.copytree(sites_dir / name, tmp_path / name)
+    # The fixture portal states its own names; the site's pass leaves a port, and the proxy's
+    # landing page follows the portal's logout.
+    segments = tmp_path / name / "segments.yml"
+    segments.write_text(segments.read_text().replace(PORTAL, "sso: {port: 8443}"))
+    before = load_site(tmp_path / name)
+    old = before.info.base_domain
     site_yml = tmp_path / name / "site.yml"
     site_yml.write_text(site_yml.read_text().replace(f"base_domain: {old}", f"base_domain: {NEW}"))
     # A pinned passkey RP ID is the one value a domain change must not carry along: it would
@@ -27,6 +34,9 @@ def test_a_sites_domain_changes_by_one_entry(sites_dir, tmp_path, name):
     services = tmp_path / name / "services.yml"
     services.write_text(services.read_text().replace(f"rp_id: {old}", f"rp_id: {NEW}"))
     after = load_site(tmp_path / name)
+    if name == "example":
+        assert params_for(before, "jump")[LOGOUT].value == f"https://visitors.{old}:8443/?do=logout"
+        assert params_for(after, "jump")[LOGOUT].value == f"https://visitors.{NEW}:8443/?do=logout"
 
     assert after.info.realm == NEW.upper()
     assert {h: {n.fqdn for n in names(after, h)} for h in after.hosts} == {
@@ -80,3 +90,16 @@ def test_a_stated_value_wins_over_its_derivation(copy_hosted):
     copy_hosted.replace("site.yml", "    groups_api: google\n",
                         "    groups_api: google\n    group_domain: groups.example.org\n")
     assert external_issuer(copy_hosted.load()).group_domain == "groups.example.org"
+
+
+def test_a_stated_proxy_logout_wins_and_one_that_equals_the_portals_is_redundant(copy):
+    copy.replace("segments.yml", PORTAL, "sso: {port: 8443}")
+    host = copy.data("hosts/jump.yml")
+    stated = "https://visitors.example.org:8443/?do=logout"
+    for value, redundant in ((stated, True), ("https://login.example.org/out", False)):
+        host["params"] = {LOGOUT: value}
+        copy.write("hosts/jump.yml", host)
+        site = copy.load()
+        assert params_for(site, "jump")[LOGOUT].value == value
+        assert any(LOGOUT.rpartition(".")[2] in f and "is redundant" in f
+                   for f in site.findings) is redundant

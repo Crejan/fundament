@@ -81,6 +81,7 @@ changes, acknowledged. Nothing forces a site to drop them. A changed domain then
 |---|---|
 | `site.yml` | `realm`, a `public-dns` provider's `zone`, a `hosted-ldap` provider's `users`, `groups` and `admin_email`, an `oidc-issuer`'s `admin_email` and `group_domain` are left out where they equal the derivation; each stays where it differs |
 | `segments.yml` | a portal's `sso` states `port` (or nothing) in place of `origin` and `logout_return` where they are the portal's name over https and its logout path |
+| `hosts/<proxy>.yml`, a class | `nginx_reverse_proxy_index_logout_url` is left out where it is the portal's logout return (a site with one portal now gets the link without stating it) |
 | `persons.yml` | a `mail` that is `<login>@<base domain>` and that no delivery of the person's profile needs stated is left out |
 | a hand script or page that writes the domain or a name out | `fundament query domain`, `realm`, `host HOST` or `service SERVICE` |
 | `fundament check` | no `redundant` line |

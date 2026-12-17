@@ -122,6 +122,22 @@ def portal_sso(segments: dict[str, Segment], base_domain: str
     return out, redundant
 
 
+PROXY_LOGOUT = "fundament.edge.nginx_reverse_proxy.nginx_reverse_proxy_index_logout_url"
+
+
+def portal_logout(site: Site, host: str) -> str | None:
+    """The one captive portal's logout return, which the proxy's landing page links as its
+    logout; None where the site has none or several."""
+    found = {seg.portal["sso"]["logout_return"] for seg in site.segments.values()
+             if seg.portal and "sso" in seg.portal}
+    return next(iter(found)) if len(found) == 1 else None
+
+
+# Role options no binding owns, whose value a level may state and which take this where no
+# level does (`profile_table.level_values`, level `derived`): `<role>.<option>` -> the value.
+DERIVED_INPUTS = {PROXY_LOGOUT: portal_logout}
+
+
 def _mail_is_required(site: Site, person: Person) -> bool:
     """A delivery of the person's profile addresses a person by mail: the site states it, as
     the load asks, and it is no copy of the derivation."""
@@ -134,12 +150,22 @@ def _mail_is_required(site: Site, person: Person) -> bool:
 def redundant_findings(site: Site) -> tuple[str, ...]:
     """The stated values that equal what the base domain derives, as lines of
     `Site.findings`: site.yml's realm, a provider's fields, a portal's URLs (found at the
-    load) and a person's mail where no delivery needs it stated. A part's load says nothing:
-    its site does."""
+    load), a role input a level states that equals its derivation (`DERIVED_INPUTS`) and a
+    person's mail where no delivery needs it stated. A part's load says nothing: its site
+    does."""
     if site.part is not None:
         return ()
+    from .profile_table import level_values  # profile_table imports this module
+
     base = site.info.base_domain
     out = list(site.info.redundant)
+    for host in sorted(site.hosts):
+        for key, derive in DERIVED_INPUTS.items():
+            stated = level_values(site, host)[0].get(key)
+            if stated is not None and stated.level != "derived" \
+                    and stated.value == derive(site, host) and stated.value != "":
+                out.append(redundant_line(f"host {host}", key.rpartition(".")[2], stated.value,
+                                          "the captive portal's logout_return"))
     for login, person in sorted(site.persons.items()):
         if person.mail and _same(person.mail, f"{login}@{base}") \
                 and not _mail_is_required(site, person):

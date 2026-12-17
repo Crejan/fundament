@@ -4,7 +4,7 @@ The TLS front: a sentinel default server (subpath publications, landing page or 
 302), one server per published name, rate zones, WebSocket map, an optional plain-HTTP redirect.
 
 Inputs: bound from `services.yml` publications (`edge.publications`), the proxy's redirects and
-its certificate delivery. `nginx_reverse_proxy_index_logout_url` per host; rate classes by class.
+its certificate delivery. `nginx_reverse_proxy_index_logout_url` per host, else the site's one captive portal's logout return (level `derived`); rate classes by class.
 
 Traps: the default server is `server_name _`, never a real name, or nginx keeps the first block of
 two and silently breaks the second. `merge_slashes` stays on: a 404 guard depends on it.

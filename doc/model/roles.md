@@ -250,7 +250,11 @@ the first level that sets it (`profile_table.LEVELS`):
    ([part.md#what-follows-from-the-site](part.md#what-follows-from-the-site));
 5. `site-class`: the site layer's class values;
 6. `product-class`: the product layer's class values;
-7. `default`: the role's.
+7. `derived`: the value the model derives for an option where none of the levels above states
+   one (`domain.DERIVED_INPUTS`; the proxy's logout link from the captive portal,
+   [names.md#one-domain](names.md#one-domain)); a stated value equal to it is a
+   [redundant](findings.md#finding-redundant-value) finding;
+8. `default`: the role's.
 
 Values are keyed `<role>.<option>` on every level. The hardware levels sit
 above the classes because a board's need (a driver, a console) is a fact a
