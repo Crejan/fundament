@@ -109,8 +109,43 @@ enrolment of that person and has the first machine's certificate signed again
 |---|---|
 | the signer's host | a converge brings `fundament-ca-revoke` with `--except`, which the enrolment uses |
 | `fundament person enrol` | one more line, `revoked the earlier VPN certificates <serials>` or `no earlier VPN certificate was valid`; exit 1, with the serials to try again, where a revocation failed or the signer's journal does not show every certificate its key ever signed; on a new site the first enrolment of each person ends at `no earlier VPN certificate was valid`, exit 0 |
-| the signer's host | the converge gives `fundament-ca-revoke` the day the signer's key was made, from the store; a signer whose key predates that has no day and answers as before until its journal reaches back the longest validity |
+| the signer's host | the converge gives `fundament-ca-revoke` the day the signer's key was made, from the store; a signer whose key predates that has no day and answers as before until its journal reaches back the longest validity, unless it is minted anew ([below](#a-signer-key-made-before-this-release)) |
 | a hand script that enrols a person and then revokes by hand | the revocation is done by enrol |
+
+### A signer key made before this release
+
+A key made by an earlier release has no day in the store, and none can be taken from the
+certificate: its start is the day of the last renewal, later than the key's birth, and a day later
+than the birth lets a lost journal pass for a young one. The store's history does not give it
+either where the signer's host ran later than a day after the key was made: the journal then
+starts after the key's first day, however old the key. So a signer whose key predates this
+release answers `no date of its own` at every enrolment and offboarding, exit 1, until its
+journal reaches back the longest validity a person's certificate has (`vpn_days`).
+
+A site whose signer has **issued nothing** (its host was never converged, or no person was
+enrolled) ends that by minting the signer anew; nothing trusts the old key's certificates, since
+there are none. Mint and converge in one sitting: the day is the day of the minting, and a signer
+that starts more than a day later is `lost` as a rebuilt host is. A site whose signer has issued
+certificates mints no new key: the person's certificates are checked against the old key's
+CRL, which nothing renews, so they would have to be issued again
+([rotate-secret.md](rotate-secret.md#the-site-cas)); it waits until the journal reaches back.
+
+On the Mac, in the site directory `<site dir>`, in this order:
+
+1. `fundament secret --site <site dir> rm site/ca/intermediate`, the ref typed back.
+2. `fundament play identity.ca_intermediate`: a new key, its certificate under the VPN CA
+   (`site/ca/vpn` is not touched); expect `minted or renewed`.
+3. Commit `public/site/ca/intermediate.pub`.
+4. `fundament converge --limit <the ca service's host>`, then `fundament converge --limit <each
+   host that holds a responder>` and `fundament play network.opnsense_converge -e
+   fundament_firewall=<the appliance>`: they hold the signer's certificate, the responder as the
+   authority it admits clients under and the signer's CRL, the appliance in its trust area. The
+   root, `public/site/ca/vpn.pub`, is the same, so no person's profile and no host that trusts
+   only the root changes.
+
+Expect at the first enrolment of a person afterwards `no earlier VPN certificate was valid`
+and exit 0. Not verified: what an appliance does with an authority whose certificate was
+replaced under the same name (read from the model, not run).
 
 ### The IKEv2 responder offers no `default` proposal set
 
