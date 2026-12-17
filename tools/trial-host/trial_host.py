@@ -57,6 +57,8 @@ ALLOW = (
     ("packages.smallstep.com", "fundament.identity.step_ca: the signer's repository and its key, "
                                "the key pinned by step_ca_apt_key_sha256"),
     ("pkgs.infra.smallstep.com", "where packages.smallstep.com redirects to: the same repository"),
+    ("files.pythonhosted.org", "fundament.linux.host_kit: `uv sync --locked` fetches the wheels "
+                               "the environment's uv.lock names, each pinned by its sha256"),
     ("github.com", "fundament.linux.host_kit: the uv release, checksum pinned"),
     ("objects.githubusercontent.com", "where github.com sends a release download"),
     ("release-assets.githubusercontent.com", "where github.com sends a release download"),
