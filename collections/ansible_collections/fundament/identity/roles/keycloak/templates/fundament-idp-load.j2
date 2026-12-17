@@ -1,0 +1,14 @@
+#!/bin/sh
+# Replaces the IdP's database with the dump in the staging directory the backup kit restored
+# into (argument), in one transaction, then starts the engine the stop program left down. The
+# engine migrates the schema forward on its start, so a dump of an older release loads.
+set -eu
+staging="$1"
+dump=$(find "$staging" -type f -name '*.dump' | head -n 1)
+if [ -z "$dump" ]; then
+  echo "fundament-idp-load: no dump file under $staging" >&2
+  exit 1
+fi
+runuser -u postgres -- pg_restore --dbname {{ keycloak_db_name | quote }} --single-transaction --exit-on-error \
+  --clean --if-exists --no-owner --no-privileges --role {{ keycloak_db_user | quote }} < "$dump"
+systemctl start fundament-idp.service

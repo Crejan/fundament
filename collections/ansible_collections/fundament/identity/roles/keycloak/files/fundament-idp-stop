@@ -1,0 +1,4 @@
+#!/bin/sh
+# Before a load: the engine holds the database open and must not write while it is replaced.
+set -eu
+systemctl stop fundament-idp.service

@@ -1,0 +1,6 @@
+#!/bin/sh
+# The IdP's database on stdout, for the backup kit's dump file. Uncompressed: the repository
+# compresses it itself, and a compressed dump deduplicates next to nothing between runs. No
+# owner or grants: the load puts the objects under the database user of the new host.
+set -eu
+exec runuser -u postgres -- pg_dump --format=custom --compress=0 --no-owner --no-privileges {{ keycloak_db_name | quote }}

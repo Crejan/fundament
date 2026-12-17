@@ -199,9 +199,15 @@ scope, federation, recovery flow and browser flow.
 - **Offline tokens.** The `offline_access` scope is detached from the realm's defaults and from every client,
   because logout does not touch an offline session.
 
-**Not built:** the catalogue's `restore` programs `fundament-idp-dump`, `fundament-idp-stop` and
-`fundament-idp-load`, whose source is the site role `idp_cloud`, and the fingerprint push of the bind
-credential. The upgrade path is the source's: change `keycloak_version` and `keycloak_sha256`.
+- **The restore programs** the catalogue names for the type, deployed to `/usr/local/sbin`:
+  `fundament-idp-dump` writes the database with `pg_dump` (custom format, uncompressed, no owner or grants)
+  to stdout, `fundament-idp-stop` stops the engine, `fundament-idp-load` replaces the database from the
+  restored dump in one transaction under the model's database user and starts the engine. The engine
+  migrates the schema forward on its start, so a dump of an older release loads. The realm's converge
+  runs again at the next converge and reconciles what the dump holds with the model.
+
+**Not built:** the fingerprint push of the bind credential. The upgrade path is the source's: change
+`keycloak_version` and `keycloak_sha256`.
 
 ## The online signer (step_ca)
 

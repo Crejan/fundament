@@ -144,6 +144,23 @@
   diff: false
   notify: Restart the IdP
 
+- name: Deploy the restore programs the catalogue names for the idp type
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/usr/local/sbin/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [fundament-idp-dump, fundament-idp-load]
+
+- name: Deploy the program that stops the engine before a load
+  ansible.builtin.copy:
+    src: fundament-idp-stop
+    dest: /usr/local/sbin/fundament-idp-stop
+    owner: root
+    group: root
+    mode: "0755"
+
 - name: Deploy the log rotation
   ansible.builtin.template:
     src: logrotate-keycloak.j2
