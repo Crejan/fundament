@@ -67,8 +67,9 @@ After=pve-cluster.service
 
 [Service]
 Type=oneshot
-# pve-cluster is up before pmxcfs serves /etc/pve/local: the start waits for it.
-ExecStart=/bin/sh -c 'for i in $(seq 60); do [ -d /etc/pve/local ] && break; sleep 1; done; grep -q "^http_proxy:" /etc/pve/datacenter.cfg 2>/dev/null || echo "http_proxy: http://10.0.2.100:3128" >> /etc/pve/datacenter.cfg'
+# pve-cluster is up before pmxcfs serves /etc/pve/local: the start waits for it, and writes nothing
+# where it never comes (a file in the bare directory under the mount keeps pmxcfs from mounting).
+ExecStart=/bin/sh -c 'for i in $(seq 60); do [ -d /etc/pve/local ] && break; sleep 1; done; [ -d /etc/pve/local ] || exit 1; grep -q "^http_proxy:" /etc/pve/datacenter.cfg 2>/dev/null || echo "http_proxy: http://10.0.2.100:3128" >> /etc/pve/datacenter.cfg'
 
 [Install]
 WantedBy=pve-cluster.service

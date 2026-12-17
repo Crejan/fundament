@@ -27,8 +27,10 @@ Traps:
   hosts line cloud-init took back stops the run there, naming `/etc/hosts` and its first line, not at the first
   `pvesh` call of a later role.
 - A host that came back with the name unresolvable has `pve-cluster` failed ("Start request repeated too quickly")
-  and the units after it with it; systemd starts none again. A rerun resets and starts the failed ones among
-  `pve-cluster pve-firewall pve-ha-crm pve-ha-lrm pvescheduler pvestatd`, `pve-cluster` first, after the packages.
+  and the units after it with it; systemd starts none again, and the postinst that makes the skeleton of `/etc/pve`
+  (`pvecm updatecerts`) ignored its failure. A rerun resets and starts the failed ones among
+  `pve-cluster pve-firewall pve-ha-crm pve-ha-lrm pvescheduler pvestatd`, `pve-cluster` first, after the packages, and
+  runs `pvecm updatecerts` once where `pve-cluster` was failed.
 - The input policy is read twice: before the first change, and again after the reboot, directly before
   `proxmox-ve`. The rules of the new boot come from the file the firewall role saved; a host that came back without
   them stops the run before the packages that listen on every address.
