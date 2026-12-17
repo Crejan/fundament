@@ -470,7 +470,9 @@ def preserve_findings(site: Site) -> dict[str, str]:
     return out
 
 
-def _example_name(name: str) -> bool:
+def example_name(name: str) -> bool:
+    """Whether a host name lies under a domain reserved for documentation, where no provider
+    answers."""
     name = name.lower().rstrip(".")
     return any(name == d or name.endswith(f".{d}") for d in EXAMPLE_DOMAINS)
 
@@ -492,7 +494,7 @@ def offsite_findings(site: Site) -> list[str]:
             repo = site.backups.repositories[name]
             where = f"host {host}: repository {name} (backup {', '.join(sorted(entries))})"
             address = str(site.info.providers[repo.provider]["host"])
-            if _example_name(address):
+            if example_name(address):
                 out.append(f"{where}: provider {repo.provider} states host {address}, a "
                            "documentation or example name; state the provider's host in "
                            f"site.yml providers.{repo.provider}.host")

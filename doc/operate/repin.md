@@ -52,6 +52,14 @@ to the new one. These notes are the changelog a site reads; nothing is generated
 
 ## 0.8.0
 
+### `person invite` refuses a backup target at an example host
+
+An invitation for a person whose row states `mac_backup` is refused while the off-site provider
+states a host under a documentation domain (`example.org`, `example.net`, `.test` and the like):
+the person's `pledge` would keep that target and bind the backup key to it. State the provider's
+real host in `site.yml` `providers.<name>.host` and its host key in `person_backups.host_key`
+before the invite. A person without `mac_backup` is invited as before.
+
 ### A site's own resolver on a managed host states a type flagged `resolver`
 
 0.7.0 and 0.7.1 install Unbound (`fundament.network.unbound_resolver`, and `unbound_stub_zones`

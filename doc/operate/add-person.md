@@ -181,6 +181,11 @@ the model in the enrolment request, never as a line sent or typed by hand.
 | person | in the backup app: it takes the target and the key from `pledge` and shows the repository password once; they keep it in their password manager | |
 | operator | at the provider, by hand ([below](#the-account-at-the-provider)) | the person's first backup logs in |
 
+- **`invite` refuses with "a documentation or example name":** the provider's `host` in `site.yml`
+  is a placeholder (`fundament check` lists it as well), and a bundle with it would make the
+  person's `pledge` keep that target and bind the backup key to it. State the provider's host and
+  its `person_backups.host_key`, then `invite` again. The invitation is refused whole, never
+  written without its backup: a person set up without it would have to be set up again.
 - **`enrol` says the request has no `backup_key`:** the person's `pledge` does not send it. Pin
   a release that does, have them install it, and `invite` them again.
 - **`enrol` says `mac_backup.key` is another key and is not replaced:** a new Mac, another backup

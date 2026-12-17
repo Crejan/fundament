@@ -25,6 +25,7 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from secret_fakes import MemoryProvider, home_at
 
 from fundament_cli import enrolment, person
+from fundament_cli.converge.errors import Refused
 from fundament_model import load_site
 from fundament_model.mac_backup import mac_backup_findings
 from fundament_model.secret_site import view
@@ -375,12 +376,13 @@ def test_the_bundle_names_the_site_for_seven_days_and_the_slot_keeps_what_it_is_
     assert list(said["vpn"]) == ["server", "remote_id", "client_ca", "domain", "signer"]
 
 
-def _deliver_backup(world, host_key: str = TWO) -> None:
-    """The provider states a Mac's backup target and carol's Mac is to be backed up."""
+def _deliver_backup(world, host_key: str = TWO, host: str = "far.provider.net") -> None:
+    """The provider states a Mac's backup target and carol's Mac is to be backed up; its host is
+    a real one by default, as the example names are refused."""
     block = (f"    person_backups:\n      account: \"mac-{{login}}\"\n      path: restic\n"
              f"      host_key: \"{host_key}\"\n      fresh_within_hours: 72\n"
              "      stale_after_hours: 168\n")
-    text = (world.site / "site.yml").read_text()
+    text = (world.site / "site.yml").read_text().replace("far.example.net", host)
     (world.site / "site.yml").write_text(text.replace("    snapshot_ttl: 30d\n",
                                                       "    snapshot_ttl: 30d\n" + block))
     persons = (world.site / "persons.yml").read_text()
@@ -402,7 +404,7 @@ def test_a_persons_bundle_names_their_backup_target_only_where_the_site_delivers
     _deliver_backup(world)
     said = world.invite()
     assert said["backup"] == {
-        "host": "far.example.net", "port": 22, "user": "mac-carol", "path": "restic",
+        "host": "far.provider.net", "port": 22, "user": "mac-carol", "path": "restic",
         "host_key": TWO, "fresh_within_hours": 72, "stale_after_hours": 168}
     assert list(said)[-2:] == ["vpn", "backup"]
     assert json.loads(world.provider.data[SLOT])["backup"] == "yes"
@@ -413,6 +415,15 @@ def test_a_persons_bundle_names_their_backup_target_only_where_the_site_delivers
     other = json.loads(base64.b64decode(
         json.loads((world.work / "dave-example-two.pledge").read_bytes())["doc"]))
     assert "backup" not in other
+
+
+def test_an_invitation_never_carries_a_placeholder_backup_target(world):
+    _deliver_backup(world, host="far.example.net")
+    site = load_site(world.site)
+    with pytest.raises(Refused, match=r"carol.*far-box.*far\.example\.net.*documentation or "
+                                      r"example name.*providers\.far-box"):
+        person.backup_member(site, site.persons["carol"])
+    assert person.backup_member(site, site.persons["dave"]) is None  # no mac_backup: as before
 
 
 def test_a_new_invitation_voids_the_one_before(invited):

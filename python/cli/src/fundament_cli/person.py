@@ -73,8 +73,10 @@ from fundament_model.approvals import (
     mac_backup_release,
     setup_members,
 )
+from fundament_model.backup_plan import example_name
 from fundament_model.ca import signer
 from fundament_model.entities import APPROVAL_PURPOSES, Person, Site
+from fundament_model.mac_backup import provider as mac_provider
 from fundament_model.mac_backup import target as mac_target
 from fundament_model.people import backend
 from fundament_model.query import providers
@@ -197,6 +199,19 @@ def _beside(path: Path, data: bytes, mode: int) -> Path:
 # -- invite ------------------------------------------------------------------------------------
 
 
+def backup_member(site: Site, person: Person) -> dict[str, Any] | None:
+    """The `backup` member of the person's bundle, None where they have none. A target at a
+    placeholder host is refused: the pledge would keep it and bind the Mac's key to it, and a
+    person set up without a backup would have to be set up again."""
+    backup = mac_target(site, person)
+    if backup is not None and example_name(str(backup["host"])):
+        name = mac_provider(site)[0]
+        raise Refused(f"{person.login}'s row states mac_backup, and provider {name} states host "
+                      f"{backup['host']}, a documentation or example name; state the provider's "
+                      f"host and its host key in site.yml providers.{name}, then invite again")
+    return backup
+
+
 def invite(args: argparse.Namespace) -> int:
     if not sys.stdout.isatty():
         raise Refused("the code is written only to a terminal, never into a pipe or a file")
@@ -208,7 +223,7 @@ def invite(args: argparse.Namespace) -> int:
     if login in RESERVED_NAMES:
         raise Refused(f"{login}: the approval tools refuse it as a person's name")
     members = setup_members(site)
-    if backup := mac_target(site, person):
+    if backup := backup_member(site, person):
         members = {**members, "backup": backup}
     store, ref = _store(path, site), _slot(login)
     store.derived(ref)
