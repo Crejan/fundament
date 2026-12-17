@@ -90,17 +90,54 @@
     path: /sys/kernel/security/apparmor
   register: ikev2_responder_aa
 
+# A kernel that mediates unix sockets (af_unix) denies the profile's own socket to vici, whatever
+# rule the local file adds: Debian's profile names no abi, the parser then compiles it against
+# the older features the package pins (parser.conf), and the kernel matches a profile of that
+# age on no unix socket at all ("failed protocol match"). An abi rule cannot sit in the local
+# file, which the profile includes inside its body: it goes to the head of the profile itself.
+- name: Look for AppArmor's mediation of unix sockets in the kernel
+  ansible.builtin.stat:
+    path: /sys/kernel/security/apparmor/features/network/af_unix
+  register: ikev2_responder_aa_unix
+
+- name: Read the profile of swanctl
+  ansible.builtin.slurp:
+    src: /etc/apparmor.d/usr.sbin.swanctl
+  register: ikev2_responder_profile_text
+  when: ikev2_responder_profile.stat.exists
+
+# A profile that names another abi is its package's choice and is left to it.
+- name: Pin the profile of swanctl to the abi that has unix sockets
+  ansible.builtin.lineinfile:
+    path: /etc/apparmor.d/usr.sbin.swanctl
+    line: "abi <abi/4.0>,"
+    insertbefore: BOF
+    state: present
+  register: ikev2_responder_profile_abi
+  when:
+    - ikev2_responder_profile.stat.exists
+    - ikev2_responder_aa_unix.stat.exists
+    - >-
+      ikev2_responder_profile_text.content | b64decode
+      | regex_findall('(?m)^[ \t]*abi[ \t]+(.*)$') | reject('equalto', '<abi/4.0>,') | list
+      | length == 0
+
 - name: Say that the real run loads the profile with the addition
   ansible.builtin.debug:
     msg: "apparmor_parser -r /etc/apparmor.d/usr.sbin.swanctl: the profile with the host's pair loaded now"
-  when: [ansible_check_mode, ikev2_responder_profile_local is changed, ikev2_responder_aa.stat.exists]
+  when:
+    - ansible_check_mode
+    - ikev2_responder_profile_local is changed or ikev2_responder_profile_abi is changed
+    - ikev2_responder_aa.stat.exists
   changed_when: true
 
 - name: Load the profile with the addition
   ansible.builtin.command:
     argv: [apparmor_parser, -r, -T, -W, /etc/apparmor.d/usr.sbin.swanctl]
   changed_when: true
-  when: [ikev2_responder_profile_local is changed, ikev2_responder_aa.stat.exists]
+  when:
+    - ikev2_responder_profile_local is changed or ikev2_responder_profile_abi is changed
+    - ikev2_responder_aa.stat.exists
 
 # The pools' traffic is routed, so the host forwards. A drop-in: Debian 13 no longer reads
 # /etc/sysctl.conf at boot.

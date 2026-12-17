@@ -17,6 +17,11 @@ Traps:
 - swanctl runs under an enforcing AppArmor profile that reads `/etc/swanctl/**` only, and AppArmor
   mediates a link's target: the role adds the host's pair to the profile's local file and loads it, or
   the daemon would start with no server credential.
+- On a kernel that mediates unix sockets (`/sys/kernel/security/apparmor/features/network/af_unix`) a
+  profile that names no abi gets no unix socket, not even the vici socket of its own daemon
+  (`Permission denied` from `swanctl --load-all`, audit: `failed protocol match`); no rule of the local
+  file helps, since the parser compiles the profile against the older features Debian pins. The role
+  writes `abi <abi/4.0>,` at the head of the profile and loads it, unless the profile names an abi.
 - macOS sends no certificate request, so `send_cert` is `always`; strongSwan's default sends none
   and the Mac fails with "No certificate payload received". Never reset it.
 - With a signer (`_crl`) strongSwan runs only while a current revocation list is held, since it
