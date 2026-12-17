@@ -111,6 +111,12 @@ The vulnerability scanner's pull of a host's package inventory no longer pins a 
 name and replaced on every converge of the scanner. A re-created host at the same address pulls
 again once its converge has installed the slot key; nothing is removed by hand.
 
+The pull's ssh also reads no `ssh_config` and no global known hosts (`-F none`), so a key in
+`/etc/ssh/ssh_known_hosts` or an option from `/etc/ssh/ssh_config.d` of the scanner no longer
+counts beside the committed half. The role pins `ssh-ed25519` halves only, the type the product
+installs; a `release_source` with `user:token@` in it is refused by the load, and
+`install_release.py` takes only `https`.
+
 | Who | Step |
 |---|---|
 | operator | for every host the scanner pulls and that has no half yet: `fundament secret init host/<host>/ssh-host-key`, commit the file. Until then the host is not pulled and the finding `inventory-unpulled` names it |
