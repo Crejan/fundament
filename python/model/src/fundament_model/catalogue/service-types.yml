@@ -637,8 +637,8 @@ dcv-license:
     isv: {port: 5054, proto: tcp}
   units: [dcv-rlm.service]
   secrets:
-    - {ns: service, key: license-file, kind: blob, gate: stop}
-    - {ns: service, key: isv-settings, kind: blob, gate: stop}
+    - {ns: service, key: license-file, kind: text, gate: stop}
+    - {ns: service, key: isv-settings, kind: text, gate: stop}
 
 # procession's place on the seats' side: people reserve a desktop and start it there. It has no
 # login of its own: a gate on its host takes the person from the site's issuer, and its dcv

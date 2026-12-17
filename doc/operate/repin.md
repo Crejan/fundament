@@ -416,6 +416,19 @@ the product's next release moves the default.
 |---|---|
 | operator | nothing, unless the vendor has rotated the key: then the new sha256 of the text at `step_ca_apt_key_url` |
 
+### The DCV license slots are text
+
+`service/<license>/license-file` and `isv-settings` of a `dcv-license` service are slots of kind
+`text`, no longer `blob`: the binding hands the role both as lookups, which refuse a blob, so a
+converge of the license server stopped at its first task with "a blob is delivered with
+`fundament.core.secret_file`, never returned". `fundament secret slots` shows the new kind. A site
+that has imported the two files as blobs imports them again (`fundament secret put` takes the
+slot's kind; remove the old ref first), then converges the host.
+
+| Who | Step |
+|---|---|
+| operator | only where the two files were imported before this release: `fundament secret rm` and `fundament secret put` for each, then the converge |
+
 ## 0.7.0
 
 ### A site pins the exact release

@@ -74,3 +74,11 @@ def test_a_licence_for_another_host_is_refused_before_it_is_installed(tmp_path):
     assert "00005e005399" in failed["signed_for_another"]
     assert FIRST.replace(":", "") in failed["signed_for_another"]
     assert "no MAC" in failed["no_nic_at_all"]
+
+
+def test_the_license_slots_are_text_the_role_reads_by_lookup():
+    """The binding gives the role both slots as lookups, and a lookup refuses a blob."""
+    types = yaml.safe_load((ROOT / "python/model/src/fundament_model/catalogue/service-types.yml")
+                           .read_text())
+    kinds = {s["key"]: s["kind"] for s in types["dcv-license"]["secrets"]}
+    assert kinds == {"license-file": "text", "isv-settings": "text"}
