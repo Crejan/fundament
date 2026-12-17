@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -18,8 +19,6 @@ import pytest
 import yaml
 from stand_in import stand_in
 from test_check_mode_runs import ACTION
-
-from fundament_model.entities import TIERS
 
 ROOT = Path(__file__).resolve().parents[2]
 FUNDAMENT = ROOT / "collections/ansible_collections/fundament"
@@ -378,8 +377,12 @@ def _tiers(tmp: Path, manager: str, answers: dict, targets: tuple = ("box", "oth
     # The OS gate holds against the facts the stand-in answers.
     os_ = {"distributions": ["{{ ansible_facts['distribution'] }}"], "name": "any",
            "release": "{{ ansible_facts['distribution_version'] }}"}
-    tiers = {tier: [] for tier in TIERS}
-    tiers[TIERS[0]], tiers[TIERS[-1]] = ["box"], ["other"]
+    # The tiers the plays name, in their order: the first holds the on-demand guest, the last the
+    # other host.
+    named = list(dict.fromkeys(re.findall(r"fundament_run\.tiers\.(\w+)",
+                                          (playbooks / "converge.yml").read_text())))
+    tiers = {tier: [] for tier in named}
+    tiers[named[0]], tiers[named[-1]] = ["box"], ["other"]
     apt = {"installed": installed or [], "offered": ["incus", "incus-client"]}
     inventory = {"all": {
         "vars": {"fundament_os": os_, "fundament_host": "x", "stand_in_host": apt},

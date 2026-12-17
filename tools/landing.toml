@@ -290,9 +290,7 @@ tests = [
 
 # Imports the stand-ins of test_check_mode_runs.py.
 [groups.live_host_facts]
-stops_at = ["python/model/*"]
 areas = [
-    "python/model/src/fundament_model/entities.py",
     "collections/ansible_collections/fundament/network/roles/ikev2_responder/*",
     "collections/ansible_collections/fundament/network/roles/mesh_peer/*",
     "collections/ansible_collections/fundament/virt/roles/container_state_datasets/*",
