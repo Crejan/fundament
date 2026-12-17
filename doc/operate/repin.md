@@ -143,6 +143,16 @@ mesh changes:
 | host firewalls | toward a segment its routing peers route, a rule from the mesh names the routing peers' addresses there (they masquerade); the converge shows the rules that change |
 | `fundament play network.mesh_converge --check` | the plan; the first real run creates the derived objects beside the hand-made ones and takes none over |
 
+### The mesh token goes to https only
+
+A mesh provider whose `management` is not an `https` URL and that states no `api` is refused at
+load: the API base derives from `management` and the admin token goes there, so it is never sent
+in clear. State `api: https://...` (or an `https` `management`). A flow named `route-<segment>`
+for a segment a routing peer of the mesh routes is refused too (rename the flow): its group
+would be the routing peers' group. The converge now also refuses a routing peer that waits for
+approval in the management, and a failed write no longer holds the deletes of policies and
+nameserver groups.
+
 ### The appliance's WireGuard can be the model's
 
 Nothing changes for a site that does not ask: `wireguard` is in no default of `opnsense_converge_areas`.

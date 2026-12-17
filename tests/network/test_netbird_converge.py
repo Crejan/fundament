@@ -5,10 +5,13 @@ account is the recorded inventory fixture, with hand-made objects of every kind 
 
 from __future__ import annotations
 
+import io
 import json
 import shutil
 from copy import deepcopy
 from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import urlsplit
 
 import pytest
 from ansible_collections.fundament.network.plugins.filter.netbird_plan import netbird_plan
@@ -22,7 +25,7 @@ from ansible_collections.fundament.network.plugins.module_utils.netbird import (
 )
 from netbird_standin import Standin
 
-from fundament_model import load_site
+from fundament_model import ModelError, load_site
 from fundament_model.mesh import mesh_wanted
 
 HERE = Path(__file__).parent
@@ -172,3 +175,37 @@ def test_only_the_operators_devices_reach_the_house_over_the_mesh(second, standi
     plan = netbird_plan(read_account(NetbirdClient(API, TOKEN)), mesh_wanted(second))
     assert any("no group named staff" in r for r in plan["refusals"])
     assert standin.writes() == [] and "staff" not in {g["name"] for g in standin.groups.values()}
+
+
+def test_the_mesh_token_is_sent_to_https_only(second, standin, tmp_path):
+    # The client refuses a base that is not https before it sends a request.
+    with pytest.raises(NetbirdError, match="not an https URL"):
+        read_account(NetbirdClient("http://mesh.example.net", TOKEN))
+    assert standin.calls == []
+    # A management stated as http, with no `api`, is refused at load: the API base derives from it.
+    site = tmp_path / "example-two"
+    shutil.copytree(ROOT / "tests/model/fixtures/sites/example-two", site)
+    (site / "site.yml").write_text((site / "site.yml").read_text().replace(
+        "management: https://", "management: http://"))
+    with pytest.raises(ModelError, match="management .* is not an https URL"):
+        load_site(site)
+
+
+def test_a_removed_flows_policy_is_deleted_although_another_write_fails(second, standin,
+                                                                         monkeypatch):
+    def refuse_groups(url, data=None, headers=None, method=None, **kw):
+        if method == "POST" and urlsplit(url).path == "/api/groups":
+            raise HTTPError(url, 422, "refused", {},
+                            io.BytesIO(b'{"message": "the API refuses this group"}'))
+        return standin(url, data=data, headers=headers, method=method, **kw)
+
+    monkeypatch.setattr(netbird, "open_url", refuse_groups)
+    client = NetbirdClient(API, TOKEN)
+    found = read_account(client)
+    plan = netbird_plan(found, mesh_wanted(second))
+    assert {"pol-stale", "ns-old"} <= {s["id"] for s in plan["steps"] if s["op"] == "delete"}
+    with pytest.raises(NetbirdError, match="the API refuses this group") as failed:
+        apply_steps(client, found, plan["steps"])
+    assert "pol-stale" not in standin.policies and "ns-old" not in standin.nameservers
+    assert {"policy", "nameserver"} <= {e["kind"] for e in failed.value.applied
+                                        if e["op"] == "delete"}

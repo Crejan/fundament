@@ -61,8 +61,9 @@ def main():
         ),
         supports_check_mode=True,
     )
-    client = NetbirdClient(module.params["api"], module.params["token"], module.params["timeout"])
     try:
+        client = NetbirdClient(module.params["api"], module.params["token"],
+                               module.params["timeout"])
         account = read_account(client)
     except NetbirdError as exc:
         module.fail_json(msg=str(exc))

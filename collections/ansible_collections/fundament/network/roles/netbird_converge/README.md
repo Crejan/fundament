@@ -18,4 +18,8 @@ name is never written and is a refusal where the model derives that name. `netbi
 every step against the account as read before its first write, whatever the plan says. PUT
 replaces the whole object, so a group update sends its resources back with its peers. The mesh's
 group of the operator's devices (`members`) is read and never made. A run stopped halfway leaves
-correct marked objects; the next plan completes it. The token is a `no_log` input, in no message.
+correct marked objects; the next plan completes it. A write the API refuses does not hold the
+deletes of policies and nameserver groups (they still run; the failure lists what was applied);
+the other steps after it are not run. A peer is found by its name: the plan names the id and mesh
+address of each peer a group takes, and refuses one that waits for approval. The token goes to an
+https API base only. The token is a `no_log` input, in no message.

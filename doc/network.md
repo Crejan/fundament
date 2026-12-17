@@ -499,7 +499,9 @@ without `management` or with one in the vendor's domain, the vendor's cloud API
 API); else the origin of `management`. A cloud site needs no `api`. A self-hosted management
 behind one reverse proxy serves the dashboard, the API under `/api` and the clients on one origin,
 which `management` names; it needs `api` only where its HTTP API listens on another origin than
-the one the clients enrol at.
+the one the clients enrol at. The token goes to an `https` base only: a `management` that is not
+`https` with no `api` is a finding at load, and the client refuses any other base before it sends
+a request.
 
 `fundament_model.mesh.mesh_wanted` derives what the account would hold:
 
@@ -550,7 +552,7 @@ description, so its prefix alone marks it. Only marked objects are ever written 
 `netbird_apply` checks it again before the first write whatever the plan says. An object that
 carries a derived name but is not marked is a refusal naming it, never an overwrite; so are two
 objects of one name, two peers of a routing peer's name, a source group the account lacks or
-that two groups carry, a `prefix` that differs from the account's range (a write would renumber
+that two groups carry, a routing peer that still waits for approval in the management, a `prefix` that differs from the account's range (a write would renumber
 every peer), an account without the Networks API, a nameserver group name over the API's 40
 characters, and a group to be deleted that a hand-made object still names. Nothing is taken
 over: the first real run creates the derived objects beside the hand-made ones, and the Default
@@ -560,8 +562,14 @@ deleted, after every write and in reverse order, so no rule is ever missing and 
 goes.
 
 There are no transactions: a stopped run leaves a subset of correct marked objects and the next
-run's plan completes it. A routing peer that is not enrolled yet is a note, and the next run
-after its enrolment puts it in its group. A 429 is retried after the delay it names; a 401 or
+run's plan completes it. A write the API refuses does not hold the deletes of policies and
+nameserver groups: they still run, so a removed flow's access does not stay open, and the failure
+lists the steps applied. The other deletes and writes are not run after it. A routing peer that is
+not enrolled yet is a note, and the next run after its enrolment puts it in its group. A peer is
+found by its name alone, since the model holds no mesh address of a host (the client's own): the
+plan names the id and the mesh address of every peer a group takes, so the person running it
+sees which peer of the account it is. A flow is not named `route-<segment>` for a segment a
+routing peer routes: its group would be the routing peers' (a finding at load). A 429 is retried after the delay it names; a 401 or
 403 refuses the run (renew the token). Every write is a whole object, so a second run reports
 nothing to do. The token is read on the controller for the run and printed nowhere.
 [operate/converge-mesh.md](operate/converge-mesh.md) is the operator's page.

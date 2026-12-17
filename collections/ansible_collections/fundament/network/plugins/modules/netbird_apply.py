@@ -14,6 +14,10 @@ description:
     say so), whatever the plan claims.
   - In check mode it sends nothing and reports what it would do. A failure names the request
     and the status, never the token.
+  - The token goes to an C(https) API base only; any other base is refused before a request.
+  - After a failed step the deletes of policies and nameserver groups still run, so a removed
+    flow's access is not kept by another write that fails; the failure carries C(applied), the
+    steps done.
 options:
   api:
     description: The API base, the URL in front of C(/api).
@@ -76,11 +80,11 @@ def main():
         supports_check_mode=True,
     )
     p = module.params
-    client = NetbirdClient(p["api"], p["token"], p["timeout"])
     try:
+        client = NetbirdClient(p["api"], p["token"], p["timeout"])
         applied = apply_steps(client, p["found"], p["steps"], module.check_mode)
     except NetbirdError as exc:
-        module.fail_json(msg=str(exc))
+        module.fail_json(msg=str(exc), applied=exc.applied)
     module.exit_json(changed=bool(applied), applied=applied)
 
 

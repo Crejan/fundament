@@ -22,7 +22,7 @@ from .entities import (
     Site,
 )
 from .hosted import hosted_problems
-from .meshnet import MARK
+from .meshnet import MARK, routing_peers
 from .query import endpoint_segments, providers
 from .resolve import Address, host_addresses
 
@@ -263,6 +263,13 @@ def provider_problems(site: Site) -> list[str]:
         if kind == "mesh" and "api" in spec and not (
                 isinstance(spec["api"], str) and HTTPS_URL.fullmatch(spec["api"])):
             problems.append(f"{where}: api {spec['api']!r} is an https URL, the API base")
+        if kind == "mesh" and "api" not in spec and spec.get("management") and not (
+                isinstance(spec["management"], str)
+                and spec["management"].startswith("https://")):
+            # The API base derives from it (`mesh_api`) and the admin token goes there.
+            problems.append(f"{where}: management {spec['management']!r} is not an https URL; "
+                            "the admin token is sent to the API base derived from it, so state "
+                            "an https `api`, or an https `management`")
         if kind == "mesh":
             for key, family in (("prefix", 4), ("prefix6", 6)):
                 if key in spec:
@@ -274,6 +281,12 @@ def provider_problems(site: Site) -> list[str]:
                     and not spec["members"].startswith(MARK)):
                 problems.append(f"{where}: members is the name of one group of the mesh's "
                                 f"management, one the product does not own (no {MARK} prefix)")
+        if kind == "mesh":
+            taken = {f"route-{seg}" for seg in routing_peers(site, name)}
+            problems += [f"{where}: flow {flow.name} has the name of the group of the routing "
+                         f"peers of segment {flow.name[len('route-'):]} ({MARK}{flow.name}) in "
+                         "the management; rename the flow"
+                         for flow in site.flows if flow.name in taken]
         if kind == "mesh" and "dns" in spec:
             c = Check()
             if c.mapping(spec["dns"], f"{where} dns", ("domain",)):

@@ -58,16 +58,26 @@ MARK = "fundament:"
 DESCRIBED = "fundament "
 # Kinds the converge writes, in write order; deletes run in reverse.
 WRITE_ORDER = ("group", "network", "resource", "router", "policy", "nameserver")
+# Kinds whose delete takes access away: it runs although a write of the same run failed.
+REVOKING = ("policy", "nameserver")
 RETRIES = 4
 RETRY_CAP = 30
 
 
 class NetbirdError(Exception):
-    """A read that did not come back; the message names the path and the status."""
+    """A request that did not come back; the message names the path and the status. `applied`:
+    the steps of a converge done before it failed."""
+
+    def __init__(self, message, applied=None):
+        super().__init__(message)
+        self.applied = applied or []
 
 
 class NetbirdClient:
     def __init__(self, api, token, timeout=30):
+        if not str(api).startswith("https://"):
+            raise NetbirdError(f"the API base {api} is not an https URL: the token is sent "
+                               "to it, so it is never sent in clear")
         self.api = api.rstrip("/")
         self._token = token
         self.timeout = timeout
@@ -340,35 +350,50 @@ def _wire(kind, body, ids):
     return body
 
 
+def _apply_step(client, ids, step, check_mode):
+    op, kind, name = step["op"], step["kind"], step["name"]
+    net = ids.map["network"].get(step.get("network")) if step.get("network") else None
+    path = _collection(kind, net)
+    entry = {"op": op, "kind": kind, "name": name, "id": step.get("id")}
+    if not check_mode:
+        if op == "delete":
+            client.write("DELETE", f"{path}/{step['id']}")
+        else:
+            body = _wire(kind, step["body"], ids)
+            if op == "create":
+                made = client.write("POST", path, body)
+                entry["id"] = made.get("id") if isinstance(made, dict) else None
+                if not entry["id"]:
+                    raise NetbirdError(f"POST {path}: no id in the answer")
+            else:
+                client.write("PUT", f"{path}/{step['id']}", body)
+        if kind in ("group", "network"):
+            if op == "delete":
+                ids.map[kind].pop(name, None)
+            else:
+                ids.map[kind][name] = entry["id"]
+    return entry
+
+
 def apply_steps(client, found, steps, check_mode=False):
     """Run a plan's steps in order and return what each did. Refuses, before any write, a
-    step on an object that is not marked. A check run sends nothing."""
+    step on an object that is not marked. A check run sends nothing. After a failed step only
+    the deletes of policies and nameserver groups still run, so what a removed flow admitted
+    does not stay open because another write fails; the error then carries what was applied."""
     problems = check_steps(found, steps)
     if problems:
         raise NetbirdError("; ".join(problems))
     ids = _Ids(found)
-    done = []
+    done, errors, skipped = [], [], 0
     for step in steps:
-        op, kind, name = step["op"], step["kind"], step["name"]
-        net = ids.map["network"].get(step.get("network")) if step.get("network") else None
-        path = _collection(kind, net)
-        entry = {"op": op, "kind": kind, "name": name, "id": step.get("id")}
-        if not check_mode:
-            if op == "delete":
-                client.write("DELETE", f"{path}/{step['id']}")
-            else:
-                body = _wire(kind, step["body"], ids)
-                if op == "create":
-                    made = client.write("POST", path, body)
-                    entry["id"] = made.get("id") if isinstance(made, dict) else None
-                    if not entry["id"]:
-                        raise NetbirdError(f"POST {path}: no id in the answer")
-                else:
-                    client.write("PUT", f"{path}/{step['id']}", body)
-            if kind in ("group", "network"):
-                if op == "delete":
-                    ids.map[kind].pop(name, None)
-                else:
-                    ids.map[kind][name] = entry["id"]
-        done.append(entry)
+        if errors and not (step["op"] == "delete" and step["kind"] in REVOKING):
+            skipped += 1
+            continue
+        try:
+            done.append(_apply_step(client, ids, step, check_mode))
+        except NetbirdError as exc:
+            errors.append(str(exc))
+    if errors:
+        raise NetbirdError(f"{'; '.join(errors)} ({len(done)} step(s) applied, {skipped} not "
+                           "run after the failure; the next run plans the rest)", done)
     return done

@@ -195,6 +195,18 @@ class _Plan:
                                       "until the next run after its enrolment")
             body = {"name": g["name"], "peers": enrolled}
             same = by_name.get(g["name"], [])
+            member = set(same[0].get("peers") or ()) if len(same) == 1 else set()
+            for p in enrolled:
+                peer = self.peers[p][0]
+                if peer.get("approval_required"):
+                    self.refusals.append(f"peer {p} ({peer.get('id')}) waits for approval in "
+                                         f"the management: approve it, or remove it, before "
+                                         f"group {g['name']} takes it")
+                elif p not in member:
+                    # A name is all the model knows of a peer: the one who runs the plan sees
+                    # which peer of the account it is taking.
+                    self.notes.append(f"group {g['name']} takes peer {p}: id {peer.get('id')}, "
+                                      f"mesh address {peer.get('ip')}")
 
             def why(obj, enrolled=enrolled):
                 return _diff("peers", enrolled, obj.get("peers"))
