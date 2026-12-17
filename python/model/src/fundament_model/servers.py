@@ -9,10 +9,11 @@ pool whose clients reach no server of a type the site runs is refused at load.
 from __future__ import annotations
 
 import ipaddress
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from .derived import SERVER_KINDS, SERVER_TYPES
-from .entities import Flow, Site, is_resolver
+from .entities import Flow, ServiceType, Site, is_resolver
 from .errors import ModelError
 from .policy import Rule, flows_between_segments, flows_to, routed_segments
 from .query import (
@@ -24,7 +25,7 @@ from .query import (
     resolver_choice,
     serving,
 )
-from .resolve import host_addresses, router, site_addresses
+from .resolve import Address, host_addresses, router, site_addresses
 from .sources import Network
 
 
@@ -113,20 +114,26 @@ def admits(site: Site, source: Network, segment: str, provider: str, address: st
 def _servers(site: Site, type_name: str, segments: list[str],
              sources: list[tuple[Network, str]], only: str | None = None) -> tuple[str, ...]:
     """`only`: the one service the client chose; None: every one of the type."""
+    found = _reached(site, SERVER_KINDS[type_name], segments, sources, only)
+    return tuple(dict.fromkeys(a.address for a in found))
+
+
+def _reached(site: Site, kind: Callable[[ServiceType], bool], segments: list[str],
+             sources: list[tuple[Network, str]], only: str | None) -> list[Address]:
+    """The provider addresses a client reaches, of the services whose type `kind` accepts:
+    on its own segments, else the first one per provider the flows admit."""
     addrs = site_addresses(site)
-    out: list[str] = []
+    out: list[Address] = []
     for segment in segments:
-        out += [a.address for name, a in serving(site, addrs, segment,
-                                                 SERVER_KINDS[type_name])
+        out += [a for name, a in serving(site, addrs, segment, kind)
                 if only is None or name == only]
     if out:
-        return tuple(dict.fromkeys(out))
+        return out
     routed = set(routed_segments(site))
     order = {name: n for n, name in enumerate(site.segments)}
     for svc in site.services.values():
         stype = site.catalogue.service_types.get(svc.type)
-        if stype is None or not SERVER_KINDS[type_name](stype) or (
-                only is not None and svc.name != only):
+        if stype is None or not kind(stype) or (only is not None and svc.name != only):
             continue
         for host in providers(site, svc.name):
             segs = {s for ep in svc.endpoints for s in endpoint_segments(addrs, ep, host)}
@@ -139,8 +146,20 @@ def _servers(site: Site, type_name: str, segments: list[str],
                         and admits(site, net, seg, host, a.address, a.segment, e.proto,
                                    e.ports.first)), None)
             if hit is not None:
-                out.append(hit.address)
-    return tuple(dict.fromkeys(out))
+                out.append(hit)
+    return out
+
+
+def service_reached(site: Site, host: str, service: str) -> Address | None:
+    """The address at which the host reaches the service, whatever its type: a provider's
+    address on a segment the host holds, else the first the flows admit; None where it
+    reaches none."""
+    require_host(site, host)
+    sources = _host_sources(site, host)
+    stype = site.catalogue.service_types[site.services[service].type]
+    found = _reached(site, lambda t: t is stype, list(dict.fromkeys(s for _, s in sources)),
+                     sources, service)
+    return found[0] if found else None
 
 
 def _host_sources(site: Site, host: str) -> list[tuple[Network, str]]:

@@ -25,7 +25,8 @@ always = True
 # A play target, from this host over ssh: the stage's configuration alone, no control master.
 [ssh_connection]
 ssh_args = -F {{ site_role_stage }}/ssh_config
-pipelining = True
+# A target whose sudo sets requiretty takes no pipelining: ssh asks for a tty then.
+pipelining = {{ not site_role_target.requiretty }}
 
 [privilege_escalation]
 become = {{ site_role_target.become != 'none' }}

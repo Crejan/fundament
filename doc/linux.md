@@ -1370,7 +1370,8 @@ target's host-key lines (`known_hosts`, the lines of the runner's seed file for 
 `ssh_config` (`HostName`, `User`, `HostKeyAlias`, the staged key, `IdentityAgent none`,
 `ForwardAgent no`, strict on the staged lines) and `connection.yml` (the become password where the
 login asks for one, through `fundament.core.site_params`). `ansible.cfg` adds `ssh_args = -F
-<stage>/ssh_config`, pipelining and `become` as the login says; the inner run is `-i "<target>,"
+<stage>/ssh_config`, pipelining (off where the login says `requiretty: true`) and `become` as
+the login says; the inner run is `-i "<target>,"
 -c ssh -e @params.yml -e @connection.yml`.
 
 Order: assert the source's shape (an empty source would make the copy walk the controller
@@ -1405,7 +1406,11 @@ Traps:
 - `site_role_log` grows without rotation; a site rotates it from a role of its own.
 - In check mode with the package missing the role reports `not evaluated` and stops.
 - On a play target: Python on the target, the carrier's `ansible-core` for the target's
-  modules; pipelining fails where the target's sudo sets `requiretty`.
+  modules; pipelining fails where the target's sudo sets `requiretty`, so the target's `login`
+  says `requiretty: true` and the inner run does not pipeline for it: ssh then takes a tty
+  (`use_tty`, on by default) and each task leaves its module and arguments in the login user's
+  temporary directory for its length
+  ([model/site-roles.md#on-a-play-target](model/site-roles.md#on-a-play-target)).
 
 ## What a site provides
 

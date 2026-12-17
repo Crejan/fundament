@@ -522,14 +522,15 @@ def _params(c: Check, raw: Any, where: str) -> dict[str, Any]:
     return dict(raw)
 
 
-def _login(c: Check, raw: Any, where: str) -> dict[str, str] | None:
+def _login(c: Check, raw: Any, where: str) -> dict[str, Any] | None:
     if raw is None:
         return None
     here = f"{where} login"
-    if not c.mapping(raw, here, ("user", "become")):
+    if not c.mapping(raw, here, ("user", "become"), ("requiretty",)):
         return None
     return {"user": c.login(raw, "user", here) or "",
-            "become": c.text(raw, "become", here, choices=BECOME) or "none"}
+            "become": c.text(raw, "become", here, choices=BECOME) or "none",
+            "requiretty": c.flag(raw, "requiretty", here)}
 
 
 def _reach(c: Check, raw: Any, where: str) -> str | None:

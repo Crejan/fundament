@@ -22,7 +22,12 @@ from fundament_cli.converge.cli import Context
 from fundament_cli.converge.errors import Refused
 from fundament_model import ModelError, load_site
 from fundament_model.inventory import inventory
-from fundament_model.profile_table import carried_refs, carried_targets, site_role_list
+from fundament_model.profile_table import (
+    carried_refs,
+    carried_targets,
+    params_for,
+    site_role_list,
+)
 from fundament_model.secret_slots import derive, host_slots, run_slots
 from fundament_secrets.generators import SshKey
 
@@ -78,6 +83,45 @@ def test_a_site_row_on_a_play_target_loads_and_the_converge_never_runs_it(copy):
     assert ARM not in {r["role"] for r in inv.hosts["jump"]["fundament_roles"]}
     rows = targets.tier_roles(site, inv)
     assert ARM not in {e.role for tier in rows.values() for e in tier}
+
+
+def _arm_bound(root: Path, *keys: str) -> None:
+    """`arm_files` on robot1 with `keys` bound from the model's entity names."""
+    _arm(root)
+    profiles = root / "catalogue/profiles.yml"
+    profiles.write_text(profiles.read_text().replace(
+        "phase: service}", "phase: service, bind: [site_services, site_segments, site_hosts]}", 1))
+    _bound_keys(root, *keys)
+
+
+def _bound_keys(root: Path, *keys: str) -> None:
+    meta = root / "collections/ansible_collections/example/site/roles/arm_files/meta"
+    options = {f"arm_files_{k}": {"type": "str", "required": True, "description": "Bound."}
+               for k in keys}
+    (meta / "argument_specs.yml").write_text(yaml.safe_dump({"argument_specs": {"main": {
+        "short_description": "Lab files on an arm.", "options": options}}}))
+    (meta / "fundament.yml").write_text(yaml.safe_dump({"bound": sorted(options)}))
+
+
+def test_a_site_roles_param_bound_to_the_model_follows_the_model(copy):
+    keys = ("service_handbook_address", "segment_backend_prefix", "host_jump__backend_address")
+    _arm_bound(copy, *keys)
+
+    def bound() -> list[str]:
+        values = params_for(load_site(copy), "robot1")
+        return [values[f"{ARM}.arm_files_{k}"].value for k in keys]
+
+    assert bound() == ["198.51.100.2", "198.51.100.0/26", "198.51.100.3"]
+    copy_text = (copy / "services.yml").read_text()
+    (copy / "services.yml").write_text(copy_text.replace(
+        "  provided_by: {host: store}\n  segments: [backend]\n  endpoints:",
+        "  provided_by: {host: jump}\n  segments: [backend]\n  endpoints:", 1))
+    segments = (copy / "segments.yml").read_text()
+    (copy / "segments.yml").write_text(segments.replace("198.51.100.0/26", "198.51.100.0/27", 1))
+    assert bound() == ["198.51.100.3", "198.51.100.0/27", "198.51.100.3"]
+    _bound_keys(copy, "service_nowhere_address")
+    with pytest.raises(ModelError, match="arm_files_service_nowhere_address: the binding has no"):
+        load_site(copy)
 
 
 def test_a_site_row_on_a_host_neither_managed_nor_a_play_target_is_refused(copy):
@@ -217,7 +261,7 @@ def test_the_inner_run_reaches_the_target_by_ssh_with_the_staged_key_and_no_agen
                  "ansible_diff_mode": False, "site_role_copy": {"takes_secrets": False},
                  "site_role_remote": True, "site_role_target": {
                      "host": "robot1", "address": "198.51.100.10", "user": "robot",
-                     "become": "sudo", "known_hosts": str(seed)}}
+                     "become": "sudo", "requiretty": False, "known_hosts": str(seed)}}
 
     def render(name: str) -> str:
         return Templar(loader=DataLoader(), variables=variables).template(

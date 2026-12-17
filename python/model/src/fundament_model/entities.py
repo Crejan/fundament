@@ -752,7 +752,7 @@ class Host:
     params: dict[str, Any] = field(default_factory=dict)  # <role>.<option> -> per-host value
     # A play target outside the converge: the login the product does not own, the
     # carrier it is reached through. Only on a host without the managed class.
-    login: dict[str, str] | None = None  # {user, become}
+    login: dict[str, Any] | None = None  # {user, become, requiretty}
     reach: str | None = None  # the carrier host
     parked: bool = False  # kept in the model, reached by no converge
     # In the model and its derived sets, not installed yet: no run reaches it, and nothing a

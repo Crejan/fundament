@@ -466,7 +466,9 @@ container or VM `placement`, `note` ([notes](../doc/model/index.md#notes-on-entr
   never contradicts the profile's required settings.
 - `params`: `<role>.<option>` -> value, one host's deviation from its classes
   and hardware: any option of a role that no binding or secret slot writes.
-- `login`: `{user, become}` (`none`, `sudo`, `sudo-password`) and `reach`:
+- `login`: `{user, become, requiretty}` (`become`: `none`, `sudo`, `sudo-password`;
+  `requiretty`: true, default false, for a target whose sudo needs a terminal, so that its
+  site roles' inner run does not pipeline) and `reach`:
   `{via: <host>}`: a play target outside the converge (no `managed` class)
   with a login the product does not own, reached through a carrier host
   (`reach` needs `login`). A carrier that is structurally wrong is refused by

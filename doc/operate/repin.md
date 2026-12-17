@@ -94,6 +94,25 @@ to the model in this order:
 4. The peers' allowed addresses that were the operator's edit in the GUI are the model's now: what the
    appliance's entry for a peer states in `allowed`.
 
+### A site role takes the model's addresses and prefixes by binding
+
+A site role's option can be bound to a service's address as the host reaches it, to a segment's
+prefix and to a host's address on a segment, on a managed host and on a play target. A site that
+restates such a value as a class value (a proxy address, a bypass prefix, a time source) can drop
+the class value, declare the option `bound` and name the key; nothing forces a site to.
+
+| File or step | Change |
+|---|---|
+| the role's `meta/fundament.yml` | `bound: [<role>_service_<service>_address, <role>_segment_<segment>_prefix, <role>_host_<host>__<segment>_address]`, hyphens of a name written `_`; the option is declared in `argument_specs.yml` |
+| `catalogue/profiles.yml`, the role's row | `bind: [site_services, site_segments, site_hosts]`, those the role takes |
+| the class's `params` | the restated value is dropped |
+| `fundament check` | a name that is no service, segment or host is a load problem: `the binding has no such key` |
+
+A play target whose sudo sets `requiretty` takes `requiretty: true` in its `login`
+(`hosts/<target>.yml`): the inner run of its site roles then does not pipeline, which the hand
+change on the target replaced ([../model/site-roles.md](../model/site-roles.md#on-a-play-target)).
+A login without it is as before.
+
 ### `person invite` refuses a backup target at an example host
 
 An invitation for a person whose row states `mac_backup` is refused while the off-site provider

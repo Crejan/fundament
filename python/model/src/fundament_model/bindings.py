@@ -195,7 +195,7 @@ from .query import (
     shares_for_class,
 )
 from .resolve import host_addresses, router, site_addresses, site_names
-from .servers import resolvers, search_list, segment_resolvers, time_servers
+from .servers import resolvers, search_list, segment_resolvers, service_reached, time_servers
 from .sources import mesh_prefixes, ref_sources
 from .split_dns import node_resolvers, split_dns
 from .vulns import (
@@ -4131,6 +4131,59 @@ def bind_site_zone_forwards(site: Site, host: str) -> dict[str, Any]:
     `unbound_stub_zones` renders for the product's: empty on a host that provides none."""
     require_host(site, host)
     return {"zone_forwards": _zone_rows(site, host)}
+
+
+def _key(name: str) -> str:
+    """An entity name as part of an option name: names hold no underscore, so the
+    hyphen-to-underscore reading is one to one."""
+    return name.replace("-", "_")
+
+
+# The keys below carry the entity's name, one key per entity, so a site role that declares
+# `bound: [<role>_segment_fieldbus_prefix]` names a segment by that declaration, and a name
+# that is no entity of the site is `profile_table.bound_values`'s "the binding has no such
+# key", refused at load. The same holds on a play target: no key reads a role the host runs.
+def bind_site_segments(site: Site, host: str) -> dict[str, Any]:
+    """`segment_<name>_prefix` and `_prefix6` of every segment, empty where it has none."""
+    require_host(site, host)
+    out: dict[str, Any] = {}
+    for seg in site.segments.values():
+        out[f"segment_{_key(seg.name)}_prefix"] = str(seg.prefix) if seg.prefix else ""
+        out[f"segment_{_key(seg.name)}_prefix6"] = str(seg.prefix6) if seg.prefix6 else ""
+    return out
+
+
+def bind_site_hosts(site: Site, host: str) -> dict[str, Any]:
+    """`host_<name>__<segment>_address` and `_address6` of every host's first address on
+    each segment it holds one on."""
+    require_host(site, host)
+    out: dict[str, Any] = {}
+    for a in site_addresses(site):
+        if a.retired or a.interface == BMC_INTERFACE:
+            continue
+        key = f"host_{_key(a.owner)}__{_key(a.segment)}"
+        out.setdefault(f"{key}_address", a.address)
+        out.setdefault(f"{key}_address6", a.address6 or "")
+    return out
+
+
+def bind_site_services(site: Site, host: str) -> dict[str, Any]:
+    """`service_<name>_address` and `_address6` of every service, as this host reaches it
+    (`servers.service_reached`: a provider on a segment the host holds, else the address the
+    flows admit); a refusal for a service it reaches at none."""
+    require_host(site, host)
+    out: dict[str, Any] = {}
+    for svc in site.services.values():
+        found = service_reached(site, host, svc.name)
+        key = f"service_{_key(svc.name)}"
+        if found is None:
+            why = Refusal(f"host {host} reaches no address of service {svc.name}: no provider "
+                          "on its segments, and no flow admits it")
+            out[f"{key}_address"] = out[f"{key}_address6"] = why
+        else:
+            out[f"{key}_address"] = found.address
+            out[f"{key}_address6"] = found.address6 or ""
+    return out
 
 
 def bind_site_persons(site: Site, host: str) -> dict[str, Any]:

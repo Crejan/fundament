@@ -764,6 +764,7 @@ def site_role_reach(site: Site, target: str) -> dict[str, Any]:
         raise ModelError([f"host {target}: no play target a carrier reaches"])
     return {"host": target, "carrier": h.reach, "address": str(hop[0].address),
             "user": h.login["user"], "become": h.login["become"],
+            "requiretty": h.login["requiretty"],
             "key_ref": f"host/{h.reach}/{CARRIER_KEY}"}
 
 

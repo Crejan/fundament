@@ -259,9 +259,18 @@ the target included. The phase still orders the target's rows in the play, as on
 managed host. The carrier's own converge does not run them either: they are not its
 rows.
 
+**A target whose sudo sets `requiretty`.** `login: {user, become, requiretty: true}`
+(`hosts/<target>.yml`, default `false`) makes the inner run not pipeline for that target: with
+pipelining on, a sudo that needs a terminal fails. Ansible then allocates one for ssh. It costs
+speed, since every task is several ssh round trips instead of one, and files: each task puts its
+module and arguments into a temporary directory of the login user on the target (and, to let
+`become` read them, a permission on it), removed by Ansible after the task. A role whose option
+takes a secret hands it to its module in those arguments, so the secret rests in that directory
+for the length of the task; set the option only where the target's sudo asks for it.
+
 **The play.** `fundament play linux.site_roles -e host=<target>` writes
 `fundament_play` (`play.site_role_plan`): the carrier, the target's address on the
-segment both hold, its login user and `become`, the carrier's key ref, and the site
+segment both hold, its login user, `become` and `requiretty`, the carrier's key ref, and the site
 rows with their snapshot directories; the target's params as for a converge
 (`targets.write_site_params`). The play's hosts are the carrier; it includes
 `fundament.linux.site_role` once per row with `site_role_target` set: the inner
@@ -333,6 +342,23 @@ site need not restate. Both are written by nothing else: no level sets them.
   A site resolver (a service of a type flagged `resolver`) binds `[site_names, site_zone_forwards]`, a site file server `[site_shares,
   site_persons]`, a site proxy `[site_publications]`; the role restates no
   name, share, person or route in `catalogue/profiles.yml`.
+- **The name bindings.** Three more name what a site role takes in the key itself, one key per
+  entity, so that the role's `bound` list is the statement of which entity it reads and the
+  model's value reaches it on a managed host and on a play target alike (none reads a role the
+  host runs):
+
+  | Binding | Keys (a name's hyphens are written `_`) | Value |
+  |---|---|---|
+  | `site_services` | `service_<service>_address`, `service_<service>_address6` | the address at which this host reaches the service (`servers.service_reached`: a provider's address on a segment the host holds, else the first the flows admit), `""` for no IPv6 address; a service the host reaches at none is a finding on the host, as a binding's refusal is |
+  | `site_segments` | `segment_<segment>_prefix`, `segment_<segment>_prefix6` | the segment's prefix, `""` where it has none |
+  | `site_hosts` | `host_<host>__<segment>_address`, `host_<host>__<segment>_address6` | the host's first address on the segment (two underscores between the names), `""` for no IPv6 address |
+
+  An option is `<role>_<key>`: the service `site-time` of a role `robot` is
+  `bound: [robot_service_site_time_address]`. A name that is no service, segment or host of the
+  site, or a host with no address on the segment, is `the binding has no such key`, a load
+  problem naming the option. A change of the segment's prefix or of the service's host reaches
+  the option at the next load; the class holds no copy of it.
+
 - **`secrets: {<option>: <target>}`.** The option takes a secret, set by no
   level, one of three targets:
   - a slot key: the slot of that key in its host's scope

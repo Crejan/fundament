@@ -38,6 +38,6 @@ argument_specs:
             the playbook linux.site_roles from the runner's plan; the inner run then connects
             to it with ssh and this host's key, never an agent.
           - Keys host (its model name, the HostKeyAlias), address (on the segment both hold),
-            user and become (none, sudo, sudo-password; its login), key_ref (this host's
+            user, become (none, sudo, sudo-password) and requiretty (its login), key_ref (this host's
             carrier-key slot), known_hosts (the runner's seed file, on the controller) and
             connection (its become password's params file, on the controller).
