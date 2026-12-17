@@ -1,21 +1,74 @@
 #!/usr/bin/env python3
-"""The try of the throwaway host key on one real instance of the provider (doc/cloud.md, "A host
+r"""The try of the throwaway host key on one real instance of the provider (doc/cloud.md, "A host
 born with a key of the controller's own"). It orders ONE instance and deletes it again.
 
-Run in the controller account, on the Mac, in the site's directory (the one that holds site.yml,
-on its main branch, clean):
+The step, in full. Where: the Mac, in a shell of the controller account (the account whose
+`fundament` opens the site's store; from your own account: `sudo -u <controller> -H -i`). A site
+pins a release, and the try needs a tool built from a commit: every product command of a run on
+another build refuses it unless it is asked with `fundament --other-release`, which this script
+does under --trial. The tool for it is made BESIDE the installed one, in a directory of the try's
+own: the installed tool, the one that converges the site, is not touched. COMMIT is the product
+commit the try is on (40 digits, the one that holds this script).
 
-    python3 tools/probe/verda_first_contact.py --host <the host's model name> [--dry-run]
+1. Make the tool beside the pinned one (once; about 10 minutes; needs git, make, uv and the Python
+   the product's .python-version names, as `make install` does). The controller account's clone
+   of the product is ~/.local/share/fundament/product (the account's set-up with --trial makes
+   it; an account installed from the published wheels has none: clone the product's repository
+   there first, `git clone --no-local <URL> ~/.local/share/fundament/product`, the URL being
+   what `git remote get-url origin` prints in your own product checkout):
+
+       export PATH="$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
+       P=$HOME/.local/share/fundament/product
+       T=$HOME/.local/share/fundament/trial-tool
+       git -C "$P" fetch origin && git -C "$P" checkout --detach COMMIT && cd "$P"
+       make wheels DIST="$T/dist"
+       env UV_TOOL_DIR="$T/tool" UV_TOOL_BIN_DIR="$T/bin" uv tool install \
+           --python "$(cat .python-version)" --no-python-downloads \
+           --find-links "$T/dist" --constraints "$T/dist/constraints.txt" \
+           "$T"/dist/fundament_cli-*.whl
+       "$T/bin/fundament" --version
+
+   Expect the last line to read `fundament <version> (not a release: ...; built from COMMIT)`.
+   `fundament --version` without the path still names the pinned release: the tool installed
+   before stays as it was.
+
+2. The dry run (orders nothing; about a minute). Run it from inside the site directory, the one
+   that holds site.yml, on its main branch and clean. The script takes the nearest site.yml at
+   or above where it is run, says which site that is and stops where there is none:
+
+       python3 "$P/tools/probe/verda_first_contact.py" --host node-builder --trial COMMIT \
+           --fundament "$T/bin/fundament" --dry-run
+
+   Expect `RESULT: PASS (dry run: nothing was ordered ...)`. Before it, the cost lines name the
+   site, the provider account the order is billed to and the type and location the check run
+   printed. The same command without --trial, on a site that pins another release than the tool,
+   stops at the check run with the product's own refusal (`a run takes the release it pins`).
+
+3. The try (10 to 20 minutes; BILLABLE): the same command without --dry-run. It asks once; type
+   `order` to order, anything else stops with nothing ordered. It ends with `RESULT: PASS` or
+   `RESULT: STOPPED at "<step>": <reason>`, and a line `instance <id> of <host>: deleted with its
+   volumes` (`NOT CONFIRMED DELETED` says what to delete in the provider's console). The log is
+   ~/Library/Logs/fundament/verda-first-contact-<time>-<pid>.log of the controller account: send
+   its last 40 lines.
+
+What it costs: one instance of the type and location the check run prints (spot where it says
+spot) and its OS volume, from the order until the script's delete, billed to the provider account
+the cost lines name. What it leaves: the host's key slot in the store (a commit of the store
+clone, made by the first converge; its report names it), the slot's public half under the site's
+public/host/<host>/ (uncommitted), the log, and the directory of step 1. Taking it back:
+`"$T/bin/fundament" secret --site <site dir> rm host/<host>/ssh-host-key` (it asks for the ref
+typed back) removes the slot and its public half (a second store commit); to keep the host's key
+instead, commit the public half. Last, `rm -rf "$HOME/.local/share/fundament/trial-tool"` removes
+the tool beside the pinned one.
 
 The host is a cloud VM of the site that the model marks `presence: ephemeral` and places at the
-provider (a golden-image builder is one). Billable: the check run names the order and this script
-asks once before it makes it. It then shows, step by step, that the instance's first contact
-presents exactly the key the controller made for it, that another key is refused, what the
-instance keeps of the startup script and the key, that the first converge installs the host's own
-key and that the carried line of the throwaway key is gone after it; it reads back what the API
-says of the script, and it DELETES the instance on every way out, saying so in its last lines with
-the instance's id. It prints no private key (it never holds one). One log under
-~/Library/Logs/fundament/, which names addresses and fingerprints, never a key or a token.
+provider (a golden-image builder is one). The script shows, step by step, that the instance's
+first contact presents exactly the key the controller made for it, that another key is refused,
+what the instance keeps of the startup script and the key, that the first converge installs the
+host's own key and that the carried line of the throwaway key is gone after it; it reads back
+what the API says of the script, and it DELETES the instance on every way out, saying so in its
+last lines with the instance's id. It prints no private key (it never holds one). The log names
+addresses and fingerprints, never a key or a token.
 """
 
 from __future__ import annotations
@@ -56,12 +109,57 @@ COPIES = (
 )
 
 
+COMMIT = re.compile(r"[0-9a-f]{40}")
+# The words a check run's output carries about the order: the head, the image and the volumes.
+ORDER_LINES = ("nothing is ordered", "Image ", "OS volume")
+
+
+def commit_argument(text: str) -> str:
+    if not COMMIT.fullmatch(text):
+        raise argparse.ArgumentTypeError(f"{text!r} is not a product commit: 40 lower-case hex "
+                                         "digits")
+    return text
+
+
+def site_directory(given: Path | None) -> Path:
+    """The site directory: `--site`, else the nearest one holding site.yml at or above here."""
+    if given is not None:
+        found = given.resolve()
+        if not (found / "site.yml").is_file():
+            raise Stop(f"{found} holds no site.yml", "--site names the site directory")
+        return found
+    here = Path.cwd().resolve()
+    for found in (here, *here.parents):
+        if (found / "site.yml").is_file():
+            return found
+    raise Stop(f"no site.yml at or above {here}",
+               "run it from inside the site directory, or name it with --site")
+
+
+def field(text: str, key: str, under: str | None = None) -> str | None:
+    """One scalar of a model file written as block YAML (`key: value` at the top, or indented
+    under `under:`), for the cost lines only: the product reads the model for everything else."""
+    if under is not None:
+        block = re.search(rf"^{under}:[ \t]*\n((?:[ \t]+.*\n|[ \t]*\n)+)", text, re.M)
+        if block is None:
+            return None
+        text, indent = block.group(1), r"[ \t]+"
+    else:
+        indent = ""
+    found = re.search(rf"^{indent}{key}:[ \t]*\"?([^\"\n#]*?)\"?[ \t]*(?:#.*)?$", text, re.M)
+    return found.group(1) if found and found.group(1) else None
+
+
 class Try:
     def __init__(self, hand: Hand, args: argparse.Namespace):
         self.hand = hand
         self.a = args
         self.fundament = args.fundament
-        self.site = ["--site", str(args.site)] if args.site else []
+        self.trial = args.trial
+        self.site_dir = site_directory(args.site)
+        self.site = ["--site", str(self.site_dir)]
+        self.order_lines: list[str] = []
+        self.pin = ""
         self.address = ""
         self.instance = ""
         self.ordered = False
@@ -72,7 +170,17 @@ class Try:
                      f"the private directory {self.work} is removed")
 
     def fund(self, *argv: str) -> list[str]:
-        return [self.fundament, *argv]
+        """A product command. In a trial every one of them asks for another build than the
+        site's pin (`fundament --other-release COMMAND`); without it the product holds the tool
+        to the pin and refuses in its own words."""
+        return [self.fundament, *(["--other-release"] if self.trial else []), *argv]
+
+    @staticmethod
+    def said(text: str) -> str:
+        """The last lines a product command printed: its own words of a refusal."""
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        refused = [ln for ln in lines if ln.startswith("refused:")]
+        return " | ".join(refused or lines[-3:])
 
     def play(self, play: str, *flags: str, stream: bool = False) -> tuple[int, str]:
         argv = self.fund("play", *self.site, f"cloud.{play}", "-e", f"host={self.a.host}", *flags)
@@ -93,9 +201,26 @@ class Try:
     def preconditions(self) -> None:
         hand = self.hand
         hand.begin("preconditions")
+        text = (self.site_dir / "site.yml").read_text(errors="replace")
+        self.pin = field(text, "release") or "(none read)"
+        hand.say(f"site: {field(text, 'name') or '(none read)'} at {self.site_dir}, pins "
+                 f"release {self.pin}")
         hand.found([self.fundament, "ssh", "ssh-keygen", "ssh-keyscan"])
         for program in (self.fundament, "ssh", "ssh-keygen", "ssh-keyscan"):
             hand.expect(shutil.which(program) is not None, f"{program} is on this account's PATH")
+        version = hand.out([self.fundament, "--version"]).splitlines()[-1:]
+        version = version[0] if version else ""
+        if self.trial:
+            hand.say(f"TRIAL RUN on the product commit {self.trial}: no release, the site pins "
+                     f"{self.pin}; the product warns on every command that is given "
+                     "--other-release")
+            hand.expect(f"built from {self.trial}" in version,
+                        f"the tool {self.fundament} is built from the trial commit", version,
+                        "make the tool beside the pinned one from that commit (step 1 of this "
+                        "script's header, `--help`), and name it with --fundament")
+        else:
+            hand.say("no --trial: the product holds the tool to the release the site pins and "
+                     "refuses in its own words where it is another build")
         done = hand.run(self.fund("query", *self.site, "host", self.a.host))
         hand.expect(done.returncode == 0, f"{self.a.host} is a host of the site", done.stderr)
 
@@ -103,27 +228,49 @@ class Try:
         hand = self.hand
         hand.begin("the check run", "what would be ordered; nothing is ordered")
         code, text = self.play("provision", "--check")
-        hand.expect(code == 0, "the check run of the provision ends well", f"exit {code}")
+        hand.expect(code == 0, "the check run of the provision ends well",
+                    f"exit {code}: {self.said(text)}")
         hand.expect("has no instance and nothing is ordered" in text,
                     f"no instance named like {self.a.host} exists at the provider (a run on "
                     "one that exists would delete it at the end)")
+        self.order_lines = [ln.strip() for ln in text.splitlines()
+                            if any(word in ln for word in ORDER_LINES)]
         hand.expect("born with a host key the controller makes" in text,
                     f"the model marks {self.a.host} short-lived at the provider",
                     "its check run does not say the instance is born with a throwaway key",
-                    "the host needs `presence: ephemeral` (its own or its class's), and this "
-                    "controller's fundament must carry the change that makes the throwaway key "
-                    "(`make install` from a checkout that holds it)")
+                    "the host needs `presence: ephemeral` (its own or its class's), and the "
+                    "tool must be built from a commit that carries the throwaway key")
+
+    def billed_to(self) -> str:
+        """The site and the provider account of the host's placement, read from the files as
+        written: named before the question, so a wrong account is seen before it is billed."""
+        text = (self.site_dir / "site.yml").read_text(errors="replace")
+        path = self.site_dir / "hosts" / f"{self.a.host}.yml"
+        placed = path.read_text(errors="replace") if path.is_file() else ""
+        provider, account = (field(placed, key, "placement") for key in ("provider", "account"))
+        if not (provider and account):
+            raise Stop(f"{path} does not say its placement's provider and account in block "
+                       "style, so the account the order is billed to cannot be named",
+                       "nothing was ordered; read it in the file and the check run, and say so")
+        return (f"site {field(text, 'name') or '(none read)'} ({self.site_dir}), provider "
+                f"{provider}, account {account} (the project whose token the slot "
+                f"site/provider/{provider}/{account}/token holds)")
 
     def cost(self) -> bool:
         hand = self.hand
         hand.begin("the order", "one billable instance")
-        hand.say("This run orders ONE instance of the type and location the check run named "
-                 "above, spot where it says spot, with the OS volume it names. It is billed by "
-                 "the provider from the order until the instance and its volumes are deleted, "
-                 "which this script does on every way out; the run takes about 10 to 20 "
-                 "minutes. The first converge generates the host's key slot in the store when "
-                 "it has none (a commit of the store) and writes its public half into the "
-                 "site's public/ files, which stay uncommitted for you to commit or drop.")
+        hand.say("The order is billed to: " + self.billed_to())
+        hand.say("The check run printed what it would order:")
+        for line in self.order_lines:
+            hand.say("  " + line)
+        hand.say("This run orders ONE instance of that type and location, spot where it says "
+                 "spot, with the OS volume it names. It is billed by the provider from the "
+                 "order until the instance and its volumes are deleted, which this script does "
+                 "on every way out; the run takes about 10 to 20 minutes. The first converge "
+                 "generates the host's key slot in the store when it has none (a commit of the "
+                 "store) and writes its public half into the site's public/ files, which stay "
+                 "uncommitted for you to commit or drop (the header of this script says how to "
+                 "take both back).")
         if hand.dry_run:
             hand.would("order the instance")
             hand.note = "dry run: nothing was ordered"
@@ -270,7 +417,7 @@ class Try:
         hand.expect(HALF in text and CARRIED not in text,
                     "the next run takes the host's public half, no carried line")
         self.carried_gone()
-        files = hand.run(["git", "-C", str(self.a.site or "."), "status", "--porcelain",
+        files = hand.run(["git", "-C", str(self.site_dir), "status", "--porcelain",
                           "--", "public"], show=False).stdout.split("\n")
         hand.say("uncommitted public files from this try: " + (", ".join(
             f.strip() for f in files if f.strip()) or "none"))
@@ -293,6 +440,15 @@ class Try:
                     ", ".join(held))
 
     def body(self) -> None:
+        try:
+            self.run()
+        finally:
+            if self.trial:
+                self.hand.note = "; ".join(filter(None, (
+                    self.hand.note, f"TRIAL on product commit {self.trial}, not the pinned "
+                    f"release {self.pin}")))
+
+    def run(self) -> None:
         self.preconditions()
         self.check_run()
         if not self.cost():
@@ -314,7 +470,13 @@ def main() -> int:
     parser.add_argument("--site", type=Path, help="the site directory (default: the nearest "
                         "site.yml at or above the working directory)")
     parser.add_argument("--dry-run", action="store_true", help="the check run only")
-    parser.add_argument("--fundament", default="fundament")
+    parser.add_argument("--trial", type=commit_argument, metavar="COMMIT",
+                        help="the product commit the tool named by --fundament is built from, "
+                        "40 hex digits: every product command then runs as `fundament "
+                        "--other-release ...`; without it the tool must be the release the "
+                        "site pins")
+    parser.add_argument("--fundament", default="fundament",
+                        help="the tool to run (the path of the one made beside the pinned one)")
     parser.add_argument("--log-dir", type=Path, help="default ~/Library/Logs/fundament")
     system_path_option(parser)
     a = parser.parse_args()
@@ -322,8 +484,9 @@ def main() -> int:
     home = passwd_home()
     os.environ["PATH"] = own_path(home, a.system_path)
     hand = Hand(NAME, a.log_dir or home / LOG_DIR, a.dry_run)
-    hand.header({"host": a.host, "site": a.site or "(the nearest site.yml)"})
-    return hand.main(Try(hand, a).body)
+    hand.header({"host": a.host, "site": a.site or "(the nearest site.yml)",
+                 "tool": a.fundament, "trial": a.trial or "no (the tool must be the site's pin)"})
+    return hand.main(lambda: Try(hand, a).body())
 
 
 if __name__ == "__main__":

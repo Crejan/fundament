@@ -139,11 +139,77 @@ Traps:
   carries: converge it with `--rekey` after a check, or delete it and provision again.
 - The key is an Ed25519 key: the script removes the instance's other host keys.
 
-`tools/probe/verda_first_contact.py --host <host>` is the hand try on one real instance (the
-operator's, in the controller account, billable): it names the order, asks once, shows that the
+#### The try on one real instance
+
+`tools/probe/verda_first_contact.py` is the hand try on one real instance (the operator's, on the
+Mac, in a shell of the controller account, billable): it names the site and the provider account
+the order is billed to and the type and location the check run printed, asks once, shows that the
 first contact presents the carried key and another key is refused, lists what the instance keeps
 of the script and the key, runs the first converge's host-key phase, shows the carried line gone,
 and deletes the instance on every way out, saying so with its id.
+
+A site pins a release, and every product command that opens the store or reaches a host refuses a
+build that is not that release unless the run asks `fundament --other-release COMMAND`
+([converge/index.md](converge/index.md#the-release-pin)). The try runs on a build of a commit, so
+it takes `--trial COMMIT` (40 hex digits): the tool named by `--fundament` must say it is built
+from that commit, and every product command the script runs is given `--other-release`; the
+product warns in the first and the last line of each. Without `--trial` the script gives none,
+and on a site that pins another release the check run stops with the product's own refusal. The
+tool for the try is made beside the installed one, in a directory of the try's own, so the tool
+that converges the site is not replaced (`make install` would replace it).
+
+1. **The tool beside the pinned one**, once, about 10 minutes, in the controller account (git,
+   make, uv and the Python of `.python-version` as for `make install`; the account's clone of
+   the product is `~/.local/share/fundament/product`, which the account's set-up with `--trial`
+   makes, else `git clone --no-local <the URL `git remote get-url origin` prints in your own
+   product checkout> ~/.local/share/fundament/product`). `COMMIT` is the product commit the try
+   is on:
+
+   ```
+   export PATH="$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
+   P=$HOME/.local/share/fundament/product
+   T=$HOME/.local/share/fundament/trial-tool
+   git -C "$P" fetch origin && git -C "$P" checkout --detach COMMIT && cd "$P"
+   make wheels DIST="$T/dist"
+   env UV_TOOL_DIR="$T/tool" UV_TOOL_BIN_DIR="$T/bin" uv tool install \
+       --python "$(cat .python-version)" --no-python-downloads \
+       --find-links "$T/dist" --constraints "$T/dist/constraints.txt" \
+       "$T"/dist/fundament_cli-*.whl
+   "$T/bin/fundament" --version
+   ```
+
+   The last line reads `fundament <version> (not a release: ...; built from COMMIT)`.
+   `fundament --version` without the path still names the pinned release: the installed tool is
+   as it was.
+2. **The dry run**, about a minute, orders nothing. Run it from inside the site directory (the
+   one that holds `site.yml`, on its main branch, clean): the script takes the nearest
+   `site.yml` at or above where it is run, says which site that is and stops where there is none.
+   `--host` is the model's name of the cloud VM, a golden-image builder for example:
+
+   ```
+   python3 "$P/tools/probe/verda_first_contact.py" --host <host> --trial COMMIT \
+       --fundament "$T/bin/fundament" --dry-run
+   ```
+
+   It ends `RESULT: PASS (dry run: nothing was ordered; TRIAL on product commit COMMIT ...)`.
+   Before that the cost lines name the site, the provider and account of the host's placement
+   (the project whose token the slot `site/provider/<provider>/<account>/token` holds) and what
+   the check run said it would order.
+3. **The try**, 10 to 20 minutes, billable: the same command without `--dry-run`. It asks once;
+   `order` orders, anything else stops with nothing ordered. It ends `RESULT: PASS` or
+   `RESULT: STOPPED at "<step>": <reason>` and says `instance <id> of <host>: deleted with its
+   volumes`; `NOT CONFIRMED DELETED` names what to delete in the provider's console. The log is
+   `~/Library/Logs/fundament/verda-first-contact-<time>-<pid>.log` of the controller account.
+
+It costs one instance of the type and location the check run printed (spot where it says spot)
+and its OS volume, from the order until the script's delete. It leaves the host's key slot in the
+store (a commit of the store clone, made by the first converge, which its report names), the
+slot's public half under `public/host/<host>/` in the site (uncommitted), the log, and the
+directory of step 1. To take it back:
+`"$T/bin/fundament" secret --site <site directory> rm host/<host>/ssh-host-key` (it asks for the
+ref typed back) removes the slot and its public half, a second store commit; to keep the host's
+key instead, commit the public half. Last, `rm -rf "$HOME/.local/share/fundament/trial-tool"`
+removes the tool beside the pinned one.
 
 ## ionos_dns_zone, ionos_dns_record
 

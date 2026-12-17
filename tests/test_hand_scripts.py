@@ -1,5 +1,6 @@
 """The flow of the operator's hand scripts for the controller account and the closed store
-(tools/probe/controller_account.py, store_closing.py, controller_check.py), of the end of a store
+(tools/probe/controller_account.py, store_closing.py, controller_check.py), of the argument path of
+the throwaway host key's try (verda_first_contact.py), of the end of a store
 clone in the operator's account (store_end.py), of the probe of the touch (touch_probe.py) and of
 the reading of the PATH entries (path_reading.py), against the stand-in
 Mac of hand_mac.py: their refusals, their order, their one log with its last line, their cleanup,
@@ -26,6 +27,7 @@ from pathlib import Path
 
 import pytest
 from hand_mac import PASSPHRASE, WRONG, Mac
+from stand_in import stand_in
 
 PROBE = Path(__file__).resolve().parents[1] / "tools" / "probe"
 ACCOUNT = PROBE / "controller_account.py"
@@ -69,7 +71,7 @@ def account_args(mac: Mac, *extra: str) -> list[str]:
 
 
 @pytest.mark.parametrize("script", [*SCRIPTS, "touch_probe.py", "store_end.py", "path_reading.py",
-                                    "release.py"])
+                                    "release.py", "verda_first_contact.py"])
 def test_the_scripts_run_on_the_python_macos_ships(script):
     """They run before fundament is installed, on the interpreter of the command line tools."""
     source = (PROBE / script).read_text()
@@ -1002,3 +1004,84 @@ def test_the_reading_says_where_it_is_not_on_a_mac(tmp_path, tree):
     done, log = reading_run(tmp_path, tree, str(base / "real" / "ex" / "bin"))
     if os.uname().sysname != "Darwin":
         assert "NOT A MAC" in log
+
+
+# -- the try of the throwaway host key: which tool it runs, and what it names before it asks -----
+
+TRY = PROBE / "verda_first_contact.py"
+TRIAL_COMMIT = "0123456789abcdef0123456789abcdef01234567"
+# The product tool as the try meets it: its version line, its refusal of a build that is not the
+# site's pin unless the command is asked `--other-release` (the product's own words, from its own
+# function), the check run's words. Each call is written to `calls` beside it.
+TRY_TOOL = r'''#!/usr/bin/env python3
+import sys
+from pathlib import Path
+
+here = Path(sys.argv[0]).parent
+args = sys.argv[1:]
+(here / "calls").open("a").write(" ".join(args) + "\n")
+asked = args[:1] == ["--other-release"]
+words = args[1:] if asked else args
+if words == ["--version"]:
+    print((here / "version").read_text().strip())
+elif words[:1] == ["play"] and not asked:
+    print((here / "refusal").read_text().strip(), file=sys.stderr)
+    sys.exit(2)
+elif words[:1] == ["play"]:
+    print((here / "check-run").read_text().strip())
+'''
+
+
+def try_run(tmp_path: Path, *args: str, built_from: str = TRIAL_COMMIT):
+    from fundament_cli.converge import release
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(parents=True)
+    tool = stand_in(bin_dir / "fundament", TRY_TOOL)
+    for name in ("ssh", "ssh-keygen", "ssh-keyscan"):
+        stand_in(bin_dir / name, "#!/bin/sh\nexit 0\n")
+    (bin_dir / "version").write_text(
+        f"fundament 0.8.0 (not a release: a source tree; built from {built_from})\n")
+    (bin_dir / "refusal").write_text("fundament: refused: " + release.pin_refusal("0.7.1") + "\n")
+    (bin_dir / "check-run").write_text(
+        "Check mode: node-builder has no instance and nothing is ordered. The real run orders "
+        "CPU.4V.16G (spot) in FIN-03.\nImage Base image, SSH key automation.\n"
+        "OS volume os-node-builder, 100 GB.\n"
+        "node-builder is born with a host key the controller makes for it.\n")
+    site = tmp_path / "site"
+    (site / "hosts").mkdir(parents=True)
+    (site / "site.yml").write_text('name: example\nrelease: "0.7.1"\n')
+    (site / "hosts" / "node-builder.yml").write_text(
+        "kind: cloud_vm\npresence: ephemeral\nplacement:\n  provider: cloudy\n"
+        "  account: admin\n  instance_type: CPU.4V.16G\n")
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+    done = subprocess.run(
+        [sys.executable, str(TRY), "--host", "node-builder", "--dry-run", "--fundament", tool,
+         "--log-dir", str(tmp_path / "logs"), "--system-path", f"{bin_dir}:/usr/bin:/bin", *args],
+        cwd=site / "hosts", env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    calls = (bin_dir / "calls").read_text().splitlines() if (bin_dir / "calls").exists() else []
+    return done, calls
+
+
+def test_a_trial_run_asks_for_another_build_and_one_without_it_meets_the_products_refusal(tmp_path):
+    trial, calls = try_run(tmp_path / "trial", "--trial", TRIAL_COMMIT)
+    assert trial.returncode == 0, trial.stdout + trial.stderr
+    assert calls[0] == "--version" and len(calls) > 2
+    assert all(call.startswith("--other-release ") for call in calls[1:]), calls
+    out = trial.stdout
+    assert "site: example at" in out and "pins release 0.7.1" in out
+    assert "billed to: site example" in out and "provider cloudy, account admin" in out
+    assert "orders CPU.4V.16G (spot) in FIN-03" in out
+    assert (f"RESULT: PASS (dry run: nothing was ordered; TRIAL on product commit "
+            f"{TRIAL_COMMIT}") in out
+
+    pinned, calls = try_run(tmp_path / "pinned")
+    assert pinned.returncode == 1
+    assert not any("--other-release" in call for call in calls)
+    result = next(ln for ln in pinned.stdout.splitlines() if ln.startswith("RESULT: "))
+    assert result.startswith('RESULT: STOPPED at "the check run"')
+    assert "a run takes the release it pins" in result
+
+    wrong, calls = try_run(tmp_path / "wrong", "--trial", TRIAL_COMMIT, built_from="f" * 40)
+    assert wrong.returncode == 1 and calls == ["--version"]
+    assert "is built from the trial commit" in wrong.stdout
