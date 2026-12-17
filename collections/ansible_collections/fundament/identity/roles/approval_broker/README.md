@@ -41,7 +41,10 @@ the check comes first and the broker restarts once; `host_tls` does not restart 
 dated ahead of the host's clock restarts the broker at every converge until then. The run
 refuses outside a converge
 (no `as_of`) and on a host whose clock is behind the pinned site commit. The state directory is
-never touched once made. The broker runs `/usr/bin/ssh-keygen` by that path, never from PATH:
+made once and then left to the broker, which hands it to the administrators' group at 0710;
+only where it stands at 0710 for a group the settings no longer name (another, a new one, none)
+the role sets it back to 0700 and notifies the chain, because the broker refuses it otherwise
+and the restart hands it to the new group. The broker runs `/usr/bin/ssh-keygen` by that path, never from PATH:
 the role installs `openssh-client` and refuses the host unless that file is executable; without
 it the broker starts and vouches for nothing (`page status`: ssh-keygen-unusable, exit 7). With
 a directory the release is `e65dd17` or later (an older `page check` refuses the age), and no

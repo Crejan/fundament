@@ -44,6 +44,18 @@ sys.exit(rc)
 
 FAILED = [1, "", "the read did not answer\n"]
 
+# What the tier plays' fact gathering answers: the OS gate reads these two and no other fact, and
+# the real module costs 0.5 s a tier play, as much as the rest of the play.
+SETUP = r"""
+from ansible.plugins.action import ActionBase
+
+
+class ActionModule(ActionBase):
+    def run(self, tmp=None, task_vars=None):
+        facts = {"distribution": "any", "distribution_version": "1"}
+        return super().run(tmp, task_vars) | {"changed": False, "ansible_facts": facts}
+"""
+
 
 def _no_waiting(tasks: list) -> None:
     """No sleeping between tries, and few tries: a stand-in answers the same at every one, and
@@ -343,10 +355,15 @@ def _tiers(tmp: Path, manager: str, answers: dict, targets: tuple = ("box", "oth
     plugins = collections / "ansible_collections/stand_in/host/plugins/action"
     plugins.mkdir(parents=True)
     (plugins / "apt.py").write_text(ACTION)
+    (plugins / "setup.py").write_text(SETUP)
     operator_run = playbooks / "tasks/operator_run.yml"
     operator_run.write_text(operator_run.read_text().replace("ansible.builtin.apt:",
                                                              "stand_in.host.apt:"))
     plays = yaml.safe_load((playbooks / "converge.yml").read_text())
+    for play in plays[1:]:
+        for task in play["tasks"]:
+            if "ansible.builtin.setup" in task:
+                task["stand_in.host.setup"] = task.pop("ansible.builtin.setup")
     # Stand-ins: phase 0 and the lists' refresh, which would ask this machine's apt
     # (test_package_lists runs it against an apt root of its own).
     for play in plays[1:]:
@@ -358,7 +375,7 @@ def _tiers(tmp: Path, manager: str, answers: dict, targets: tuple = ("box", "oth
         stand_in(bin_ / program, PROGRAM)
     (bin_ / "answers.json").write_text(json.dumps(answers))
     here = {"ansible_connection": "local", "ansible_python_interpreter": sys.executable}
-    # The OS gate holds against whatever machine runs the test.
+    # The OS gate holds against the facts the stand-in answers.
     os_ = {"distributions": ["{{ ansible_facts['distribution'] }}"], "name": "any",
            "release": "{{ ansible_facts['distribution_version'] }}"}
     tiers = {tier: [] for tier in TIERS}

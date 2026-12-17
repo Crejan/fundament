@@ -295,3 +295,34 @@ def test_a_new_pair_reaches_the_broker_behind_its_check_and_by_one_restart(tmp_p
     assert notified([10.0, 30.0], 20.0)  # a pair written since the unit's start
     assert not notified([None, 20.0], 30.0)  # the unit started on the pair on disk
     assert not notified([10.0, 30.0], None)  # not running: another task starts it
+
+
+def test_a_changed_administrators_group_does_not_leave_the_broker_on_its_old_settings():
+    """The broker refuses a state directory at 0710 for a group its settings do not name, and a
+    refused check ends the chain before the restart. The role takes the directory back to 0700
+    where the group differs (also none, or a gid no group has any more) and notifies the chain,
+    since the settings are already written; where the group is the settings', it leaves it."""
+    from ansible.parsing.dataloader import DataLoader
+    from ansible.template import Templar
+
+    def load(rel: str):
+        return DataLoader().load_from_file(str(ROLE / rel), trusted_as_template=True)
+
+    task = next(t for t in load("tasks/main.yml") if t.get("name", "").startswith(
+        "Take the state directory back"))
+    assert task["notify"] == load("handlers/main.yml")[0]["listen"]
+    assert task["ansible.builtin.file"]["mode"] == "0700"
+
+    def reset(group: str, stat: dict) -> bool:
+        templar = Templar(loader=DataLoader(), variables={
+            "approval_broker_administrators_group": group,
+            "approval_broker_state": {"stat": {"exists": True, **stat}}})
+        return all(templar.evaluate_conditional(when) for when in task["when"])
+
+    assert reset(ADMINS, {"mode": "0710", "gr_name": "approvers"})  # another group
+    assert reset(ADMINS, {"mode": "0710"})  # the old gid has no group any more
+    assert reset("", {"mode": "0710", "gr_name": "approvers"})  # no group named any more
+    assert reset("", {"mode": "0710"})
+    assert not reset(ADMINS, {"mode": "0710", "gr_name": ADMINS})  # the broker's own hand-over
+    assert not reset(ADMINS, {"mode": "0700", "gr_name": "page-svc"})  # made once, not handed over
+    assert not reset("", {"mode": "0700", "gr_name": "page-svc"})

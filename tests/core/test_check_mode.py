@@ -369,6 +369,52 @@ def test_a_task_on_what_the_run_installs_is_guarded_in_check_mode(role):
     assert not silent, ("no check-mode debug task says what the real run does", silent)
 
 
+def _stale_reads(role: Path) -> list[str]:
+    """A read of live state (`check_mode: false`) under a guard, which a task of the same file
+    that writes under that guard too has not been asked about: the dry run does not write it, so
+    the read, and the assertion on it, see the state before the run's own change."""
+    out = []
+    for path in sorted((role / "tasks").glob("*.yml")):
+        items = list(_walk(yaml.safe_load(path.read_text())))
+        for i, task in enumerate(items):
+            guards = {w for w in _whens(task) if GUARD.match(w)}
+            if _module(task) not in COMMAND or task.get("check_mode") is not False or not guards:
+                continue
+            for earlier in items[:i]:
+                if _module(earlier) in WRITERS and guards & set(_whens(earlier)) \
+                        and str(earlier.get("register")) not in _guarded_by(task):
+                    if (_name(role), task.get("name")) not in STALE_OK:
+                        out.append(f"{path.name}: {task.get('name')} (after {earlier.get('name')})")
+    return out
+
+
+STALE_OK: dict[tuple[str, str], str] = {
+    **{("linux.site_role", name): "the task is the inner check run, which the writers before it "
+                                  "prepare"
+       for name in ("Run the role in check mode",
+                    "Run the role against the play target in check mode")},
+    **{("linux.ufw_base", name): "ufw's dry run and status do not read /etc/default/ufw"
+       for name in ("Ask ufw which of the host's rules it would add",
+                    "Read whether the firewall is active")},
+    ("observability.diag", "Derive the entrance"):
+        "the program derives it from the installed environment, not from the sudoers file",
+}
+
+
+def test_every_stale_read_exemption_names_a_read_that_exists():
+    present = {(_name(r), t.get("name")) for r in ROLES for _, t in _tasks(r)}
+    assert set(STALE_OK) <= present, sorted(set(STALE_OK) - present)
+
+
+@pytest.mark.parametrize("role", ROLES, ids=_name)
+def test_a_read_of_live_state_in_check_mode_asks_about_each_write_before_it(role):
+    """What a dry run does not write, a read of the host does not show: the guard of the read
+    names the register of every writer of its file that the same guard skips. Whether a writer
+    changes the state the read asks about is not decidable here, so each one is named."""
+    assert not _stale_reads(role), ("the guard does not name the register of a task it also "
+                                    "skips", _stale_reads(role))
+
+
 def _after_a_source(role: Path):
     """The installs that follow an include of apt_source in their file: a role installs what its
     source brings in the file that adds it, its prerequisites before it."""

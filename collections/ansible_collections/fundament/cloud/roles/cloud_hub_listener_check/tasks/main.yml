@@ -34,6 +34,14 @@
     owner: root
     group: root
     mode: "0644"
+  register: _cloud_hub_listener_check_settings
+
+# The program reads the settings above; a dry run has not written a changed set, so it would
+# judge the listeners by the old one.
+- name: Say that the real run reads the listeners against the new settings
+  ansible.builtin.debug:
+    msg: "check mode: the check's settings change; the real run reads the listening sockets against the new ones"
+  when: ansible_check_mode and _cloud_hub_listener_check_settings is changed
 
 # check_mode false: reading sockets changes nothing, and the dry run is where a bind is missed.
 - name: Read the listening sockets
@@ -43,7 +51,9 @@
   changed_when: false
   failed_when: false
   check_mode: false
-  when: _cloud_hub_listener_check_program.stat.exists
+  when:
+    - _cloud_hub_listener_check_program.stat.exists
+    - not (ansible_check_mode and _cloud_hub_listener_check_settings is changed)
 
 - name: Fail on a listener beyond the public set
   ansible.builtin.assert:
@@ -54,4 +64,6 @@
       loopback, or turn it off; a port that must be public is a flow of the model from the
       internet.
     quiet: true
-  when: _cloud_hub_listener_check_program.stat.exists
+  when:
+    - _cloud_hub_listener_check_program.stat.exists
+    - not (ansible_check_mode and _cloud_hub_listener_check_settings is changed)

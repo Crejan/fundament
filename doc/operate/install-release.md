@@ -32,6 +32,9 @@ The operator's step, in the product checkout at the commit the site is to run:
 make install
 ```
 
+`make install` replaces the tool of the account that runs it, so it refuses in an agent session
+(`CLAUDECODE` set) and names what an agent uses instead.
+
 On a Mac with a controller account the set-up script does this step in that account
 ([new-controller.md](new-controller.md#the-controller-account)); the rest of this section is what
 it runs.

@@ -198,7 +198,7 @@
   loop_control:
     label: "{{ item.path }}"
 
-# Made once, as the account; never touched again: the running broker hands it to the
+# Made once, as the account; touched again only below: the running broker hands it to the
 # administrators' group at 0710, and a stated mode would cut them off until the next start.
 - name: Look at the state directory
   ansible.builtin.stat:
@@ -215,6 +215,26 @@
     group: "{{ approval_broker_account }}"
     mode: "0700"
   when: not approval_broker_state.stat.exists
+
+# The broker's check and start accept 0710 only for the administrators' group of the settings
+# they read. Where that group changed (another one, a new one, none) while the directory stands
+# at 0710 for the earlier one, the check refuses, the chain ends before the restart and nothing
+# else would undo it. Back at 0700 the check passes, and the restart the notify brings hands the
+# directory to the new group. The notify is the restart: the settings that name the group were
+# written by an earlier run, whose chain ended at that refusal.
+- name: Take the state directory back from an administrators' group the settings no longer name
+  ansible.builtin.file:
+    path: "{{ approval_broker_state_dir }}"
+    state: directory
+    owner: "{{ approval_broker_account }}"
+    group: "{{ approval_broker_account }}"
+    mode: "0700"
+  notify: "approval_broker: check and restart"
+  when:
+    - approval_broker_state.stat.exists
+    - approval_broker_state.stat.mode == '0710'
+    - approval_broker_administrators_group == ''
+      or approval_broker_state.stat.gr_name | default('') != approval_broker_administrators_group
 
 - name: Say what the dry run cannot show in the new directories
   ansible.builtin.debug:
