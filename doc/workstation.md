@@ -65,8 +65,8 @@ collapses to 1280x800.
 ## dcv_server
 
 Installs the bundle when its packages are not all there (`nice-dcv-server` and `nice-xdcv` on 24.04,
-`nice-dcv-server` on 26.04), so an installed host is never upgraded by a new URL. `dcv.conf` is written whole; the source edited it by key, which needs an ini tool the
-controller does not have. The vendor's file holds only comments for what this leaves unset.
+`nice-dcv-server` on 26.04), so an installed host is never upgraded by a new URL. `dcv.conf` is edited in place, key by key (`community.general.ini_file`): the keys the role names are set,
+and removed when an input no longer asks for one; every other key of the vendor's file stays.
 
 Traps:
 

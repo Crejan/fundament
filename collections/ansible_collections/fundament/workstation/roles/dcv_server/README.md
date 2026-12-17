@@ -16,6 +16,7 @@ Traps: `dcvserver` is `PartOf=` the display manager's unit: any restart of it en
 so what heals uses `start`, never `restart`. On 26.04 the `dcv` user gets the X server from a LightDM
 display setup script (the bundle grants nothing), the vendor lists neither LightDM nor a console
 session there, and the bundle's greeter and sign-on code is GDM's. No XFCE there: the bundle has no `Xdcv`. A `dcv.conf` change restarts `dcvserver` and drops every session, and no
-gate stands before it. `dcv.conf` is written whole. A seat is held until released; `expires` is the
+gate stands before it. `dcv.conf` is edited in place: the keys the role names are set (and removed when an input no
+longer asks for one), every other key the vendor's file holds stays. A seat is held until released; `expires` is the
 connect token's only. A Kerberos home needs the password greeter; users without a password need
 autologin and the idle lock off (`desktop_kiosk`). The verifier runs from a file, not an entry point. A new kit build changes the verifier's unit and restarts it once.

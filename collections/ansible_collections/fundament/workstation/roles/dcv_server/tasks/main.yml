@@ -42,7 +42,7 @@
       ansible.builtin.get_url:
         url: "{{ dcv_server_bundle_url }}"
         dest: /tmp/dcv/dcv.tgz
-        checksum: "{{ ('sha256:' + dcv_server_bundle_sha256) if dcv_server_bundle_sha256 else omit }}"
+        checksum: "{{ ('sha256:' + dcv_server_bundle_sha256) if dcv_server_bundle_sha256 else '' }}"
         mode: "0600"
       register: dcv_server_bundle
       when: not (ansible_check_mode and dcv_server_download_dir is changed)
@@ -108,14 +108,36 @@
       {{ ansible_facts['hostname'] }}. Add its DNS record before licensing DCV against it.
   when: "'@' in dcv_server_license_endpoint"
 
-# Whole: an edit in place would need an ini tool the controller does not have.
-- name: Write dcv.conf
-  ansible.builtin.template:
-    src: dcv.conf.j2
-    dest: /etc/dcv/dcv.conf
+# In place, key by key: the vendor's file keeps every key this role does not name, and a key it
+# names but a site's inputs no longer ask for is removed: an empty value says so.
+- name: Set the keys of dcv.conf this role owns
+  community.general.ini_file:
+    path: /etc/dcv/dcv.conf
+    section: "{{ item.section }}"
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    state: "{{ 'present' if item.value != '' else 'absent' }}"
     owner: root
     group: dcv
     mode: "0644"
+  loop:
+    - section: license
+      option: license-file
+      value: "{{ ('\"' ~ dcv_server_license_endpoint ~ '\"') if dcv_server_license_endpoint else '' }}"
+    - section: session-management
+      option: create-session
+      value: "{{ 'false' if (dcv_server_session_owner or dcv_server_login_mode == 'autologin') else '' }}"
+    - section: security
+      option: auth-token-verifier
+      value: '"http://127.0.0.1:{{ dcv_server_token_verifier_port }}/verify"'
+    - section: connectivity
+      option: enable-quic-frontend
+      value: "{{ 'false' if dcv_server_disable_quic else '' }}"
+    - section: connectivity
+      option: idle-timeout
+      value: "{{ dcv_server_idle_timeout }}"
+  loop_control:
+    label: "{{ item.section }}/{{ item.option }}"
   notify: "dcv_server: restart dcvserver"
 
 # gdm's package brings the file; a dry run of a fresh host has none yet.
