@@ -83,6 +83,7 @@
     owner: step
     group: step
     mode: '0600'
+  register: step_ca_key_file
   no_log: true
   notify: Restart step-ca
 
@@ -155,16 +156,6 @@
     mode: '0644'
   notify: Restart step-ca
 
-# The key's own birth date, from the store that holds the key: a host rebuilt with the restored
-# key gets the old date, so a journal that starts after it is seen as lost, not young.
-- name: Install the revoke command
-  ansible.builtin.template:
-    src: fundament-ca-revoke.j2
-    dest: /usr/local/sbin/fundament-ca-revoke
-    owner: root
-    group: root
-    mode: '0755'
-
 - name: Install the sign command
   ansible.builtin.template:
     src: fundament-ca-sign.j2
@@ -188,6 +179,40 @@
     owner: root
     group: root
     mode: '0644'
+
+# The moment the key first lies on a signer's host, from the store that holds the key: a host
+# rebuilt with the restored key gets the old moment, so a journal that starts after it is seen
+# as lost, not young. It is written after every task above that can fail and right before the
+# first start, so a first run that fails leaves none that a retry days later is measured
+# against. It is asked where this run put the key on the host (a first install, or a new key
+# over one that issued nothing) or where the unit has not run since boot (a first run that failed
+# before this task); a unit that ran with this key in an earlier run has no moment to record.
+- name: Ask whether the signer has run
+  ansible.builtin.command:
+    argv: [systemctl, show, step-ca, --property=ActiveEnterTimestampMonotonic, --value]
+  register: step_ca_unit
+  changed_when: false
+  check_mode: false
+  when: not (ansible_check_mode and (step_ca_install is skipped or step_ca_install is changed))
+
+- name: Record when the signer's key first lies on this host
+  fundament.core.site_ca_sign:
+    kind: intermediate
+    handed_over: true
+  register: step_ca_handed
+  when: >-
+    not (ansible_check_mode and (step_ca_install is skipped or step_ca_install is changed))
+    and (step_ca_key_file is changed or step_ca_unit.stdout | trim in ['', '0'])
+
+- name: Install the revoke command
+  ansible.builtin.template:
+    src: fundament-ca-revoke.j2
+    dest: /usr/local/sbin/fundament-ca-revoke
+    owner: root
+    group: root
+    mode: '0755'
+  vars:
+    step_ca_key_handed: "{{ step_ca_handed.handed | default(step_ca_signer.handed | default('')) }}"
 
 - name: Enable and start step-ca
   ansible.builtin.systemd_service:

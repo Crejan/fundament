@@ -72,6 +72,14 @@ options:
       role installs it); refused on any host but the ca service's.
     type: bool
     default: false
+  handed_over:
+    description: intermediate only, a call of its own (no C(with_key)), made by the CA host's
+      role after the signer's key is installed and right before the unit is started. Writes
+      into the slot, once, the moment the key first lies on a signer's host (C(handed)), and
+      only for a key that has C(made); in a check run it writes nothing. Refused on any host
+      but the ca service's.
+    type: bool
+    default: false
   csr:
     description: The PEM certificate signing request (x509).
     type: str
@@ -164,12 +172,13 @@ key:
   description: The intermediate's private key, PEM.
   type: str
   returned: kind intermediate with with_key
-made:
-  description: When the intermediate's key was made, UTC C(YYYY-MM-DDTHH:MM:SSZ), kept through
-    every renewal; empty for a key made before the slot carried it. The signer's host reads it
-    to tell a young signer's whole journal from a rebuilt host's.
+handed:
+  description: When the intermediate's key first lay on the signer's host, UTC
+    C(YYYY-MM-DDTHH:MM:SSZ), kept through every renewal; empty where it is not recorded (a key
+    made before the slot carried C(made), or one handed over before the record). The signer's
+    host reads it to tell a young signer's whole journal from a rebuilt host's.
   type: str
-  returned: kind intermediate with with_key
+  returned: kind intermediate with with_key or handed_over
 """
 
 from ansible.module_utils.basic import AnsibleModule  # noqa: E402

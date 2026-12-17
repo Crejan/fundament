@@ -10,8 +10,9 @@ signs the one request of a person's enrolment, `/usr/local/sbin/fundament-ca-sig
 certificates renew). Renewal by mTLS is step-ca's
 own. The CRL is on; `/usr/local/sbin/fundament-ca-revoke` revokes a serial or a person's
 certificates, and with `--issued` prints those still valid (`fundament ca list`). The store keeps
-the day the signer's key was made beside it (`made`, never rewritten by a renewal); the revoke
-command gets it as `--key-made`, which lets a young signer's journal count as whole.
+beside the key the moment it first lay on a signer's host (`handed`, written once by the task
+right before the first start, never by a renewal, and only for a key that has `made`); the revoke
+command gets it as `--key-handed`, which lets a young signer's journal count as whole.
 
 Inputs: bound `step_ca_dns_names`, `_port`, `_root`, `_login`, `_login_client_id`,
 `_login_secret`, `_revoke_provisioner`, `_enrol_provisioner`, `_vpn_days`, `_crl_hours`,

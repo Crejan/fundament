@@ -34,6 +34,7 @@ CA_PREFIX = "site/ca/"
 # only this process holds the root that signs it.
 INTERMEDIATE_REF = "site/ca/intermediate"
 _USAGE = {"server": ExtendedKeyUsageOID.SERVER_AUTH, "client": ExtendedKeyUsageOID.CLIENT_AUTH}
+_TIME = "%Y-%m-%dT%H:%M:%SZ"
 # A clock a little behind the controller's still accepts a fresh certificate.
 _SKEW = datetime.timedelta(minutes=5)
 
@@ -44,9 +45,15 @@ class ActionModule(SecretAction):
     NO_LOG = True
 
     def act(self, store, args, task_vars):
-        if args.get("with_key") and (problem := self.signer_refusal(task_vars)):
+        if (args.get("with_key") or args.get("handed_over")) and (
+                problem := self.signer_refusal(task_vars)):
             return {"failed": True, "msg": f"site_ca_sign: {problem}"}
         now = datetime.datetime.now(datetime.UTC)
+        if args.get("handed_over"):
+            if args["kind"] != "intermediate" or args["with_key"]:
+                return {"failed": True, "msg": "site_ca_sign: handed_over is a call of its own "
+                                               "for kind intermediate, without with_key"}
+            return _handed_over(store, now, self._task.check_mode)
         if args["kind"] == "intermediate":
             root = _vpn_root_certificate(_site(site_dir(task_vars)))
             return _intermediate(store, root, args, now, self._task.check_mode)
@@ -344,15 +351,40 @@ def _intermediate(store, root, args: dict, now, check_mode: bool) -> dict:
     else:
         key = ec.generate_private_key(ec.SECP256R1())
     cert = _sign_intermediate(store, root, key.public_key(), cn, args["days"], now)
-    # `made` is when the key was made, kept through every renewal: the signer's host tells a
-    # young signer with a whole journal from a rebuilt one by it, so only the store, which
-    # holds the key, may write it. A slot made before it has none and keeps none.
-    made = held.get("made") if held is not None else now.strftime("%Y-%m-%dT%H:%M:%SZ")
-    record = {"key": _pem_key(key), "certificate": _pem(cert), **({"made": made} if made else {})}
+    # `made` is when the key was made and `handed` (`_handed_over`) when it first lay on the
+    # signer's host: both outlive every renewal, and only the store, which holds the key, may
+    # write them. A slot made before `made` has none and keeps none.
+    kept = ({k: held[k] for k in ("made", "handed") if k in held} if held is not None
+            else {"made": now.strftime(_TIME)})
+    record = {"key": _pem_key(key), "certificate": _pem(cert), **kept}
     if not check_mode:
         store.put_minted(INTERMEDIATE_REF, json.dumps(record).encode(), replace=True,
                          half=record["certificate"].encode("ascii"))
     return _held(record, root, args, changed=True)
+
+
+def _handed_over(store, now, check_mode: bool) -> dict:
+    """The moment the signer's key first lies on the signer's host, written once into the
+    slot beside `made`. The signer's host counts its journal whole where that starts within
+    a few minutes of it: a key signs nothing before it is on the host. The role calls this
+    after every task that can fail and right before it starts the unit, so a failed first
+    run leaves no moment that a retry days later would be measured against. A key without
+    `made` predates the record and cannot be told from one handed over long ago: it gets
+    none, and the host answers for it as for any signer without."""
+    store.derived(INTERMEDIATE_REF)
+    handed = now.strftime(_TIME)
+    if not store.exists(INTERMEDIATE_REF):
+        if check_mode:  # the mint is not stored in a check run
+            return {"changed": True, "handed": handed}
+        raise ValueError(f"{INTERMEDIATE_REF}: no signer is minted; run "
+                         "`fundament play identity.ca_intermediate`")
+    held = store.get(INTERMEDIATE_REF, "record")
+    if "made" not in held or "handed" in held:
+        return {"changed": False, "handed": held.get("handed", "")}
+    if not check_mode:
+        store.put_minted(INTERMEDIATE_REF, json.dumps({**held, "handed": handed}).encode(),
+                         replace=True, half=held["certificate"].encode("ascii"))
+    return {"changed": True, "handed": handed}
 
 
 def _sign_intermediate(store, root, public_key, cn: str, days: int, now):
@@ -387,7 +419,7 @@ def _held(record: dict, root, args: dict, *, changed: bool) -> dict:
     out = {"changed": changed, "certificate": record["certificate"], "ca": _pem(root)}
     if args["with_key"]:
         out["key"] = record["key"]
-        out["made"] = record.get("made", "")
+        out["handed"] = record.get("handed", "")
     return out
 
 

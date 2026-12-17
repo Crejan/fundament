@@ -888,10 +888,11 @@ code is `fundament_cli.enrolment`). The key never leaves the person's machine.
   serials and the command for each (`fundament ca revoke SERIAL`), the new certificate stays
   valid, and the exit is 1; a signer whose journal does not show every certificate its key ever
   signed ends the run the same way, as in an offboarding. A new signer is not one: its key
-  carries the day it was made, and a journal that starts with the key is whole although it is
-  days old, so a first enrolment ends at `no earlier VPN certificate was valid` with exit 0.
-  Where the run says the journal "does not reach back to its key's first use", it was lost or
-  cut, or the host was rebuilt with the old key, and what the old host signed is not seen. `--in-person` changes nothing of it,
+  carries the moment its key first lay on the signer's host, and a journal that starts with it is
+  whole although it is days old, so a first enrolment ends at `no earlier VPN certificate was
+  valid` with exit 0. Where the run says the journal "does not reach back to the key's first
+  hand-over", it was lost or cut, or the host was rebuilt with the old key, and what the old
+  host signed is not seen. `--in-person` changes nothing of it,
   and `enrol` has no check run: `fundament ca list LOGIN` shows beforehand what is valid. A
   certificate from `fundament person vpn-cert` is a certificate of the login like another and
   goes with the others; a person who administers over the VPN from a machine that has no

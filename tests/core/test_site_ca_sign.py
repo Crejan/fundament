@@ -112,7 +112,20 @@ def test_the_intermediate_is_path_length_0_under_the_vpn_ca_and_kept(sign):
     usage = cert.extensions.get_extension_for_class(x509.KeyUsage).value
     assert constraints.ca and constraints.path_length == 0
     assert usage.key_cert_sign and usage.crl_sign
-    assert first["changed"] and "key" in first and first["made"].endswith("Z")
+    assert first["changed"] and "key" in first and first["handed"] == ""
+    # The key's first hand-over is a call of its own, written once: a check run writes none, a
+    # renewal keeps it, and a slot without `made` (a key of before the record) gets none.
+    held = store.values["site/ca/intermediate"]
+    assert "made" in held and "handed" not in held
+    assert sign._handed_over(store, NOW, True)["changed"] and "handed" not in held
+    stamped = sign._handed_over(store, NOW, False)
+    assert stamped["changed"]
+    assert store.values["site/ca/intermediate"]["handed"] == stamped["handed"]
+    assert sign._handed_over(store, NOW + datetime.timedelta(days=1), False) == {
+        "changed": False, "handed": stamped["handed"]}
+    unmade = _Store()
+    unmade.values["site/ca/intermediate"] = {"key": "k", "certificate": "c"}
+    assert sign._handed_over(unmade, NOW, False) == {"changed": False, "handed": ""}
     assert store.halves["site/ca/intermediate"] == first["certificate"].encode()
     # A signer that is current is asked of the public half: the root's key is not read.
     del store.values["site/ca/vpn"]
@@ -124,8 +137,8 @@ def test_the_intermediate_is_path_length_0_under_the_vpn_ca_and_kept(sign):
     later = sign._intermediate(store, root, later_args, NOW + datetime.timedelta(days=90), False)
     renewed = x509.load_pem_x509_certificate(later["certificate"].encode())
     assert later["changed"] and renewed.public_key() == cert.public_key()
-    # The key's date is its own, not the renewal's.
-    assert later["made"] == first["made"]
+    # The hand-over is the key's own, not the renewal's.
+    assert later["handed"] == stamped["handed"]
     # A public half that is not the store's root signs nothing.
     with pytest.raises(ValueError, match="commit the store's public half"):
         sign._intermediate(store, _vpn_ca()[1], _intermediate_args(), NOW, False)

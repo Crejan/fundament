@@ -155,12 +155,14 @@ first service enters itself; an older one ends its connection at either
   --site <site> <serial>` for each serial it names. A person has one enrolled machine; a second
   one at the same time is not offered, and the next enrolment revokes the other's certificate.
   On a new site the first enrolment of each person ends with `no earlier VPN certificate was
-  valid` and exit 0, although the signer is days old. Exit 1 with `does not reach back to its
-  key's first use` is a real finding: the journal was lost or cut, or the host rebuilt with the
+  valid` and exit 0, although the signer is days old, and however many days lie between the
+  key's making and its converge. Exit 1 with `does not reach back to the key's first
+  hand-over` is a real finding: the journal was lost or cut, or the host rebuilt with the
   old key, so certificates it signed before are not seen (`fundament ca list` shows none of
-  them either). A signer whose key was made before this release carries no day and answers as before,
-  with `no date of its own`, until its journal reaches back the longest validity or the signer is
-  minted anew ([repin.md](repin.md#a-signer-key-made-before-this-release)).
+  them either). A signer whose key was made before this release has no recorded hand-over and
+  answers as before, with `no recorded hand-over`, until its journal reaches back the longest
+  validity or the signer is minted anew
+  ([repin.md](repin.md#a-signer-key-made-before-this-release)).
   [Hand check](#hand-check-a-replaced-machine-holds-no-valid-certificate), once.
 - **The person sets up again with the same keys** (after a full expiry): `enrol` takes it, keeps
   the dates and, where nothing changed, writes nothing; the broker's converge is still what

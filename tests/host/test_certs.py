@@ -165,29 +165,29 @@ def test_the_sign_command_refuses_a_request_that_is_not_base64_or_is_too_long(
 
 
 def test_a_whole_ledger_of_a_young_signer_is_not_reported_as_lost(monkeypatch, capsys):
-    """A signer younger than the window whose journal starts with its key is whole; the same
-    journal on a host rebuilt with the old key (the key's date is old) is lost."""
+    """A signer younger than the window whose journal starts with its key's hand-over is whole,
+    however long before the key was made (minted, handed over days later: the host is told the
+    hand-over only); the same journal on a host rebuilt with the old key is lost."""
     entry = json.dumps({"serial": "11", "subject": "carol", "valid-to": "2999-01-01T00:00:00Z"})
-    key_made = "2026-12-01T10:00:00Z"
-    first_use = int(datetime.datetime.fromisoformat(key_made).timestamp()
-                    + certs.FIRST_USE_SLACK_SEC)
+    key_handed = "2026-12-01T10:00:00Z"
+    handed = int(datetime.datetime.fromisoformat(key_handed).timestamp())
 
     def journal(starts_at: int):
         def run(argv, **_):
             if "--until" not in argv:
                 return _ok(entry)
             until = argv[argv.index("--until") + 1]
-            # The window reaches before the signer's first entry; the key's first use may not.
+            # The window reaches before the signer's first entry; the hand-over may not.
             return _ok("started\n" if until.startswith("@") and int(until[1:]) >= starts_at
                        else "")
         return run
 
     args = ["--person", "carol", "--list", "--ca-url", "u", "--root", "r", "--provisioner", "p",
-            "--key", "k", "--days", "30", "--key-made", key_made]
+            "--key", "k", "--days", "30", "--key-handed", key_handed]
     monkeypatch.setattr(certs, "fetch_crl", lambda url, root: (_crl(), ""))
     monkeypatch.setattr(certs, "revoked_serials", lambda pem: (set(), ""))
-    monkeypatch.setattr(certs, "run", journal(first_use - 3600))
+    monkeypatch.setattr(certs, "run", journal(handed + 60))
     assert certs.revoke_main(args) == 0
-    monkeypatch.setattr(certs, "run", journal(first_use + 3600))
+    monkeypatch.setattr(certs, "run", journal(handed + 3 * 86400))
     assert certs.revoke_main(args) == certs.OPEN_LEDGER
     assert "lost or cut" in capsys.readouterr().err

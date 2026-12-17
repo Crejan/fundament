@@ -109,23 +109,23 @@ enrolment of that person and has the first machine's certificate signed again
 |---|---|
 | the signer's host | a converge brings `fundament-ca-revoke` with `--except`, which the enrolment uses |
 | `fundament person enrol` | one more line, `revoked the earlier VPN certificates <serials>` or `no earlier VPN certificate was valid`; exit 1, with the serials to try again, where a revocation failed or the signer's journal does not show every certificate its key ever signed; on a new site the first enrolment of each person ends at `no earlier VPN certificate was valid`, exit 0 |
-| the signer's host | the converge gives `fundament-ca-revoke` the day the signer's key was made, from the store; a signer whose key predates that has no day and answers as before until its journal reaches back the longest validity, unless it is minted anew ([below](#a-signer-key-made-before-this-release)) |
+| the signer's host | the converge gives `fundament-ca-revoke` the moment the signer's key first lay on the host, from the store; a signer whose key predates that has none and answers as before until its journal reaches back the longest validity, unless it is minted anew ([below](#a-signer-key-made-before-this-release)) |
 | a hand script that enrols a person and then revokes by hand | the revocation is done by enrol |
 
 ### A signer key made before this release
 
-A key made by an earlier release has no day in the store, and none can be taken from the
-certificate: its start is the day of the last renewal, later than the key's birth, and a day later
-than the birth lets a lost journal pass for a young one. The store's history does not give it
-either where the signer's host ran later than a day after the key was made: the journal then
-starts after the key's first day, however old the key. So a signer whose key predates this
-release answers `no date of its own` at every enrolment and offboarding, exit 1, until its
-journal reaches back the longest validity a person's certificate has (`vpn_days`).
+A key made by an earlier release has no `made` in the store, so the converge records no
+hand-over for it: whether it lay on a signer's host long before cannot be read from the
+certificate (its start is the day of the last renewal, later than the key's birth) or from the
+store, and a guess would let a lost journal pass for a young one. So a signer whose key predates
+this release answers `no recorded hand-over` at every enrolment and offboarding, exit 1, until
+its journal reaches back the longest validity a person's certificate has (`vpn_days`).
 
 A site whose signer has **issued nothing** (its host was never converged, or no person was
 enrolled) ends that by minting the signer anew; nothing trusts the old key's certificates, since
-there are none. Mint and converge in one sitting: the day is the day of the minting, and a signer
-that starts more than a day later is `lost` as a rebuilt host is. A site whose signer has issued
+there are none. No sitting is needed: the key may be made on the release day and the signer's
+host converged days later, since the converge records the moment the key first lies on the host,
+and a journal that starts then is whole. A site whose signer has issued
 certificates mints no new key: the person's certificates are checked against the old key's
 CRL, which nothing renews, so they would have to be issued again
 ([rotate-secret.md](rotate-secret.md#the-site-cas)); it waits until the journal reaches back.
@@ -144,8 +144,12 @@ On the Mac, in the site directory `<site dir>`, in this order:
    only the root changes.
 
 Expect at the first enrolment of a person afterwards `no earlier VPN certificate was valid`
-and exit 0. Not verified: what an appliance does with an authority whose certificate was
-replaced under the same name (read from the model, not run).
+and exit 0, whenever step 4 ran. The moment is recorded by the converge that puts the key on
+the host, or by a later one where that failed first and the unit has not run since the host
+booted; a key whose converge failed before the record and whose unit then ran has none, and the
+signer answers `no recorded hand-over` as one of an earlier release: mint it anew again. Not
+verified: what an appliance does with an authority whose certificate was replaced under the same
+name (read from the model, not run).
 
 ### The IKEv2 responder offers no `default` proposal set
 

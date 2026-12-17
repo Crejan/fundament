@@ -12,8 +12,8 @@ The parsing is openssl's and ssh-keygen's: these programs only run them and shap
   JSON line (serial, subject, valid-to, the certificate); the journal is the ledger, so it
   must keep at least the longest validity the signer issues. Which of them are revoked the
   signer's CRL says, asked of the signer itself: it keeps no file of it. The journal counts as
-  whole when it reaches back that long, or back to `--key-made`, the day the controller made
-  the signer's key (the store holds it, so a rebuilt host with the restored key does not
+  whole when it reaches back that long, or back to `--key-handed`, the moment the key first lay
+  on a signer's host (the store holds it, so a rebuilt host with the restored key does not
   pass): a signer younger than the window answers by it, not by its age. `--except SERIAL`
   with `--person` leaves that one certificate out: the enrolment of a replaced machine has
   just signed it. `--list` drops
@@ -211,18 +211,22 @@ def mail_names(certificate: str) -> tuple[list[str], str]:
 
 
 # The journal is the ledger of what was issued. It is whole where it reaches back as far as a
-# certificate lives, or back to the first use of the signer's key: a signer younger than the
-# window with a journal from its key's first day has nothing unseen. Otherwise a certificate
-# issued earlier may exist unseen, which is no "nothing to revoke".
+# certificate lives, or back to the key's first hand-over to the signer's host: a key signs
+# nothing before it lies there, so a signer younger than the window with a journal from then on
+# has nothing unseen. Otherwise a certificate issued earlier may exist unseen, which is no
+# "nothing to revoke".
 OPEN_LEDGER = 3
-# The signer's key is made on the controller, the signer started minutes later.
-FIRST_USE_SLACK_SEC = 86400
+# The moment is the controller's, the journal's first line the host's, written when the unit
+# starts a few seconds later. A host clock up to this far ahead still passes; a journal that
+# lost its first minutes passes too, and nothing signs in them: the first request needs a
+# person's enrolment.
+HANDOVER_SKEW_SEC = 600
 NO_REACH = ("the signer's journal does not reach back {days} days (nothing of the signer older "
             "than the window): a certificate issued earlier is not seen; the signer's key has "
-            "no date of its own, so a young signer cannot be told from a lost journal")
-LOST = ("the signer's journal does not reach back to its key's first use ({made}): the journal "
-        "was lost or cut, or the host rebuilt with the same key; a certificate issued earlier "
-        "is not seen")
+            "no recorded hand-over, so a young signer cannot be told from a lost journal")
+LOST = ("the signer's journal does not reach back to the key's first hand-over to this host "
+        "({handed}): the journal was lost or cut, or the host rebuilt with the same key; a "
+        "certificate issued earlier is not seen")
 
 
 def _journal_before(unit: str, until: str) -> bool:
@@ -231,17 +235,18 @@ def _journal_before(unit: str, until: str) -> bool:
     return older.ok and bool(older.stdout.strip())
 
 
-def ledger_short(unit: str, days: int, made: str) -> str:
+def ledger_short(unit: str, days: int, handed: str) -> str:
     """"" where the journal shows every certificate the signer's key ever signed, else why it
-    may not. `made` is when the key was made, from the store that holds the key; a rebuilt host
-    gets the old date, so only a journal that starts with the key passes. Without it a young
-    signer answers no: the safe side, since an empty ledger and a lost one look alike."""
+    may not. `handed` is when the key first lay on the signer's host, from the store that holds
+    the key; a rebuilt host gets the old moment, so only a journal that starts with the key
+    passes. Without it a young signer answers no: the safe side, since an empty ledger and a
+    lost one look alike."""
     if _journal_before(unit, f"-{days}d"):
         return ""
-    if not made:
+    if not handed:
         return NO_REACH.format(days=days)
-    first_use = datetime.datetime.fromisoformat(made).timestamp() + FIRST_USE_SLACK_SEC
-    return "" if _journal_before(unit, f"@{int(first_use)}") else LOST.format(made=made)
+    limit = datetime.datetime.fromisoformat(handed).timestamp() + HANDOVER_SKEW_SEC
+    return "" if _journal_before(unit, f"@{int(limit)}") else LOST.format(handed=handed)
 
 
 def _print_issued(args: argparse.Namespace, entries: list[dict[str, str]], short: str) -> int:
@@ -275,9 +280,9 @@ def revoke_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--days", type=int, required=True,
                         help="the longest validity the signer issues: the journal looked back")
     parser.add_argument("--unit", default="step-ca.service")
-    parser.add_argument("--key-made", default="", metavar="ISO_TIME",
-                        help="when the signer's key was made: a journal that starts with it is "
-                             "whole although younger than --days")
+    parser.add_argument("--key-handed", default="", metavar="ISO_TIME",
+                        help="when the signer's key first lay on this host: a journal that "
+                             "starts with it is whole although younger than --days")
     parser.add_argument("--except", dest="keep", metavar="SERIAL",
                         help="with --person: the one certificate left valid, the one just "
                              "signed; every other still valid is the replaced machine's")
@@ -297,11 +302,11 @@ def revoke_main(argv: list[str] | None = None) -> int:
     if not args.issued and not (args.serial or args.person):
         parser.error("one of --serial, --person and --issued")
     short = ""
-    if args.key_made:
+    if args.key_handed:
         try:
-            datetime.datetime.fromisoformat(args.key_made)
+            datetime.datetime.fromisoformat(args.key_handed)
         except ValueError:
-            parser.error("--key-made is a time, YYYY-MM-DDTHH:MM:SSZ")
+            parser.error("--key-handed is a time, YYYY-MM-DDTHH:MM:SSZ")
     if args.serial:
         serials = [args.serial]
     else:
@@ -313,7 +318,7 @@ def revoke_main(argv: list[str] | None = None) -> int:
         entries = [e for e in ledger(log.stdout.splitlines(), time.time())
                    if args.person in (None, e["login"]) and e["serial"] != args.keep]
         serials = [e["serial"] for e in entries]
-        short = ledger_short(args.unit, args.days, args.key_made)
+        short = ledger_short(args.unit, args.days, args.key_handed)
     if args.issued:
         return _print_issued(args, entries, short)
     if args.list:
