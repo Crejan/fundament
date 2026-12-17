@@ -276,6 +276,7 @@ def row_keys() -> list[tuple[str, EntitySlot, re.Pattern[str]]]:
     return out
 
 
+@per_site
 def derive_all(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:
     """Every slot the site derives, the pointers, and the problems: a ref two entries
     derive differently, a shared key no catalogue slot has, a pointer whose owner is no
