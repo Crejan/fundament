@@ -7,6 +7,11 @@ approval_broker_settings_file: /etc/page.json
 approval_broker_config_dir: /etc/page
 approval_broker_site_file: /etc/page/site.json
 approval_broker_ca_file: /etc/page/site-ca.pub
+# The setting tls_crl names it: one PEM list, signed by the site CA, written by rename, owned by
+# root and not writable by others (the formats page, section 15).
+approval_broker_crl_file: /etc/page/tls-crl.pem
+# What the broker takes of a list: at most 16 KiB of DER.
+approval_broker_crl_max_bytes: 16384
 approval_broker_certificates_dir: /etc/page/certificates
 approval_broker_private_dir: /etc/page/private
 approval_broker_key_file: /etc/page/private/broker
@@ -96,5 +101,6 @@ approval_broker_settings: >-
                if approval_broker_administrators_group else {})
      | combine({"client_release": approval_broker_client_release}
                if approval_broker_client_release else {})
+     | combine({"tls_crl": approval_broker_crl_file} if approval_broker_reads_tls_crl else {})
      | combine({"directory_max_age_seconds": approval_broker_directory_sync.max_age_seconds | int}
                if approval_broker_directory_sync else {}) }}

@@ -114,6 +114,29 @@ argument_specs:
           source was built from, which `pledge --version` names, and `sha256`, the package's
           digest as `sha256:<64 hex>`. Empty where the site pins none; set, it is the settings'
           `client_release` and the broker names it to every pledge. No url. Bound.
+      approval_broker_reads_tls_crl:
+        type: bool
+        required: true
+        description: >-
+          Whether the pinned pledge release is stated to read the broker's list of revoked host
+          certificates (`reads_tls_crl`). Where true the role signs the site CA's list, installs
+          it and names it in the settings' `tls_crl`; where false the setting is left out, as an
+          older pledge closes its connection on the list's message. Bound.
+      approval_broker_revoked:
+        type: list
+        elements: dict
+        required: true
+        description: >-
+          The host certificates the site has revoked, per entry the decimal `serial` and the
+          `at` time of the revocation (`public/site/ca/revoked.txt`). Bound.
+      approval_broker_crl_days:
+        type: int
+        default: 90
+        description: Validity of a new list of revoked host certificates.
+      approval_broker_crl_renew_days:
+        type: int
+        default: 30
+        description: A list with fewer days left is signed anew at a run.
       approval_broker_clock_slack:
         type: int
         default: 5

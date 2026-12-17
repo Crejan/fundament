@@ -64,7 +64,7 @@ class ActionModule(SecretAction):
         if args["kind"] == "crl":
             if args["person"] or args["names"] or args["csr"]:
                 return {"failed": True, "msg": "site_ca_sign: kind crl takes revoked, days, "
-                                               "renew_days and current alone"}
+                                               "renew_days, max_bytes and current alone"}
             store.derived(X509_REF)
             ca = store.get(X509_REF, "record")
             crl, changed = _crl(ca, args, now)
@@ -244,6 +244,10 @@ def _crl(ca: dict, args: dict, now) -> tuple[str, bool]:
             x509.RevokedCertificateBuilder().serial_number(int(serial))
             .revocation_date(when).build())
     crl = builder.sign(ca_key, hashes.SHA256())
+    size = len(crl.public_bytes(serialization.Encoding.DER))
+    if args.get("max_bytes") and size > args["max_bytes"]:
+        raise ValueError(f"the list of {len(revoked)} revoked serials is {size} bytes of DER, "
+                         f"over the {args['max_bytes']} its reader takes")
     return crl.public_bytes(serialization.Encoding.PEM).decode("ascii"), True
 
 

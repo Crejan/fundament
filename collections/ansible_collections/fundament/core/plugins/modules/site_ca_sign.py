@@ -67,6 +67,12 @@ options:
         description: When it was revoked.
         type: str
         required: true
+  max_bytes:
+    description: crl only, the most DER bytes a list may have, for a reader that takes no
+      more (the approval broker's, 16384); a longer list is refused and the held one stays.
+      0 sets none.
+    type: int
+    default: 0
   with_key:
     description: intermediate only, also return the signer's private key (the CA host's
       role installs it); refused on any host but the ca service's.

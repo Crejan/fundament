@@ -5,3 +5,7 @@ approval_broker_certificate_days: 90
 approval_broker_certificate_renew_days: 60
 approval_broker_ready_retries: 30
 approval_broker_ready_delay: 2
+# The list of revoked host certificates: valid for 90 days, signed anew at a run with fewer than
+# 30 left (as the NFS servers' list is); the broker uses a list past its nextUpdate and says so.
+approval_broker_crl_days: 90
+approval_broker_crl_renew_days: 30

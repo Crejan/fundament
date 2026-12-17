@@ -444,6 +444,19 @@ that finding does (`pledge --version`, `git merge-base --is-ancestor`), and stat
 statement move together. No site's responder offers the hybrid today, so no site has the line;
 `reads_key_exchange` alone writes `classical`. The line carries the tag. Listed only.
 
+<a id="finding-tls-crl-release"></a>
+### The revoked host certificates and the pinned pledge
+
+`approvals.tls_crl_release_findings`: one line while the site has recorded a revoked host
+certificate (`public/site/ca/revoked.txt`) and the broker's `client_release` is not stated to read
+the broker's list (`reads_tls_crl`). A `pledge` of an older release answers the list's message with
+an error and closes its connection, and a `pact` refuses a bundle with the member, so the broker's
+setting `tls_crl` is left out and a pledge and a pact still trust the revoked certificate. Nobody's
+setup breaks. fundament cannot tell what a release reads, as for [the backup](#finding-mac-backup-release):
+pin a release built from the approval tools' commit `1056218` or later (`pledge --version` names
+its commit; `git merge-base --is-ancestor 1056218 <commit>` exits 0) and state
+`reads_tls_crl: true`. The line carries the tag. Listed only.
+
 <a id="finding-redundant-value"></a>
 ### A stated value the base domain derives
 

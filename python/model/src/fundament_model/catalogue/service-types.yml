@@ -876,11 +876,12 @@ approval-broker:
     # out: no person is invited. `reads_key_exchange`: the administrator has checked that the
     # release reads the bundle's `vpn.key_exchange` (a release says no list of what it reads);
     # a pledge that does not read a member refuses the whole bundle, so the member is written
-    # only where this is true.
+    # only where this is true. `reads_tls_crl` the same for the broker's setting `tls_crl`: an
+    # older pledge answers the list's message with an error and closes the connection.
     client_release:
       type: record
       default: {}
-      fields: {tag: {type: str, default: ""}, sha256: {type: str, default: ""}, url: {type: url, default: ""}, reads_key_exchange: {type: bool, default: false}}
+      fields: {tag: {type: str, default: ""}, sha256: {type: str, default: ""}, url: {type: url, default: ""}, reads_key_exchange: {type: bool, default: false}, reads_tls_crl: {type: bool, default: false}}
 
 # The root daemon p-layer: a host's threads, processes and interrupts as actions for agents.
 player:

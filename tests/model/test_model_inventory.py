@@ -34,7 +34,8 @@ def fails(copy, problem: str) -> None:
 
 def test_a_play_target_outside_the_converge(site, second):
     robot = site.hosts["robot1"]
-    assert robot.login == {"user": "robot", "become": "none"} and robot.reach == "jump"
+    assert robot.login == {"user": "robot", "become": "none", "requiretty": False}
+    assert robot.reach == "jump"
     assert connection(site, "robot1") == Connection("ssh", "198.51.100.10", "jump", "robot")
     assert connection(second, "lab1").user == "bench"
 

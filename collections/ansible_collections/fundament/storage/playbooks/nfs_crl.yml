@@ -1,6 +1,7 @@
 ---
 # Signs the site CA's CRL of the revoked host certificates anew and takes it to every NFS-over-TLS
-# host, without a converge. `fundament ca revoke --host` ends with it.
+# host and to the approval broker's host where its pinned release reads it, without a converge.
+# `fundament ca revoke --host` ends with it.
 # fundament play storage.nfs_crl [--check]
 # The converge's own task file (nfs_tls, crl.yml): a list that is current stays, so a run with
 # nothing new changes nothing.
@@ -22,4 +23,24 @@
     - name: Sign the CRL of the revoked host certificates and watch it
       ansible.builtin.import_role:
         name: fundament.storage.nfs_tls
+        tasks_from: crl
+
+- name: Find the approval brokers that send the list to their pledges
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Group the brokers whose pinned release reads the list
+      ansible.builtin.group_by:
+        key: broker_tls_crl
+      when: approval_broker_reads_tls_crl | default(false)
+      changed_when: false
+
+- name: Sign the list for the broker and install it
+  hosts: broker_tls_crl
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Sign the list of the revoked host certificates for the broker
+      ansible.builtin.import_role:
+        name: fundament.identity.approval_broker
         tasks_from: crl

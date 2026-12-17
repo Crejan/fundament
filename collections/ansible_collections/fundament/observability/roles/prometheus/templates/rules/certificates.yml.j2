@@ -29,6 +29,21 @@ groups:
         annotations:
           runbook_url: "{{ prometheus_runbook_base }}/tasks/duties.md"
           summary: "CRL {{ '{{ $labels.path }}' }} on {{ '{{ $labels.instance }}' }} is past its nextUpdate: no newer list reached the host for longer than the list lives (no converge, or no answer of the signer an IKEv2 responder asks), so a revocation made since is missing there"
+      # The lists the controller signs (the NFS servers', the approval broker's) are signed anew at
+      # a converge with fewer than 30 days left. One with fewer than the warning days left found
+      # no converge for some days; the broker and its pledges use a list past its time and say so,
+      # so this is the operator's only notice before. The IKEv2 responders' lists live for hours
+      # and are not selected.
+      - alert: CrlExpiring
+        expr: >-
+          fundament_crl_next_update_seconds{path=~"/etc/fundament/tls/crl.pem|/etc/page/tls-crl.pem"}
+          - time() < {{ item.value.cert_warn_days | int * 86400 }}
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/tasks/duties.md"
+          summary: "CRL {{ '{{ $labels.path }}' }} on {{ '{{ $labels.instance }}' }} ends in {{ '{{ $value | humanizeDuration }}' }}; no converge of the host has signed a new one (fundament play storage.nfs_crl does)"
       - alert: CertificateUnreadable
         expr: fundament_cert_unreadable == 1
         for: 1h

@@ -74,9 +74,9 @@ OPERATOR_PLAYS = {
     "identity.rotate_certificate": "it revokes a person's certificates and reissues them",
     "network.mesh_inventory": "it reads the mesh account with its management token",
     "network.mesh_converge": "it writes the mesh account with its management token",
-    "storage.nfs_crl": "it signs the site CA's list of revoked host certificates with the CA's key "
-                       "from the store, and `fundament ca revoke --host` records the revocation "
-                       "first",
+    "storage.nfs_crl": "it signs the site CA's list of revoked host certificates, for the NFS "
+                       "servers and the approval broker, with the CA's key from the store, and "
+                       "`fundament ca revoke --host` records the revocation first",
     "network.vpn_groups": "it reads a person's groups at their holder",
     "network.vpn_sign": "it has the signer sign a person's VPN request",
     "network.vpn_client_cert": "it signs a person's VPN certificate with the VPN CA's key",

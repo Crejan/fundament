@@ -289,7 +289,8 @@ status shows `not asked`.
 `fundament ca revoke --host <serial>` (decimal) writes the serial into
 `public/site/ca/revoked.txt`, which the model reads, and runs `storage.nfs_crl`. The controller
 signs the site CA's CRL from that file and takes it to the NFS servers over TLS
-([storage.md#nfs_tls](storage.md#nfs_tls)); nothing else reads it, and a host renews its
+([storage.md#nfs_tls](storage.md#nfs_tls)) and to the approval broker, which sends it to every
+pledge ([operate/revoke-host-certificate.md](operate/revoke-host-certificate.md)); nothing else reads it, and a host renews its
 certificate at a converge, no daemon. The controller keeps no ledger of what it signed: the serial
 comes off the host, `openssl x509 -in /etc/fundament/tls/host.pem -noout -serial`.
 

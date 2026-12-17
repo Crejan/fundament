@@ -300,6 +300,27 @@ A controller whose clone still carries the old name (the operator's own account)
 command there. The old keychain items stay readable to an older commit; delete them in the
 Passwords app by the service name. [change-base-domain.md](change-base-domain.md).
 
+### The approval broker sends the revoked host certificates to its pledges
+
+From the release where `client_release` may state `reads_tls_crl`. The site CA's list of the
+revoked host certificates (`public/site/ca/revoked.txt`) reaches the approval broker's host as
+`/etc/page/tls-crl.pem` and the broker's settings name it as `tls_crl`, so a pledge and a pact
+refuse a service whose host certificate is on it. Nothing changes until the site states that its
+pinned `pledge` reads it: an older pledge closes its connection on the list's message and an older
+pact refuses a bundle with the member. Order: first pin a release of the approval tools built from
+commit 1056218 or later (`pledge --version` names its commit; `git merge-base --is-ancestor
+1056218 <commit>` exits 0) on the persons' machines and the agents' hosts, then state
+`reads_tls_crl: true` and converge the broker's host.
+
+| File or step | Change |
+|---|---|
+| `services.yml` | the approval broker's `client_release` states `reads_tls_crl: true`, with the pin that reads it |
+| `fundament check` | while a host certificate is revoked and the pin is not stated to read the list: one `finding:` line naming the tag; it ends with the statement |
+| `fundament converge` of the broker's host | `/etc/page/tls-crl.pem`, the setting `tls_crl`, one restart of the broker; the watch file lists the list |
+| the metrics server | the rule `CrlExpiring`: a list of the NFS servers or the broker with under 21 days left |
+
+[revoke-host-certificate.md](revoke-host-certificate.md).
+
 ## 0.7.0
 
 ### A site pins the exact release

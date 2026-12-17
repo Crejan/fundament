@@ -291,7 +291,7 @@ def agent_url(site: Site, agent: AgentService) -> str | None:
     return f"https://{name}:{port}{AGENT_PATH}" if name and port else None
 
 
-def client_release(site: Site) -> dict[str, str] | None:
+def client_release(site: Site) -> dict[str, Any] | None:
     """The release of `pledge` the site has pinned, `{tag, sha256, url}` (`url` may be empty);
     None where the broker's binding states none."""
     broker = approval_broker(site)
@@ -349,6 +349,28 @@ def key_exchange_release_findings(site: Site) -> list[str]:
             "bundle's `vpn.key_exchange`, so the bundle leaves it out and the VPN stays "
             "classical (X25519) for the site's persons although the responder offers the "
             "hybrid exchange; pin a release that reads it and state reads_key_exchange "
+            "(doc/model/findings.md says how to tell)"]
+
+
+# The approval tools' commit from which the broker reads the setting `tls_crl` and sends the
+# list to a pledge, and `pact` and `pledge` carry and check it.
+TLS_CRL_READ_SINCE = "1056218"
+
+
+def tls_crl_release_findings(site: Site) -> list[str]:
+    """One line while the site has revoked a host certificate and the pinned `pledge` is not
+    stated to read the broker's revocation list (`reads_tls_crl`): the broker's setting
+    `tls_crl` is then left out, so the list never reaches a pledge or a pact, and a revoked host
+    certificate is still trusted there. Nothing is refused: an older pledge would close its
+    connection on the list's message. Names the tag, so the next pin makes it news again."""
+    release = client_release(site)
+    if release is None or release["reads_tls_crl"] or not site.revoked_host_certificates:
+        return []
+    return [f"pledge release {release['tag']} (client_release): not stated to read the "
+            "broker's list of revoked host certificates, so the broker's setting `tls_crl` is "
+            "left out and a pledge and a pact on the persons' and the agents' machines still "
+            "trust a host certificate the site has revoked; pin a release built from the "
+            f"approval tools' commit {TLS_CRL_READ_SINCE} or later and state reads_tls_crl "
             "(doc/model/findings.md says how to tell)"]
 
 

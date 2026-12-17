@@ -18,6 +18,14 @@ On a site with a directory the role writes no `directory.json`: it sets up the k
 `fundament-approval-directory`, runs it once where the sync changed or the file is missing, and
 states `directory_max_age_seconds`; the timer is `monitored_job`'s (job `approval-directory`).
 
+Where `client_release` states `reads_tls_crl` the role also signs the site CA's list of the revoked
+host certificates on the controller (`site_ca_sign`, kind crl, valid 90 days, signed anew with fewer
+than 30 left), installs it by rename as `/etc/page/tls-crl.pem` (root, 0644), names it in the
+settings' `tls_crl` and watches its nextUpdate (`CrlExpiring`, `CrlStale`); the broker reads it
+again within a minute. `fundament ca revoke --host` runs the same tasks (`storage.nfs_crl`). Where
+it is not stated, nothing of this is written: a pledge or a pact of an older release refuses the
+message and the member. A list over 16 KiB of DER fails the run.
+
 Who administers the broker holds the entitlement `approval-broker-admin`; the host must resolve
 its group (`ent-approval-broker-admin` unless mapped) before the broker restarts. On a hosted
 directory the site makes it at the provider, with a POSIX gid.

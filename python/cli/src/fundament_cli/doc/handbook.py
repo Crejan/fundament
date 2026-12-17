@@ -64,6 +64,7 @@ TASKS = (("index.md", "The change loop and the task map"),
          ("offboard-person.md", "Offboard a person"),
          ("host-without-directory-client.md",
           "Run a host without the directory client; give or take root there"),
+         ("revoke-host-certificate.md", "Revoke a host's certificate"),
          ("rotate-secret.md", "Rotate a secret"),
          ("rotate-shared-ldap-client.md", "Rotate a shared directory client"),
          ("change-base-domain.md",
@@ -555,6 +556,8 @@ SOURCES: dict[str, tuple[Kind, ...]] = {
                                      "mac-backup-release", None),),
     "key_exchange_release_findings": (("The hybrid key exchange and the pinned pledge",
                                        "key-exchange-release", None),),
+    "tls_crl_release_findings": (("The revoked host certificates and the pinned pledge",
+                                  "tls-crl-release", None),),
     "redundant_findings": (("A stated value the base domain derives", "redundant-value", None),),
 }
 

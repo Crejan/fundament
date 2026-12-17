@@ -36,6 +36,7 @@ from .approvals import (
     approval_tls_units,
     approval_view,
     broker_endpoint,
+    client_release,
     host_key_missing,
     release_pin,
 )
@@ -4657,7 +4658,10 @@ def bind_approval_broker(site: Site, host: str) -> dict[str, Any]:
     site) or how its host reads the directory for it, the converge's time, the approvals CA's
     and its own key's public halves, its key's slot, the persons' certificates the CA issues,
     and the pinned pledge as the bundle carries it (doc/model/approvals.md). Its TLS pair is
-    the host's from the site CA (host_tls), named by the role."""
+    the host's from the site CA (host_tls), named by the role. The host certificates the site
+    has revoked go with whether the pinned release reads the list the broker sends on."""
+    from .revocations import revoked_rows
+
     require_host(site, host)
     svc = _service_on(site, host, APPROVAL_BROKER)
     params = svc.params
@@ -4694,6 +4698,8 @@ def bind_approval_broker(site: Site, host: str) -> dict[str, Any]:
             for purpose, principal in zip(CERTIFIED, approval_principals(s["login"]),
                                           strict=True)],
         "approval_broker_client_release": release_pin(site) or {},
+        "approval_broker_reads_tls_crl": bool((client_release(site) or {}).get("reads_tls_crl")),
+        "approval_broker_revoked": revoked_rows(site),
     }
 
 

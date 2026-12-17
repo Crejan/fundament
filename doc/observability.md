@@ -272,13 +272,14 @@ sudo rule for people (step 9) is the site's. The catalogue's `verbs` are the pac
 Every managed host runs the slow-tier collector `fundament-cert-expiry` (class `managed`). It reads
 `/etc/fundament/certs.d/*.paths`, one path per line, which every role that installs a certificate or a
 CRL drops (`ssh_host_cert`, `host_tls`, `nfs_tls` its CRL, `step_ca`, `cert_receive` and `acme_cert` for
-the delivered service certificates, `approval_broker` for its own and the persons' certificates,
+the delivered service certificates, `approval_broker` for its own and the persons' certificates and its list of revoked host certificates,
 `ikev2_responder` its CRL), and writes
 `fundament_cert_not_after_seconds{path, kind, source}` (kind `x509` or `ssh`),
 `fundament_crl_next_update_seconds{path, source}` and `fundament_cert_unreadable` for a listed file it
 cannot read. The dates are openssl's and ssh-keygen's. The rule pack `certificates` alerts
 `CertificateExpiring` (warning, under 21 days), `CertificateExpiringSoon` (critical, under 7),
-`CrlStale` (a CRL past its nextUpdate: no converge has signed a new one,
+`CrlExpiring` (warning: a list of the controller's, the NFS servers' or the approval broker's, with under
+`cert_warn_days` left), `CrlStale` (a CRL past its nextUpdate: no converge has signed a new one,
 [storage.md#nfs_tls](storage.md#nfs_tls)) and `CertificateUnreadable`.
 
 Why a kit collector and not an established exporter: the leaves are X.509 files, OpenSSH

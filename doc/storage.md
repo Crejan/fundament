@@ -132,11 +132,11 @@ as `/etc/fundament/tls/crl.pem`, named by `x509.crl` in tlshd's server section. 
 lie in the site, in `public/site/ca/revoked.txt`, which `fundament ca revoke --host <serial>` writes
 and nothing else does; the controller signs the list from it at each run of the role (a converge of
 the host), and `ca revoke --host` ends with the play `storage.nfs_crl`, which signs and installs it
-on every NFS-over-TLS host at once, so a revocation does not wait for a full converge. The list
+on every NFS-over-TLS host at once (and on the approval broker's host where its pinned release reads it, [operate/revoke-host-certificate.md](operate/revoke-host-certificate.md)), so a revocation does not wait for a full converge. The list
 covers every certificate the site CA signed for a host, the controller's own included (the online
 signer, under the VPN CA, signs persons' certificates alone). It is signed with 90 days of validity
 (`nfs_tls_crl_days`) and signed anew at a run with fewer than 30 left; a list past its end
-alerts (`CrlStale`, [observability.md](observability.md#certificate-expiry)). The controller keeps
+alerts (`CrlExpiring` before, `CrlStale` after, [observability.md](observability.md#certificate-expiry)). The controller keeps
 no ledger of the host certificates it signed: the serial to revoke is read off the host
 (`openssl x509 -in /etc/fundament/tls/host.pem -noout -serial`, in hex; the command takes it in
 decimal). A revocation stays in the file: an entry whose certificate has expired is harmless.

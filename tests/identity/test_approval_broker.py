@@ -326,3 +326,55 @@ def test_a_changed_administrators_group_does_not_leave_the_broker_on_its_old_set
     assert not reset(ADMINS, {"mode": "0710", "gr_name": ADMINS})  # the broker's own hand-over
     assert not reset(ADMINS, {"mode": "0700", "gr_name": "page-svc"})  # made once, not handed over
     assert not reset("", {"mode": "0700", "gr_name": "page-svc"})
+
+
+def test_a_revoked_host_certificate_reaches_the_brokers_list(tmp_path):
+    """The serial a site revoked is on the list the broker's host gets, signed by the site CA
+    whose certificate is the bundle's tls_root, with a number above the last one; the broker's
+    setting names the list only under a release stated to read it."""
+    import datetime
+
+    from collection_loader import init_collections
+    from cryptography import x509
+
+    from fundament_model.revocations import REVOKED_FILE
+    from fundament_secrets import decode
+    from fundament_secrets.generators import generator
+
+    init_collections()
+    from ansible_collections.fundament.core.plugins.action import site_ca_sign
+
+    serial = "340282366920938463463374607431768211"
+
+    def site_with(reads: bool | None, where: Path) -> Path:
+        site = _site(where)
+        (site / REVOKED_FILE).parent.mkdir(parents=True, exist_ok=True)
+        (site / REVOKED_FILE).write_text(f"{serial} 2026-12-06T10:00:00Z\n")
+        if reads is not None:
+            services = yaml.safe_load((site / "services.yml").read_text())
+            services["approvals"]["params"]["client_release"] = {
+                "tag": "release-2026-12-17", "sha256": "a" * 64, "reads_tls_crl": reads}
+            (site / "services.yml").write_text(yaml.safe_dump(services, sort_keys=False))
+        return site
+
+    older = _bound(site_with(False, tmp_path / "older"))
+    assert "tls_crl" not in _render("page.json.j2", older)
+    assert any("not stated to read the broker's list" in f
+               for f in load_site(site_with(False, tmp_path / "again"), as_of=AS_OF).findings)
+
+    reads = _bound(site_with(True, tmp_path / "reads"))
+    assert _render("page.json.j2", reads)["tls_crl"] == "/etc/page/tls-crl.pem"
+    assert reads["approval_broker_revoked"] == [{"serial": serial, "at": "2026-12-06T10:00:00Z"}]
+
+    ca = decode("record", generator("x509-ca").generate()[0])
+    ca_cert = x509.load_pem_x509_certificate(ca["certificate"].encode())
+    args = {"revoked": reads["approval_broker_revoked"], "current": "", "days": 90,
+            "renew_days": 30, "max_bytes": 16384}
+    now = datetime.datetime.now(datetime.UTC)
+    first, _ = site_ca_sign._crl(ca, args, now)
+    later, _ = site_ca_sign._crl(ca, args, now + datetime.timedelta(days=1))
+    lists = [x509.load_pem_x509_crl(p.encode()) for p in (first, later)]
+    assert [r.serial_number for r in lists[1]] == [int(serial)]
+    assert lists[1].is_signature_valid(ca_cert.public_key()) and lists[1].issuer == ca_cert.subject
+    number = [c.extensions.get_extension_for_class(x509.CRLNumber).value.crl_number for c in lists]
+    assert number[1] > number[0] > 0

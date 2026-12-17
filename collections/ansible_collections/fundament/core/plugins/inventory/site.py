@@ -163,6 +163,7 @@ def refusal(source: str, site: object) -> str | None:
 # group at all still stops the run (host_pattern_mismatch=error). A playbook asks whether one
 # has members, never whether it exists.
 PLAY_GROUPS = (
+    "broker_tls_crl",
     "ca_revoke_appliances",
     "directory_person_window",
     "homes_node",

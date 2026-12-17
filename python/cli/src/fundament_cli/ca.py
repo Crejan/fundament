@@ -10,7 +10,7 @@ admit its person, and the revocation list each appliance holds. revoke runs
 issued to them, at the signer and then on the appliances, whose live tunnels of the person end.
 revoke --host takes a host certificate's serial, which the site CA signed: it goes into
 public/site/ca/revoked.txt, and the play storage.nfs_crl signs the CRL from that file and takes it
-to the NFS-over-TLS servers.
+to the NFS-over-TLS servers and to the approval broker's host.
 """
 
 from __future__ import annotations

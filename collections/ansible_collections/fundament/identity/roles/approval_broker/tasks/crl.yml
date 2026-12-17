@@ -1,0 +1,36 @@
+---
+# The site CA's list of the revoked host certificates for the broker, which sends it to every
+# signed-in pledge (the approval tools' formats page, section 15). Signed on the controller with
+# the key that signs the hosts' certificates, the one `tls_root` is the certificate of, at each
+# run that reaches this file: a converge of the host, and `fundament ca revoke --host`'s own
+# play (storage.nfs_crl). A list with more than approval_broker_crl_renew_days left that names
+# the same serials is kept, so a run that changes nothing changes nothing.
+- name: Read the list the broker's host holds
+  ansible.builtin.slurp:
+    src: "{{ approval_broker_crl_file }}"
+  register: approval_broker_crl_held
+  failed_when: false
+
+- name: Sign the list of the revoked host certificates with the site CA on the controller
+  fundament.core.site_ca_sign:
+    kind: crl
+    revoked: "{{ approval_broker_revoked }}"
+    current: "{{ (approval_broker_crl_held.content | default('')) | b64decode }}"
+    days: "{{ approval_broker_crl_days }}"
+    renew_days: "{{ approval_broker_crl_renew_days }}"
+    max_bytes: "{{ approval_broker_crl_max_bytes }}"
+  register: approval_broker_crl_signed
+
+# The destination is literal, as in files.yml: vars/main.yml names the same path for the settings.
+# The copy module writes a temporary file and renames it, which the broker's reader relies on;
+# root owns it and nobody else may write it, or the broker does not take it. The broker reads it
+# again within a minute: no restart.
+- name: Install the list
+  ansible.builtin.copy:
+    content: "{{ approval_broker_crl_signed.crl }}"
+    dest: /etc/page/tls-crl.pem
+    owner: root
+    group: root
+    mode: "0644"
+  # approval_broker_dirs_new exists only in the role's own run.
+  when: approval_broker_config_dir not in approval_broker_dirs_new | default([])
