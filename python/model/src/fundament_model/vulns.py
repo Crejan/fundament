@@ -274,6 +274,18 @@ def pull_path(site: Site, scanner: str, host: str) -> PullPath:
     return PullPath(rec, rec.address, parent)
 
 
+def pull_why(site: Site, scanner: str, host: str) -> str:
+    """Why the scanner does not pull the host, or empty: no path (`pull_path`), or no committed
+    host key half of the host or its hop. The pull is strict on that half and never trusts a
+    key on first use, so a host without one is not pulled, whatever its route."""
+    path = pull_path(site, scanner, host)
+    if path.why:
+        return path.why
+    unkeyed = [h for h in (None if site.hosts[host].planned else host, path.jump)
+               if h and h not in site.host_key_public]
+    return f"no committed host key half of {unkeyed[0]}" if unkeyed else ""
+
+
 def inventory_hosts(site: Site) -> list[str]:
     """The hosts whose package inventory a scanner pulls: every unparked host that carries the
     inventory account and that some scanner has a path to (`pull_path`), so none at a site
@@ -283,12 +295,13 @@ def inventory_hosts(site: Site) -> list[str]:
 
 
 def unpulled_findings(site: Site) -> list[str]:
-    """The hosts that carry the inventory account and that a scanner has no path to: it pulls
-    and scans nothing of them, and no alert stands for it."""
-    return [f"host {h}: the vulnerability scanner {s} has no path to it ({path.why}); its "
+    """The hosts that carry the inventory account and that a scanner does not pull, for want of
+    a path or of a committed host key half (`pull_why`): it pulls and scans nothing of them,
+    and no alert stands for it."""
+    return [f"host {h}: the vulnerability scanner {s} does not pull it ({why}); its "
             "package inventory is neither pulled nor scanned"
             for h in _carriers(site) for s in scanners(site)
-            if (path := pull_path(site, s, h)).why]
+            if (why := pull_why(site, s, h))]
 
 
 def pull_arrivals(site: Site, scanner: str, host: str) -> list[str]:
@@ -322,7 +335,7 @@ def findings_files(site: Site, host: str) -> list[tuple[str, str]]:
     out = []
     for scanner in scanners(site):
         found = level_values(site, scanner)[0].get(f"{SCAN_ROLE}.vuln_scan_findings_dir")
-        if found is not None and not pull_path(site, scanner, host).why:
+        if found is not None and not pull_why(site, scanner, host):
             out.append((scanner, f"{found.value}/{host}.tsv"))
     return out
 

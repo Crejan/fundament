@@ -231,13 +231,14 @@ def db_built(grype: str, runner: Runner = _run) -> float:
 
 
 def pull(host: Mapping[str, Any], settings: Mapping[str, Any], runner: Runner = _run) -> str:
-    """Mirror the host's published inventory into its path; why it failed, or empty. The
-    first pull pins the host's key; a temp file the collector is writing is never taken."""
+    """Mirror the host's published inventory into its path; why it failed, or empty. Only the
+    committed key under the host's name is trusted; a temp file the collector is writing is
+    never taken."""
     given = settings["pull"]
     try:
         job = {"user": host["user"], "host": host["host"], "port": host.get("port", 22),
                "jump": host.get("jump"), "remote": "/", "dest": host["path"], "key": given["key"],
-               "known_hosts": given["known_hosts"], "host_key_checking": "accept-new",
+               "known_hosts": given["known_hosts"], "host_key_alias": host["name"],
                "connect_timeout": given.get("connect_timeout", 15),
                "io_timeout": given.get("io_timeout", 300), "exclude": [f"{TEMP_PREFIX}*"]}
         argv = [given.get("rsync_command", "/usr/bin/rsync"),

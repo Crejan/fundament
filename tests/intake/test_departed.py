@@ -21,8 +21,9 @@ def _edit(site_dir, rel, old, new):
 
 def test_a_departed_hosts_leftovers_are_listed(site_dir, capsys):
     """desk1 is removed with what names it: its file, its attachment row, the flow to its
-    interface, the pool slot and the maintenance reference. The fixture's appliance, directory
-    and scan host held items for it, and the store its refs; no other item exists here."""
+    interface, the pool slot and the maintenance reference. The fixture's appliance and
+    directory held items for it, and the store its refs; no other item exists here (the scan
+    host renders its pins from the model, so none stays)."""
     _git(site_dir, "init", "-q")
     _git(site_dir, "add", "-A")
     _git(site_dir, "commit", "-q", "-m", "fixture")
@@ -38,9 +39,7 @@ def test_a_departed_hosts_leftovers_are_listed(site_dir, capsys):
     result = json.loads(capsys.readouterr().out)["result"]
 
     found = {(x["item"], x["where"]) for x in result["leftovers"]}
-    assert found == {(1, "fw"), (3, "dir1"), (4, "store"), (9, "store")}
+    assert found == {(1, "fw"), (3, "dir1"), (9, "store")}
     how = {x["how"] for x in result["leftovers"]}
     assert "on dir1, as the directory's admin: ipa host-del desk1.office.example.org" in how
-    assert ("on store, as root: ssh-keygen -R desk1.office.example.org "
-            "-f /root/.ssh/known_hosts_inventory_pull") in how
     assert any(h.startswith("fundament secret rm host/desk1/ssh-host-key") for h in how)

@@ -549,8 +549,8 @@ def check_findings(site: Site) -> tuple[str, ...]:
     for a password (`people.passwordless_grants`), a broker that would admit nobody
     (`approvals.approvals_serve_nobody`), what a part's load says of the part against its
     site (`part.part_findings`), the datasets a part's converge creates though a pack is to
-    (`pack.created_targets`), the hosts a vulnerability scanner has no path
-    to (`vulns.unpulled_findings`), the slots nothing on the site reads
+    (`pack.created_targets`), the hosts a vulnerability scanner does not
+    pull (`vulns.unpulled_findings`), the slots nothing on the site reads
     (`slot_reads.unread_slots`) and the delivered appliances without business firmware
     (`slot_reads.unkeyed_appliances`) and what the planned hosts leave out of a site that goes
     live in steps (`planned.planned_findings`) and the Macs whose bound key is not in the

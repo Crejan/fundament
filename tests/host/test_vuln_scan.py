@@ -242,7 +242,8 @@ def test_a_hop_carries_the_pull_key(tmp_path):
     timeouts: ProxyJump would hand the hop neither."""
     given = host_settings(tmp_path, ["guest"])
     given["hosts"][0] |= {"host": "198.51.100.10",
-                          "jump": {"host": "hv1.example.org", "port": 22, "user": "inventory-pull"}}
+                          "jump": {"name": "hv1", "host": "hv1.example.org", "port": 22,
+                                   "user": "inventory-pull"}}
     pulls: list[list[str]] = []
 
     def run(argv: list[str], timeout: float) -> Result:
@@ -256,4 +257,8 @@ def test_a_hop_carries_the_pull_key(tmp_path):
     assert shell.count("-i /root/.ssh/id_inventory_pull") == 2
     assert shell.count("UserKnownHostsFile=/root/.ssh/known_hosts_inventory_pull") == 2
     assert shell.endswith('-W %h:%p inventory-pull@hv1.example.org"')
+    # Strict, each hop under its model name: a re-created host at the same address is trusted
+    # by its committed key and by nothing it presents first.
+    assert shell.count("StrictHostKeyChecking=yes") == 2 and "accept-new" not in shell
+    assert shell.count("HostKeyAlias=guest") == 1 and shell.count("HostKeyAlias=hv1") == 1
     assert '-o "ProxyCommand=/usr/bin/ssh -i ' in shell

@@ -52,6 +52,12 @@ def test_vuln_acknowledgement_needs_reason_and_expiry(copy):
         "vulnerabilities.yml: CVE-2026-1000 for keycloak, store expired on 2026-12-01"]
 
 
+def _half(copy, host):
+    path = copy.root / "public" / "host" / host / "ssh-host-key.pub"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleHostKey{host} root@{host}\n")
+
+
 def test_a_masqueraded_guest_is_pulled_through_its_hop(copy):
     """A guest on a segment nothing routes to, the scanner on none of its segments and routed
     through the appliance: the pull goes through the guest's parent as the controller does. The
@@ -74,10 +80,13 @@ def test_a_masqueraded_guest_is_pulled_through_its_hop(copy):
         "interfaces": [{"name": "net0", "type": "ethernet"}],
         "placement": {"parent": "hv1", "vmid": 209, "storage": "guests",
                       "chassis": {"memory": 512, "vcpus": 1, "disk": 4}}})
+    for host in ("box1", "hv1"):
+        _half(copy, host)
     site = copy.load()
     hosts = {h["name"]: h for h in bind_vuln_scan(site, "store")["vuln_scan_hosts"]}
     assert (hosts["box1"]["host"], hosts["box1"]["jump"]) == (
-        "198.51.100.100", {"host": hosts["hv1"]["host"], "port": 22, "user": "inventory-pull"})
+        "198.51.100.100", {"name": "hv1", "host": hosts["hv1"]["host"], "port": 22,
+                           "user": "inventory-pull", "host_key": hosts["hv1"]["host_key"]})
     accounts = {h: bind_pull_source(site, h)["pull_source_accounts"]["inventory-pull"]
                 for h in ("hv1", "box1")}
     assert accounts["hv1"]["forward"] == ["198.51.100.100:22"]
@@ -85,4 +94,20 @@ def test_a_masqueraded_guest_is_pulled_through_its_hop(copy):
     (flow,) = [f for f in rendered_flows(site) if f.name.startswith("command-inventory-pull-box1")]
     assert (flow.name, flow.source, flow.segments) == (
         "command-inventory-pull-box1-hv1", Ref("address", "hv1/inner"), ("inner",))
-    assert not unpulled_findings(site)
+    assert not [f for f in unpulled_findings(site) if "committed host key half" not in f]
+
+
+def test_inventory_pull_trusts_only_the_committed_host_key(copy):
+    """The pull is strict on the committed half of the host and of its hop, under the model
+    name. A host without a half, or whose hop has none, is not pulled and is named; a host
+    without a half is never trusted on first use."""
+    _half(copy, "hv1")
+    site = copy.load()
+    hosts = {h["name"]: h for h in bind_vuln_scan(site, "store")["vuln_scan_hosts"]}
+    assert set(hosts) == {"hv1"}
+    assert hosts["hv1"]["host_key"] == "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleHostKeyhv1"
+    unpulled = unpulled_findings(site)
+    assert unpulled and all("no committed host key half of" in f for f in unpulled)
+    assert not [f for f in unpulled if "host hv1:" in f]
+    (copy.root / "public" / "host" / "hv1" / "ssh-host-key.pub").unlink()
+    assert not bind_vuln_scan(copy.load(), "store")["vuln_scan_hosts"]

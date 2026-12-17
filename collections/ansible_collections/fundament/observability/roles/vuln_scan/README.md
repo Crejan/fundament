@@ -28,6 +28,8 @@ Traps:
   key, since ProxyJump would hand the hop neither `-i` nor `-o`.
 - An Ubuntu inventory is scanned twice, Grype's ESM channel off and on: a fix only the second
   run has is `fix="esm"` (no Ubuntu Pro), counted and listed, never an alert.
-- The first pull pins a host's key (`accept-new`); a reinstalled host's new key fails its pull
-  until its line is removed from `/root/.ssh/known_hosts_inventory_pull`.
+- The pull is strict on the committed host key half of each host (and hop), rendered from the
+  model into `/root/.ssh/known_hosts_inventory_pull` under the model name (`HostKeyAlias`), never
+  trusted on first use. A re-created host at the same address pulls again once its converge has
+  installed the slot key; a host with no committed half is not pulled and the model names it.
 - Grype's own age check refuses a database older than five days: the scan fails, not reads clean.

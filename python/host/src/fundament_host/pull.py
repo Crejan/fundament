@@ -6,10 +6,10 @@ pull_source); this side builds the rsync it dials with. Two callers: the log mir
 
 A job is a mapping: `user`, `host`, `port`, `remote` (the path below the served directory),
 `dest`, `key`, `known_hosts`, `connect_timeout`, `io_timeout`, and optionally
-`host_key_checking` (`yes`, the default; `accept-new` pins a host's key on its first pull),
-`jump` (the {host, port, user} the connection goes through), `include` (an allow-list),
-`exclude` (refused first), `inplace`, `owner` and `group` (`--chown`), `dir_mode` and
-`file_mode`.
+`host_key_alias` (the name the host's line carries in `known_hosts`, instead of its address),
+`jump` (the {host, port, user} the connection goes through, and its `name` as the alias),
+`include` (an allow-list), `exclude` (refused first), `inplace`, `owner` and `group` (`--chown`),
+`dir_mode` and `file_mode`.
 """
 
 from __future__ import annotations
@@ -21,14 +21,15 @@ from typing import Any
 SSH = "/usr/bin/ssh"
 
 
-def _ssh(job: Mapping[str, Any], ssh: str, port: Any) -> list[str]:
+def _ssh(job: Mapping[str, Any], ssh: str, port: Any, alias: str | None) -> list[str]:
     return [
         ssh,
         "-i", job["key"],
         "-p", str(port),
         "-o", "IdentitiesOnly=yes",
         "-o", "BatchMode=yes",
-        "-o", f"StrictHostKeyChecking={job.get('host_key_checking', 'yes')}",
+        "-o", "StrictHostKeyChecking=yes",
+        *(["-o", f"HostKeyAlias={alias}"] if alias else []),
         "-o", f"UserKnownHostsFile={job['known_hosts']}",
         "-o", f"ConnectTimeout={int(job.get('connect_timeout', 15))}",
         "-o", "ServerAliveInterval=15",
@@ -42,10 +43,10 @@ def ssh_command(job: Mapping[str, Any], ssh: str = SSH) -> str:
     `jump` ({host, port, user}) is a ProxyCommand with the same key and options, `ssh -W` to
     the far side: ProxyJump hands its hop neither -i nor -o. rsync keeps a double-quoted word
     whole, and the shell ssh runs the command with reads the quoted words."""
-    argv = _ssh(job, ssh, job.get("port", 22))
+    argv = _ssh(job, ssh, job.get("port", 22), job.get("host_key_alias"))
     if job.get("jump"):
         hop = job["jump"]
-        inner = [*_ssh(job, ssh, hop.get("port", 22)), "-W", "%h:%p",
+        inner = [*_ssh(job, ssh, hop.get("port", 22), hop.get("name")), "-W", "%h:%p",
                  f"{hop['user']}@{hop['host']}"]
         argv += ["-o", '"ProxyCommand=' + " ".join(shlex.quote(w) for w in inner) + '"']
     return " ".join(argv)

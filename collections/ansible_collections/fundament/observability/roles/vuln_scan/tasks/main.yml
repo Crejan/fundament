@@ -14,10 +14,12 @@
       - vuln_scan_kept | reject('match', '^[A-Za-z0-9][A-Za-z0-9._-]*\\Z') | list | length == 0
       - vuln_scan_hosts | map(attribute='name') | reject('match', '^[A-Za-z0-9][A-Za-z0-9._-]*\\Z') | list | length == 0
       - vuln_scan_hosts | length == 0 or vuln_scan_inventory_key_ref | length > 0
+      - vuln_scan_hosts | map(attribute='host_key') | reject('match', '^ssh-[a-z0-9-]+ [A-Za-z0-9+/=]+\\Z') | list | length == 0
     fail_msg: >-
       The Grype pin is amd64: a version of digits and dots, an https .tar.gz and a sha256 of
       64 hex digits; every target is a tar.gz, bz2 or deb with such a digest, named by a plain
-      file name; every host is named by one, and hosts come with the inventory key.
+      file name; every host is named by one, carries its committed host key and comes with
+      the inventory key.
 
 - name: Create the program, state and settings directories
   ansible.builtin.file:
@@ -53,9 +55,24 @@
     mode: "0700"
   when: vuln_scan_hosts | length > 0
 
+# Strict, no first use: the pull trusts the committed half of each host (and hop) under its
+# model name, which a re-created host's converge installs again, and nothing else.
+- name: Pin the hosts' keys
+  ansible.builtin.template:
+    src: known_hosts.j2
+    dest: /root/.ssh/known_hosts_inventory_pull
+    owner: root
+    group: root
+    mode: "0644"
+  when: vuln_scan_hosts | length > 0
+
+- name: Drop the pins of a scan without hosts
+  ansible.builtin.file:
+    path: /root/.ssh/known_hosts_inventory_pull
+    state: absent
+  when: vuln_scan_hosts | length == 0
+
 # The far side pins this key's public half to a read-only rrsync in its inventory directory.
-# The first pull pins each host's key (accept-new): a host that was off at converge is taken
-# when it is back, and a changed key afterwards fails its pull.
 - name: Place the inventory key
   fundament.core.secret_file:
     ref: "{{ vuln_scan_inventory_key_ref }}"

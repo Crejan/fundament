@@ -79,6 +79,19 @@ once for 0.8.0:
 | operator | a trial of a state that is no release keeps `--trial <commit>`, which builds as before |
 | the site's hand scripts | pass `--release`, `--checksum`, `--source` read from `site.yml` where they passed `--commit` of the pin; `--trial` where they ran a trial |
 
+### The inventory pull trusts only the committed host key
+
+The vulnerability scanner's pull of a host's package inventory no longer pins a key on first use
+(`accept-new`). It is strict on the host's committed `public/host/<host>/ssh-host-key.pub`
+(and its hop's), rendered into `/root/.ssh/known_hosts_inventory_pull` under the host's model
+name and replaced on every converge of the scanner. A re-created host at the same address pulls
+again once its converge has installed the slot key; nothing is removed by hand.
+
+| Who | Step |
+|---|---|
+| operator | for every host the scanner pulls and that has no half yet: `fundament secret init host/<host>/ssh-host-key`, commit the file. Until then the host is not pulled and the finding `inventory-unpulled` names it |
+| operator | a re-created host still needs `converge --limit <host> --rekey <host>` after an out-of-band check of its first key ([../converge/index.md](../converge/index.md)); the pull needs nothing more |
+
 ### The mesh's management is converged from the model (`network.mesh_converge`)
 
 `fundament play network.mesh_converge` writes the mesh provider's account from the model: the

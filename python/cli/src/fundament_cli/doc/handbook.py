@@ -539,7 +539,7 @@ SOURCES: dict[str, tuple[Kind, ...]] = {
         ("What a twin leaves in its site", "twin-left-behind", None)),
     "created_targets": (("Datasets a part creates though its pack is to",
                          "part-creates-pack-target", None),),
-    "unpulled_findings": (("Hosts the vulnerability scanner has no path to",
+    "unpulled_findings": (("Hosts the vulnerability scanner does not pull",
                            "inventory-unpulled", None),),
     "unread_slots": (("Secret slots nothing reads", "slot-unread", None),),
     "unkeyed_appliances": (("Delivered appliances without business firmware",

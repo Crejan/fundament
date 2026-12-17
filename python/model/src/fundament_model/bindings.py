@@ -209,6 +209,7 @@ from .vulns import (
     inventory_hosts,
     pull_arrivals,
     pull_path,
+    pull_why,
     scanners,
 )
 
@@ -4123,13 +4124,17 @@ def bind_vuln_scan(site: Site, host: str) -> dict[str, Any]:
     keys = ("target", "artifact", "version", "url", "sha256", "form", "archive", "unpacked",
             "members")
 
-    def entry(dial: str) -> dict[str, Any]:
-        return {"host": dial, "port": _SSH_PORT, "user": INVENTORY_ACCOUNT}
+    def entry(name: str, dial: str) -> dict[str, Any]:
+        # The half under the model name: the pull's alias, so a re-created host at the same
+        # address is trusted by its committed key and nothing else.
+        return {"name": name, "host": dial, "port": _SSH_PORT, "user": INVENTORY_ACCOUNT,
+                "host_key": _host_key_line(site, name)}
 
-    hosts = [{"name": h, **entry(path.dial), "presence": presence(site, h),
-              "jump": entry(pull_path(site, host, path.jump).dial) if path.jump else None}
+    hosts = [{**entry(h, path.dial), "presence": presence(site, h),
+              "jump": entry(path.jump, pull_path(site, host, path.jump).dial)
+              if path.jump else None}
              for h in inventory_hosts(site) if not site.hosts[h].planned
-             and not (path := pull_path(site, host, h)).why]
+             and not pull_why(site, host, h) and (path := pull_path(site, host, h))]
     # One `target` label per target: a host named as a pin would merge two scans.
     clash = sorted({h["name"] for h in hosts} & {p["target"] for p in pins})
     return {

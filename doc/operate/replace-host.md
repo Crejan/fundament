@@ -104,7 +104,7 @@ Gone with the converge of its holder, because the role writes the whole file or 
 | Export to the host | an NFS server | `/etc/exports` is a template |
 | A peer of a tunnel | the other end of a WireGuard interface | `wg.conf` is a template, a changed file restarts the tunnel ([../network.md](../network.md)) |
 | The host in a backup job's guest list | the Proxmox node holding the job | `vzdump_job_plan` corrects the job |
-| Known-hosts line of the backup and `place` roles | the backup client, the workstation | the file is a template |
+| Known-hosts line of the backup, `place` and `vuln_scan` roles | the backup client, the workstation, the vulnerability scan host | the file is a template |
 | The host's scan inventory | the vulnerability scan host | the directory of a host no longer scanned is deleted |
 | A WireGuard peer replayed at run time | a cloud node's anchor | `node_anchor` removes the peers its own state file lists |
 
@@ -116,7 +116,6 @@ Stays until removed by hand or by an explicit input:
 | An allow rule for a flow that named the host, once the flow is removed | every host with `ufw_base` | ufw is additive: `ufw delete` by hand ([../linux.md](../linux.md)) |
 | The host's entry and its hostgroup memberships | the directory | binds only add; `ipa host-del` and `ipa hostgroup-remove-member` by hand ([../identity.md](../identity.md)) |
 | The host's key line in `/root/.ssh/known_hosts` | a Proxmox cluster node | the `known_hosts` module only adds |
-| The host's line in `/root/.ssh/known_hosts_inventory_pull` | the vulnerability scan host | pinned on the first pull, never rewritten |
 | The host's records in a public DNS zone | the cloud DNS provider | a set that vanishes from the model stays until the role's `remove` input lists it; no binding feeds that input from the model |
 | The container or VM of a guest | its node | the guest roles loop over the modelled guests only and destroy nothing |
 | The instance and its volumes of a cloud node | the cloud provider | `fundament.cloud.delete_cloud_vm` deletes them and is run on purpose |

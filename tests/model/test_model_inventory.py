@@ -169,7 +169,8 @@ def _reach(findings: tuple[str, ...]) -> tuple[str, ...]:
                  and "sets the firewall off" not in f and ": entitlement " not in f
                  and not f.startswith(("slot ", "entitlement "))
                  and "a documentation or example name" not in f
-                 and "states no known_hosts line" not in f)
+                 and "states no known_hosts line" not in f
+                 and "does not pull it" not in f)
 
 
 def test_the_fixture_findings(site, second):
@@ -177,7 +178,7 @@ def test_the_fixture_findings(site, second):
     assert [f.split(":")[0] for f in _reach(second.findings)] == ["desk1"]
     # Without the automation key's public half every admin_keys host is a finding too.
     assert {f.split(":")[0] for f in site.findings
-            if "sets the firewall off" not in f
+            if "sets the firewall off" not in f and "does not pull it" not in f
             and not f.startswith(("slot ", "entitlement "))} - {"desk1"} == {
         f"host {h}" for h in inventory(site).groups["managed"]}
 

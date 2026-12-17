@@ -388,15 +388,17 @@ two); the appliance's firmware is step three, a line of the appliance's play, no
   accounts in sshd to local forwards alone (`AllowTcpForwarding local`, no Unix socket, tunnel
   or gateway port), in a drop-in read before the hardening's forwarding-open block, since
   among Match blocks sshd applies a keyword's first instance. A host with neither path is
-  left out, its account, flow and scan included, and named by a finding
+  left out, its account, flow and scan included, and named by a finding; so is a host without a
+  committed host key half, which the account and flow keep but the pull and scan leave out
   ([model/findings.md#finding-inventory-unpulled](model/findings.md#finding-inventory-unpulled)).
 - **The pull.** `fundament-vuln-pull.timer` (hourly, up to 5 minutes later) runs
   `fundament-vuln-scan --pull`: per host one rsync over ssh with the account's key
   (`/root/.ssh/id_inventory_pull`, placed by `fundament.core.secret_file`) into
   `/var/lib/fundament-vuln-scan/inventories/<host>`, written beside and renamed, never in place.
-  It is the log mirror's pull (`fundament_host.pull`, which `log_pull` uses), with the host's key
-  pinned at the first pull (`accept-new`); through a hop, an `ssh -W` ProxyCommand with the same
-  key and options. Hourly, so a host that is up only now and then is pulled while it is; a host
+  It is the log mirror's pull (`fundament_host.pull`, which `log_pull` uses), strict on the
+  host's committed host key half (`HostKeyAlias` is the model name; the file is rendered from the
+  model and replaced on every converge, no first use); through a hop, an `ssh -W` ProxyCommand
+  with the same key and options and the hop's own half. Hourly, so a host that is up only now and then is pulled while it is; a host
   that is off fails its pull and keeps its last tree.
 - **The scan.** `fundament-vuln-scan.timer` (05:00) runs `fundament-vuln-scan --settings
   /etc/fundament/vuln-scan.json`, one `grype dir:<path>` per pin and per host with its own ignore
@@ -452,8 +454,9 @@ Traps:
 - Not covered by any tracker: the hypervisor vendor's own packages (`pve-*`, `proxmox-kernel-*`),
   which stay visible only as pending updates.
 - A host on a segment no other routes to is pulled by nobody: its scan fails until it has a path.
-- A reinstalled host presents a new key: its pull fails until its line leaves
-  `/root/.ssh/known_hosts_inventory_pull` on the scanner.
+- A re-created host presents a new key: its pull fails until its converge has installed the
+  slot key, whose half the pull trusts; a controller's first contact with it still takes
+  `converge --rekey` ([converge/index.md](converge/index.md)).
 - Debian's fixes that arrive by a point release, not the security archive, are `available` and
   alert after 3 days although unattended updates take only security origins.
 

@@ -46,7 +46,6 @@ TITLES = {APPLIANCE: "appliance", UFW: "ufw rule", DIRECTORY: "directory",
 COMMAND, HAND = "command", "hand"
 OPNSENSE_ROLE = "ansible_collections/fundament/network/roles/opnsense_converge/vars/main.yml"
 CLUSTER_KNOWN_HOSTS = "/root/.ssh/known_hosts"
-SCAN_KNOWN_HOSTS = "/root/.ssh/known_hosts_inventory_pull"
 
 
 @dataclass(frozen=True)
@@ -198,16 +197,6 @@ def _known_hosts(former: dict, current: dict) -> list[Leftover]:
             out.append(Leftover(
                 KNOWN_HOSTS, f"{address} in {CLUSTER_KNOWN_HOSTS}", host, HAND,
                 f"on {host}, as root: ssh-keygen -R {address} -f {CLUSTER_KNOWN_HOSTS}", pins))
-    for host, was, now in _held(former, current, "vuln_scan_hosts"):
-        if not isinstance(was, list):
-            continue
-        dialled = {h["host"] for h in now or ()}
-        for row in was:
-            if row["host"] not in dialled:
-                out.append(Leftover(
-                    KNOWN_HOSTS, f"{row['host']} in {SCAN_KNOWN_HOSTS}", host, HAND,
-                    f"on {host}, as root: ssh-keygen -R {row['host']} -f {SCAN_KNOWN_HOSTS}",
-                    pins))
     return out
 
 

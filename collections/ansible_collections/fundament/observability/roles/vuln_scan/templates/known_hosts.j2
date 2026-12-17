@@ -1,0 +1,6 @@
+{% for h in vuln_scan_hosts %}
+{{ h.name }} {{ h.host_key }}
+{% if h.jump %}
+{{ h.jump.name }} {{ h.jump.host_key }}
+{% endif %}
+{% endfor %}

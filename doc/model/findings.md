@@ -313,14 +313,16 @@ another every line reads `never sent`. Listed only.
 [part.md#what-the-pack-sends](part.md#what-the-pack-sends).
 
 <a id="finding-inventory-unpulled"></a>
-### Hosts the vulnerability scanner has no path to
+### Hosts the vulnerability scanner does not pull
 
 `vulns.unpulled_findings`: a host that carries the `inventory-pull` account and that a scanner
-(a `prometheus` provider) reaches neither directly, on a segment of its own, through routes
+(a `prometheus` provider) does not pull: it has no committed host key half (its own or its
+hop's; the pull is strict on it and never trusts a key on first use), or the scanner reaches it neither directly, on a segment of its own, through routes
 (a segment behind an appliance's WireGuard peer included) or through its gateway host's masquerade (which reaches what a routed segment does), nor through the host's parent, as the controller reaches
 a guest (`vulns.pull_path`). One line per host and scanner, with why. The scanner pulls and
-scans nothing of it, so no alert stands for it, and no flow is derived for it; a path in the
-model (an address the scanner reaches, or a parent that is pulled itself) takes it in. Listed
+scans nothing of it, so no alert stands for it; with no path no flow is derived either. A path in
+the model (an address the scanner reaches, or a parent that is pulled itself) or the committed half
+(`fundament secret init host/<host>/ssh-host-key`, committed) takes it in. Listed
 only. [../observability.md](../observability.md).
 
 <a id="finding-slot-unread"></a>
