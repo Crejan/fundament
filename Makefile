@@ -150,8 +150,6 @@ install: install/operator install/interpreter wheels ## Install the CLI with its
 		--find-links $(DIST) --constraints $(CONSTRAINTS) \
 		--with $(DIST)/fundament_intake-*.whl --with $(DIST)/fundament_iso-*.whl \
 		"$(wildcard $(DIST)/fundament_cli-*.whl)[docs]"
-	@# A build is no install of published wheels, which tools/probe/install_release.py records.
-	rm -f "$$($(UV_OWN) uv tool dir)/fundament-cli/fundament-release.json"
 
 # Both checks run in a temporary directory of their own and are red where the run leaves anything
 # in it (leaves_nothing_in_the_temporary_directory; tools/leaves_nothing.py). The wrapper keeps the

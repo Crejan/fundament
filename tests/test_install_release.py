@@ -12,10 +12,12 @@ from __future__ import annotations
 import functools
 import hashlib
 import http.server
+import json
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import zipfile
 from pathlib import Path
@@ -27,13 +29,23 @@ VERSION = "0.8.0"
 DISTRIBUTIONS = ("model", "secrets", "cli", "iso", "intake")
 
 
+def isolated(home: Path) -> dict[str, str]:
+    """The environment of an install in a HOME of the test's own, where uv's managed
+    interpreters of the real home are out of sight."""
+    env = {key: value for key, value in os.environ.items()
+           if key not in ("CLAUDECODE", "UV_PYTHON_INSTALL_DIR", "XDG_DATA_HOME")}
+    env["HOME"] = str(home)
+    return env
+
+
 def system_python() -> str:
-    """The version of an interpreter on the PATH that uv finds the way the install does (the
-    tests' HOME is a directory of their own, so uv's managed interpreters are out of sight)."""
-    for version in ("3.14", "3.13", "3.12", "3.11"):
-        done = subprocess.run(["uv", "python", "find", "--system", version], capture_output=True)
-        if done.returncode == 0:
-            return version
+    """The version of an interpreter on the PATH that uv finds in that environment."""
+    with tempfile.TemporaryDirectory(prefix="home-") as home:
+        for version in ("3.14", "3.13", "3.12", "3.11"):
+            done = subprocess.run(["uv", "python", "find", "--system", version],
+                                  capture_output=True, env=isolated(Path(home)))
+            if done.returncode == 0:
+                return version
     return ""
 
 
@@ -100,9 +112,8 @@ class Site:
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.source = f"http://127.0.0.1:{self.server.server_address[1]}"
-        self.env = {key: value for key, value in os.environ.items()
-                    if key not in ("CLAUDECODE", "UV_PYTHON_INSTALL_DIR")}
-        self.env.update(HOME=str(base / "home"), UV_TOOL_DIR=str(base / "tools"),
+        self.env = isolated(base / "home")
+        self.env.update(UV_TOOL_DIR=str(base / "tools"),
                         UV_TOOL_BIN_DIR=str(base / "bin"), UV_CACHE_DIR=str(base / "cache"),
                         UV_NO_PROGRESS="1")
         (base / "home").mkdir()
@@ -124,6 +135,15 @@ class Site:
             return ""
         return subprocess.run([str(tool)], capture_output=True, text=True, env=self.env,
                               check=True).stdout.strip()
+
+    def origin_is_recorded(self) -> bool:
+        """The record names the wheel the installed package says it came from (PEP 610), which
+        is what lets `fundament --version` tell this install from a later build."""
+        venv = self.base / "tools" / "fundament-cli"
+        (info,) = venv.glob("lib/python*/site-packages/fundament_cli-*.dist-info")
+        url = json.loads((info / "direct_url.json").read_text())["url"]
+        wheel = json.loads((venv / "fundament-release.json").read_text())["wheel"]
+        return url == Path(wheel).as_uri()
 
     def record(self) -> str:
         path = self.base / "tools" / "fundament-cli" / "fundament-release.json"
@@ -169,6 +189,7 @@ def test_an_install_refuses_a_release_whose_checksum_is_not_the_pinned_one(site,
     assert done.returncode == 0, done.stdout + done.stderr
     assert site.installed() == "release A"
     assert first in site.record()
+    assert site.origin_is_recorded()
 
     second = site.publish("release B")
     pinned = second.checksum

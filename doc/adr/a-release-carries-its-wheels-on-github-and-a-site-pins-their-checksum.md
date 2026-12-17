@@ -89,7 +89,9 @@ object), and how:
   environment, and `fundament --version` then says
   `fundament <version> (release v<version>, published wheels sha256:<64 digits>, built from <commit>)`;
   a build says `fundament <version> (release v<version>, built from <commit>)` or why it is no
-  release, as before. `make install` removes the record. A script that compares the line with the
+  release, as before. The record names the wheel it installed and holds only while the installed
+  package's own origin (PEP 610) is that wheel, so a later `make install` ends it without
+  touching it. A script that compares the line with the
   pin sees which of the two it has and, for the first, the checksum it was installed from.
 
 ## Consequences

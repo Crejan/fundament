@@ -183,8 +183,11 @@ def install(hand: Hand, version: str, checksum: str, source: str) -> None:
 
     hand.begin("record", "the tool says which published release it was installed from")
     record = uv_dir(hand, "tool") / TOOL / RECORD
-    record.write_text(json.dumps({"release": version, "sha256": checksum}, sort_keys=True)
-                      + "\n", encoding="utf-8")
+    # The wheel's path is what the install's own PEP 610 record (direct_url.json) names too, so
+    # the record stops holding where a later install, of a build, names another file.
+    record.write_text(json.dumps({"release": version, "sha256": checksum,
+                                  "wheel": str(wheel["cli"])}, sort_keys=True) + "\n",
+                      encoding="utf-8")
     hand.say(f"written: {record}")
     hand.say(f"installed: release {version}, published wheels, {SUMS} sha256:{checksum}",
              plain=True)

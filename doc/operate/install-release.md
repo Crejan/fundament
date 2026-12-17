@@ -105,8 +105,10 @@ may have no route for; where none is found, uv's own refusal names the version, 
 checks first and says how to install it. So `fundament` is on `PATH` outside any checkout, with the
 intake commands, `fundament iso` and the `docs` extra, zensical, which `fundament doc --serve` and
 `--build` run ([../converge/index.md#installing-the-cli](../converge/index.md#installing-the-cli)).
-`--reinstall` moves an installed tool to a rebuilt wheel of the same version, and a build removes
-the record of an install of published wheels, so the version line says what the tool is. The `[docs]` suffix
+`--reinstall` moves an installed tool to a rebuilt wheel of the same version, and an install of a
+build leaves the record of an earlier install of published wheels out of force (it names the
+wheel it installed, which the tool no longer comes from), so the version line says what the tool
+is. The `[docs]` suffix
 takes the wheel's file name, not a glob; the Makefile expands it after the build.
 
 The public Python packages of the tool are taken at the versions of `constraints.txt`, so the

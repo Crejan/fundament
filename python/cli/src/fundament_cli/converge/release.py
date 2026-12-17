@@ -12,8 +12,9 @@ import re
 import shutil
 import sys
 from collections.abc import Iterable
-from importlib.metadata import PackageNotFoundError, version
+from importlib.metadata import PackageNotFoundError, distribution, version
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 from packaging.specifiers import SpecifierSet
 from packaging.version import Version
@@ -220,21 +221,25 @@ def why_not_release(wanted: str | None = None) -> list[str]:
     return why
 
 
-# Written by tools/probe/install_release.py into the tool's environment, which `make install`
-# removes again: the one thing that tells an install of the published wheels from a build.
+# Written by tools/probe/install_release.py into the tool's environment: the one thing that tells
+# an install of the published wheels from a build. It names the wheel it installed, and holds
+# only while the installed package says it came from that file (PEP 610): an install of a build
+# after it names another one, and the tool says nothing of publication.
 INSTALL_RECORD = Path(sys.prefix) / "fundament-release.json"
 
 
 def published() -> str | None:
     """The sha256 of the SHA256SUMS of the published release this tool was installed from
-    (what the site pins as `release_sha256`), or None for a build and for a record of another
-    version."""
+    (what the site pins as `release_sha256`), or None for a build, for a record of another
+    version and for one of an earlier install."""
     try:
         data = json.loads(INSTALL_RECORD.read_text(encoding="utf-8"))
         found = str(data["sha256"])
-        return found if data["release"] == installed() and re.fullmatch(
+        came_from = json.loads(distribution("fundament-cli").read_text("direct_url.json") or "{}")
+        same = unquote(urlparse(str(came_from.get("url", ""))).path) == str(data["wheel"])
+        return found if same and data["release"] == installed() and re.fullmatch(
             "[0-9a-f]{64}", found) else None
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, PackageNotFoundError):
         return None
 
 
