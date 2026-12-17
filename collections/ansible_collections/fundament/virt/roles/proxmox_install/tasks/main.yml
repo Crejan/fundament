@@ -335,6 +335,28 @@
     DEBIAN_FRONTEND: noninteractive
   when: not (ansible_check_mode and apt_source_changed)
 
+# pve-manager brings the enterprise source, enabled, and a refresh of the lists answers 401
+# on it. The baseline turns it off, but only later in the play, and the hub firewall refreshes
+# the lists at the start of every pass: a pass that stopped after the install would fail there on
+# every run after it. So the source is off in the pass that installs it, right after the
+# packages and before anything can refresh. A site with a subscription keeps it: the baseline
+# writes that source with the login it needs.
+- name: Look for the enterprise source the packages brought
+  ansible.builtin.stat:
+    path: /etc/apt/sources.list.d/pve-enterprise.sources
+  register: _proxmox_install_enterprise
+  when: not proxmox_install_subscription
+
+- name: Turn off the enterprise source of a node without a subscription
+  ansible.builtin.lineinfile:
+    path: /etc/apt/sources.list.d/pve-enterprise.sources
+    regexp: '^Enabled:'
+    line: 'Enabled: false'
+    create: false
+  when:
+    - not proxmox_install_subscription
+    - _proxmox_install_enterprise.stat.exists
+
 # --- the Debian kernel and os-prober
 
 - name: Read the installed packages again

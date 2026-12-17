@@ -29,6 +29,9 @@ Traps:
 - A host that states a subscription is installed from `pve-no-subscription` all the same (the tool that sets
   the key is a package of the install); once Proxmox is installed this role writes no repository, and the
   baseline holds the enterprise one.
+- `pve-manager` brings the enterprise source enabled, and a refresh of the lists answers 401 on it. A node without
+  a subscription has it turned off in the pass that installs the packages, before anything refreshes; so a pass
+  that stopped after the install does not fail at the hub firewall's refresh on the next run.
 - The key is placed while the package `proxmox-archive-keyring` is absent; the package then owns the path and
   ships another file there (three releases' keys), so the pinned checksum is the first install's alone.
 - Packages install without recommends: `grub-pc` (a second boot loader), `proxmox-firewall` (the nftables

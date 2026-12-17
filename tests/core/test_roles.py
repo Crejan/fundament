@@ -110,6 +110,20 @@ def test_no_role_before_proxmox_asks_apt_for_the_lists_itself():
     assert asking == [], asking
 
 
+def test_the_enterprise_source_is_off_before_anything_refreshes_the_lists():
+    """The hub firewall refreshes the lists at the start of every pass, so a pass that stopped
+    after the install fails there unless the install itself turned the source off: right after
+    the packages that bring it, with no refresh between them, and only for a node without a
+    subscription."""
+    tasks = yaml.safe_load((PRODUCT / "virt/roles/proxmox_install/tasks/main.yml").read_text())
+    names = [t.get("name") for t in tasks]
+    install = names.index("Install Proxmox VE")
+    off = names.index("Turn off the enterprise source of a node without a subscription")
+    assert off > install
+    assert not any(asks_for_lists(t) for t in tasks[install + 1:off])
+    assert "not proxmox_install_subscription" in tasks[off]["when"]
+
+
 def _walk(node):
     """Every mapping and sequence below a node, the node itself first."""
     yield node
