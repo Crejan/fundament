@@ -221,7 +221,11 @@ def main(argv: list[str] | None = None) -> int:
         load = os.getloadavg()[0]
         launched = time.time()
         started = time.monotonic()
-        env = {**os.environ, "LANDING_FIRST_TEST": str(mark)}
+        # The slow groups' files, which tests/conftest.py starts spread over the workers: a run
+        # that ends on a long play waits for it alone.
+        slow = dict.fromkeys(path for name in ran for path in rules["groups"][name]["tests"])
+        env = {**os.environ, "LANDING_FIRST_TEST": str(mark),
+               "LANDING_SLOW_FIRST": " ".join(slow)}
         code = subprocess.run(command, cwd=ROOT, env=env, check=False).returncode
         seconds = time.monotonic() - started
         slowest = (slowest_line(rules, seconds_per_file(report), ran,

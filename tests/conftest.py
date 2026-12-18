@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import os
 import shutil
 import subprocess
@@ -36,6 +37,30 @@ def pytest_runtest_logstart(nodeid, location):
                 handle.write(f"{time.time()} {os.environ.get('PYTEST_XDIST_WORKER_COUNT', '1')}")
         except FileExistsError:
             pass
+
+
+def pytest_collection_modifyitems(items):
+    """A landing run (tools/landing.py names the files of the slow groups) starts its slow tests
+    spread over the workers. xdist gives each worker one slice of equal size of the collection
+    and lets an idle one steal from the end of another's queue; with the slow tests where they
+    fall by the names of their files, one worker holds most of them and a play of twenty seconds
+    that is stolen late ends the run twenty seconds after the others have finished. Here each
+    slice starts with its share of the slow tests, the first of the list first."""
+    named = os.environ.get("LANDING_SLOW_FIRST", "").split()
+    rank = {path: number for number, path in enumerate(named)}
+
+    def slow_rank(item):
+        return rank.get(item.path.relative_to(ROOT).as_posix())
+
+    slow = sorted((item for item in items if slow_rank(item) is not None), key=slow_rank)
+    rest = iter([item for item in items if slow_rank(item) is None])
+    workers = int(os.environ.get("PYTEST_XDIST_WORKER_COUNT", "1"))
+    ordered, left = [], len(items)
+    for number in range(workers):
+        size, share = left // (workers - number), slow[number::workers]
+        left -= size
+        ordered += share + list(itertools.islice(rest, max(0, size - len(share))))
+    items[:] = [*ordered, *rest]
 
 
 def pytest_unconfigure():

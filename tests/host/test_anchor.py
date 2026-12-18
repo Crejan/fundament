@@ -37,7 +37,8 @@ class Anchor:
         self.misbehave()
         settings = tmp_path / "settings.json"
         settings.write_text(json.dumps({"interface": "wg0", "pool": POOL, "reserved": []}))
-        tools = {name: fundament_host.tool(self._stand_in(name), timeout=5)
+        # A hanging stand-in costs the whole timeout; a stand-in that answers takes milliseconds.
+        tools = {name: fundament_host.tool(self._stand_in(name), timeout=1)
                  for name in ("wg", "ip")}
         monkeypatch.setattr(anchor, "SETTINGS", str(settings))
         monkeypatch.setattr(anchor, "STATE_DIR", str(tmp_path))
