@@ -48,7 +48,7 @@ PROVIDER_FIELDS = {
     # hosted-dir: a hosted workspace directory, its LDAP and its id range; an external OIDC
     # issuer, with the vendor's group API where its ID token carries no groups.
     # google-sso: admin_email, the admin the people actions act as with the admin key;
-    # name_alias: every person also has the mail alias <given>.<family> at the base domain;
+    # name_alias: gone, refused with what holds now (a person's one address, never an alias);
     # shared_clients: one client certificate for each named set of hosts.
     "hosted-ldap": (("uri", "users", "groups", "id_range"),
                     ("admin_email", "name_alias", "shared_clients")),

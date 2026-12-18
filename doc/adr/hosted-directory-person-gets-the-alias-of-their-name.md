@@ -2,10 +2,12 @@
 id: hosted-directory-person-gets-the-alias-of-their-name
 title: A person on a hosted directory gets the mail alias given.family, set by the onboarding
 date: 2026-12-14
-status: proposed
+status: superseded
 ---
 
 # A person on a hosted directory gets the mail alias given.family, set by the onboarding
+
+Superseded on 2026-12-18 by [A person on a hosted directory has one address, given.family, and none with the login in it](hosted-directory-person-has-one-address.md): the operator's direction is that `<login>@<base domain>` goes away and `<given>.<family>@<base domain>` is the one address, not an alias beside it. The derivation of point 2 and the rule that two claims on one address are refused stay, in the new record.
 
 ## Context
 

@@ -166,9 +166,13 @@ def redundant_findings(site: Site) -> tuple[str, ...]:
                     and stated.value == derive(site, host) and stated.value != "":
                 out.append(redundant_line(f"host {host}", key.rpartition(".")[2], stated.value,
                                           "the captive portal's logout_return"))
+    from .hosted import derived_local, hosted_ldap
+
+    hosted = hosted_ldap(site) is not None
     for login, person in sorted(site.persons.items()):
-        if person.mail and _same(person.mail, f"{login}@{base}") \
+        local = derived_local(person) if hosted else login
+        if person.mail and local and _same(person.mail, f"{local}@{base}") \
                 and not _mail_is_required(site, person):
             out.append(redundant_line(f"persons.yml person {login}", "mail", person.mail,
-                                      "base_domain and the login"))
+                                      "base_domain and the " + ("names" if hosted else "login")))
     return tuple(out)

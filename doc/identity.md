@@ -384,8 +384,9 @@ own client (`google-api-python-client`, `google-auth`) with the provider's admin
 `site/provider/<hosted-ldap>/admin-key` (imported, optional) acting as its `admin_email`. The
 plugin `workspace_person` plans every step first; `--check` prints the plan and writes nothing.
 
-- **onboard** (`-e person=<login>`, a `persons.yml` row): creates the user with the primary mail
-  `<login>@<base domain>` (or the row's `mail` in that domain), the name, the one-time password
+- **onboard** (`-e person=<login>`, a `persons.yml` row): creates the user with the person's one
+  address `<given>.<family>@<base domain>` (or the row's `mail` in that domain; never one with the
+  login in it, [model/people.md#a-hosted-directory](model/people.md#a-hosted-directory)), the name, the one-time password
   from `person/<ref_entity(login)>/initial-password` (generated when absent; the provider asks for a new one
   at first sign-in; the run prints the route, `fundament secret get <ref> --print`). It
   allocates the uid: the user's own if it lies in the provider's `id_range`, else the row's pin
@@ -394,14 +395,19 @@ plugin `workspace_person` plans every step first; `--check` prints the plan and 
   `/home/<login>`, `/bin/bash`, primary) and `sshPublicKeys` exactly as the row lists them: this is
   the one way keys reach the provider. It adds the profile's groups (`<group>@<group domain>`).
   An existing user is updated, not recreated; a suspended one is refused before any write
-  (re-enabling a leaver is a decision taken by hand, as on the site's own directory). Where the provider states `name_alias`
-  ([model/people.md#a-hosted-directory](model/people.md#a-hosted-directory)) it also adds the alias
-  `<given>.<family>@<base domain>` (`users.aliases.insert`, with the `user` scope the action asks
-  for already) to a user whose record lacks it, so a user that exists gets it at the next
-  onboarding; a record that has it gets no line. It never removes an alias: a user's other aliases
-  are not the site's to know, and the address of a site's super admin can be one of them. Where
-  the provider answers that the alias is another user's or a group's, the plan fails before any
-  write and names the alias and its holder. Before any step is planned it asks the provider
+  (re-enabling a leaver is a decision taken by hand, as on the site's own directory). A user that
+  exists under `<login>@<base domain>`, the address of earlier releases, is not touched: the
+  onboarding writes no address of an existing account and removes no alias, ever. The plan stops
+  before any write, in the check run too, at an account that is still under that address (the
+  account is renamed at the provider by hand) and at an account under the new address that still
+  holds it as an alias (the alias is removed by hand); it never creates a second user for the
+  person. The operator's hand steps, with their order, are in
+  [operate/repin.md](operate/repin.md). What a rename changes in chat, the dashboards, the VPN
+  certificate and the signer, and the places where a login can still be seen, is in
+  [adr/hosted-directory-person-has-one-address.md](adr/hosted-directory-person-has-one-address.md).
+  The login on a host is the POSIX username (`posixUid` in Google's Secure LDAP, which
+  `ldap_client` reads; its `uid` follows the address), so a rename by hand changes no login.
+  Before any step is planned it asks the provider
   for each of those groups (`groups.get`); the check run and the real run both fail, before
   the first write, naming every group the provider does not have. Create each at the provider
   (the run does not), then run again.
@@ -412,8 +418,11 @@ plugin `workspace_person` plans every step first; `--check` prints the plan and 
   so a run that stops half way has taken the rights first. A user the provider does not know is
   no failure, and a run on a person already offboarded changes nothing. The sign-out is no read of
   the Directory API: it runs at every offboarding and is never counted as a change.
-  The alias `name_alias` set stays with the suspended account, so that the address is not free
-  for another person while the account exists; it is removed with the account.
+  The suspended account keeps its address, so that it is not free for another person while the
+  account exists. The user is found by the person's one address, else by `<login>@<base domain>`,
+  so a leaver whose account was never renamed is ended and not taken for nobody; a leaver whose row
+  is gone cannot be named (the address derives from the names), and the report says that step is by
+  hand: a hosted directory keeps a leaver's row.
   The check run and the real run refuse, before any write, the person whose account at the
   provider is the one the play acts as: `admin_email` is its primary address or one of its
   aliases. Suspending it would cut off every later onboarding, offboarding, status and VPN signing,

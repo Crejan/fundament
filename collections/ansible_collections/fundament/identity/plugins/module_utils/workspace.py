@@ -84,32 +84,46 @@ def absent_groups(svc: Any, addresses: list[str]) -> list[str]:
     return absent
 
 
-def alias_holder(svc: Any, alias: str) -> tuple[str, str] | None:
-    """(kind, address) of the user or group that has `alias` at the provider, None where nobody
-    has it. `users.get` and `groups.get` take any alias as the key, and answer with the one
-    record.
-
-    Google's reference for users.aliases.insert (developers.google.com/workspace/admin/
-    directory/reference/rest/v1/users.aliases/insert) and its guide (developers.google.com/
-    workspace/admin/directory/v1/guides/manage-user-aliases), read 2026-12-14, name the scope
-    `admin.directory.user` for the insert and a 201 for success, and say nothing of what is
-    answered for an alias another user or group has. So the plan asks first, and fails with the
-    alias and the status on any answer but a record or a 404. Not verified against Google."""
+def group_holder(svc: Any, address: str) -> str | None:
+    """The address of the group that has `address` at the provider, None where no group has it.
+    `groups.get` takes an alias as the key. The reference of groups.get (read 2026-12-18) does
+    not say what is answered for an address a user has; 404 is taken as "no group", and any other
+    status fails with the address and the status instead of a guess. Not verified against
+    Google."""
     from googleapiclient.errors import HttpError
 
-    def ask(call: Any) -> dict[str, Any] | None:
-        try:
-            return call.execute()
-        except HttpError as exc:
-            if _missing(exc):
-                return None
-            raise ValueError(f"cannot tell whether the alias {alias} is taken: the provider "
-                             f"answered status {exc.resp.status}") from exc
+    try:
+        found = svc.groups().get(groupKey=address).execute()
+    except HttpError as exc:
+        if _missing(exc):
+            return None
+        raise ValueError(f"cannot tell whether the address {address} is a group's: the provider "
+                         f"answered status {exc.resp.status}") from exc
+    return str(found.get("email") or address)
 
-    if (found := ask(svc.users().get(userKey=alias, projection="full"))) is not None:
-        return "user", str(found.get("primaryEmail") or alias)
-    if (found := ask(svc.groups().get(groupKey=alias))) is not None:
-        return "group", str(found.get("email") or alias)
+
+def _current(record: dict[str, Any], inputs: dict[str, Any]) -> str:
+    """The primary address the provider has the user under now."""
+    return str(record.get("primaryEmail") or inputs["primary_email"])
+
+
+def find_person(svc: Any, inputs: dict[str, Any]) -> dict[str, Any] | None:
+    """The person's user at the provider, by their address, else by `<login>@<base domain>`,
+    the address an earlier version gave every person and the onboarding removes: an account not
+    renamed yet answers to it alone, and a leaver whose account is not renamed must not be taken
+    for no one. Whatever answers must be the person's own: a user that has the address as an
+    alias of another account fails with both."""
+    email, legacy = inputs["primary_email"], inputs["legacy_address"]
+    for key in (email, legacy):
+        record = user(svc, key)
+        if record is None:
+            continue
+        primary = _current(record, inputs)
+        if primary.lower() not in (email.lower(), legacy.lower()):
+            raise ValueError(f"the address {key} is an alias of the user {primary} at the "
+                             f"provider, who is not {inputs['login']}'s account: free the address "
+                             "at the provider, then run again")
+        return record
     return None
 
 
@@ -131,9 +145,10 @@ def member_of(svc: Any, inputs: dict[str, Any]) -> list[str]:
     Google."""
     from googleapiclient.errors import HttpError
 
-    email = inputs["primary_email"]
-    if user(svc, email) is None:
-        raise ValueError(f"no user {email} at the provider")
+    record = find_person(svc, inputs)
+    if record is None:
+        raise ValueError(f"no user {inputs['primary_email']} at the provider")
+    email = _current(record, inputs)
     member = []
     for group, address in inputs["groups"].items():
         try:
@@ -166,42 +181,47 @@ def next_uid(used: set[int], first: int, last: int, retired: list[int]) -> int:
     return uid
 
 
-def alias_to_set(svc: Any, inputs: dict[str, Any], record: dict[str, Any] | None) -> str | None:
-    """The alias the person lacks, None where the record has it or the site states none. It
-    never reads the user's other aliases as anything to remove: a site's super admin address can
-    be one of them. An alias another user or group has fails the plan, before any write."""
-    alias = inputs.get("alias")
-    if not alias:
-        return None
-    mine = record or {}
-    have = {a.lower() for a in (mine.get("aliases") or []) + (mine.get("nonEditableAliases") or [])}
-    if alias.lower() in have:
-        return None
-    holder = alias_holder(svc, alias)
-    if holder is not None and holder[1].lower() == inputs["primary_email"].lower():
-        return None
-    if holder is not None:
-        raise ValueError(f"the alias {alias} is the {holder[0]} {holder[1]}'s at the provider: "
-                         "state another for the person with alias: in persons.yml, or free "
-                         "this one at the provider, then run again")
-    return str(alias)
+def _held(record: dict[str, Any]) -> set[str]:
+    return {a.lower() for a in (record.get("aliases") or []) + (record.get("nonEditableAliases")
+                                                                 or [])}
 
 
 def onboard_plan(svc: Any, inputs: dict[str, Any]) -> tuple[list[str], dict[str, Any]]:
-    """(the steps, what apply needs): create or update the user, its POSIX account and keys,
-    its groups."""
-    email = inputs["primary_email"]
+    """(the steps, what apply needs): create the user at the person's one address, its POSIX
+    account and keys, its groups.
+
+    The onboarding never writes an address of an existing account and never removes an alias:
+    an account that is still under `<login>@<base domain>`, or holds it as an alias, is renamed
+    at the provider by hand, and the plan stops here, before any write, and says so (the record
+    doc/adr/hosted-directory-person-has-one-address.md)."""
+    email, legacy = inputs["primary_email"], inputs["legacy_address"]
     if absent := absent_groups(svc, list(inputs["groups"])):
         raise ValueError("the provider has no group " + ", ".join(absent)
                          + ": create each at the provider, then run again")
-    record = user(svc, email)
+    record = find_person(svc, inputs)
     if record and record.get("suspended"):
         # Memberships and keys alone give a host login back (access ends by membership and
         # key, not by suspension), so a leaver is never half-returned: same rule as the
         # directory's entry.
-        raise ValueError(f"{email} is suspended at the provider; re-enabling a leaver is a "
-                         "decision taken by hand: unsuspend the user in the admin console, "
-                         "then run again")
+        raise ValueError(f"{_current(record, inputs)} is suspended at the provider; re-enabling a "
+                         "leaver is a decision taken by hand: unsuspend the user in the admin "
+                         "console, then run again")
+    if record is not None:
+        current = _current(record, inputs)
+        if current.lower() != email.lower():
+            raise ValueError(f"the account of {inputs['login']} is still {current} at the "
+                             f"provider: rename it to {email} there by hand (Admin console, the "
+                             f"user, rename), remove the alias {current} the rename leaves, then "
+                             "run again. The onboarding writes no address of an existing "
+                             "account and creates no second user for the person")
+        if legacy.lower() in _held(record):
+            raise ValueError(f"{email} still holds the alias {legacy} at the provider: remove it "
+                             "there by hand (Admin console, the user, alternate email "
+                             "addresses), then run again. The onboarding removes no alias")
+    elif (group := group_holder(svc, email)) is not None:
+        raise ValueError(f"the address {email} is the group {group}'s at the provider: state "
+                         f"another for {inputs['login']} with mail: in persons.yml, or free "
+                         "this one at the provider, then run again")
     steps: list[str] = []
     account = posix(record or {})
     first, last = inputs["id_range"]
@@ -234,12 +254,8 @@ def onboard_plan(svc: Any, inputs: dict[str, Any]) -> tuple[list[str], dict[str,
             continue
         groups.append(group)
         steps.append(f"add {email} to {group}")
-    update = bool(steps) and record is not None
-    alias = alias_to_set(svc, inputs, record)
-    if alias:
-        steps.append(f"add the alias {alias} to {email}")
     return steps, {"create": record is None, "uid": uid, "posix": posix_row, "keys": keys,
-                   "groups": groups, "update": update, "alias": alias}
+                   "groups": groups, "update": bool(steps) and record is not None}
 
 
 def onboard_apply(svc: Any, inputs: dict[str, Any], plan: dict[str, Any],
@@ -253,8 +269,6 @@ def onboard_apply(svc: Any, inputs: dict[str, Any], plan: dict[str, Any],
             "password": password, "changePasswordAtNextLogin": True, **body}).execute()
     elif plan["update"]:
         svc.users().update(userKey=email, body=body).execute()
-    if plan["alias"]:
-        svc.users().aliases().insert(userKey=email, body={"alias": plan["alias"]}).execute()
     for group in plan["groups"]:
         svc.members().insert(groupKey=group, body={"email": email, "role": "MEMBER"}).execute()
 
@@ -280,11 +294,11 @@ def offboard_plan(svc: Any, inputs: dict[str, Any]) -> tuple[list[str], dict[str
     the sign-out. A person the provider does not know has nothing to end. The
     sign-out is no read of the API, so it is always planned for a known user and never counts as
     a change."""
-    email = inputs["primary_email"]
-    record = user(svc, email)
+    record = find_person(svc, inputs)
     if record is None:
         return [], {"known": False, "groups": [], "keys": False, "suspend": False,
                     "changed": False}
+    email = _current(record, inputs)
     if acts_as(record, inputs["admin_email"]):
         raise ValueError(
             f"{email} is the account the provider is administered as (admin_email "
@@ -300,17 +314,18 @@ def offboard_plan(svc: Any, inputs: dict[str, Any]) -> tuple[list[str], dict[str
     steps += [f"suspend {email}"] if suspend else []
     changed = bool(steps)
     steps.append(f"sign {email} out of every session")
-    return steps, {"known": True, "groups": groups, "keys": keys, "suspend": suspend,
-                   "changed": changed}
+    return steps, {"known": True, "email": email, "groups": groups, "keys": keys,
+                   "suspend": suspend, "changed": changed}
 
 
 def status_answer(svc: Any, inputs: dict[str, Any]) -> dict[str, list[str]]:
     """What the person still holds at the provider, from reads alone. A sign-in session is no
     read of the Directory API, so it is said and not counted."""
-    email = inputs["primary_email"]
-    record = user(svc, email)
+    record = find_person(svc, inputs)
     if record is None:
-        return {"held": [], "notes": [f"no user {email} at the provider"], "groups": []}
+        return {"held": [], "notes": [f"no user {inputs['primary_email']} at the provider"],
+                "groups": []}
+    email = _current(record, inputs)
     groups = sorted(g["email"] for g in _pages(svc.groups().list, "groups", userKey=email,
                                                maxResults=_PAGE))
     keys = record.get("sshPublicKeys") or []
@@ -330,7 +345,7 @@ def status_answer(svc: Any, inputs: dict[str, Any]) -> dict[str, list[str]]:
 def offboard_apply(svc: Any, inputs: dict[str, Any], plan: dict[str, Any]) -> None:
     if not plan["known"]:
         return
-    email = inputs["primary_email"]
+    email = plan["email"]
     for group in plan["groups"]:
         svc.members().delete(groupKey=group, memberKey=email).execute()
     if plan["keys"]:

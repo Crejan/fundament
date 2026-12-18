@@ -167,10 +167,11 @@ def test_a_membership_question_that_was_not_answered_never_yields_a_certificate_
     called = run.top / "signed"
     code, out, _ = run(
         "example-hosted", "network.vpn_sign", "-e", "person=ann", "-e", "csr=eA==",
-        "-e", "names=ann@example.org", edit=hosted(mode, signer=called), held=key(mode),
+        "-e", "names=ann.sample@example.org", edit=hosted(mode, signer=called), held=key(mode),
         real_directory=True)
     if mode == "yes":
-        assert code == 0 and called.read_text().split()[-2:] == ["ann", "ann@example.org"], out
+        assert code == 0, out
+        assert called.read_text().split()[-2:] == ["ann", "ann.sample@example.org"], out
     else:
         why = "Refuse a name the memberships do not admit" if mode == "no" else WHY[mode]
         assert code != 0 and not called.exists() and why in out, out

@@ -84,7 +84,8 @@ class Directory:
         return Members()
 
 
-INPUTS = {"primary_email": "carol@example.org", "admin_email": "admin@example.org"}
+INPUTS = {"login": "carol", "primary_email": "carol.example@example.org",
+          "legacy_address": "carol@example.org", "admin_email": "admin@example.org"}
 
 
 def offboard(svc: Directory) -> bool:
@@ -138,7 +139,10 @@ class Recorder:
     def __getattr__(self, resource: str):
         return Chain(self, [resource])
 
-    def answer(self, name: str, _kwargs: dict) -> dict:
+    def answer(self, name: str, kwargs: dict) -> dict:
+        if name == "groups.get" and kwargs["groupKey"] in {"carol.example@example.org",
+                                                           "carol@example.org"}:
+            raise HttpError(SimpleNamespace(status=404, reason="Not Found"), b"")
         if name == "users.get":
             if self.record is None:
                 raise HttpError(SimpleNamespace(status=404, reason="Not Found"), b"")
@@ -155,10 +159,6 @@ PERSON = {**INPUTS, "login": "carol", "given": "Carol", "family": "Example", "ke
 def onboard(svc: Recorder) -> None:
     _steps, plan = workspace.onboard_plan(svc, PERSON)
     workspace.onboard_apply(svc, PERSON, plan, "x")
-    # The alias is asked for and set at a provider that has no such address yet.
-    aliased = Hosted({"carol@example.org": {"primaryEmail": "carol@example.org"}})
-    run_onboarding(aliased, {**PERSON, "groups": [], "alias": "carol.example@example.org"})
-    svc.calls |= aliased.calls
 
 
 ACTIONS = {
@@ -264,153 +264,138 @@ def test_a_person_in_none_of_the_groups_gets_an_add_line_for_each(record):
     svc = Provider(record, have={"g1", "g2"})
     steps, plan = workspace.onboard_plan(svc, {**PERSON, "groups": ["g1", "g2"]})
     assert [s for s in steps if s.startswith("add")] == [
-        "add carol@example.org to g1", "add carol@example.org to g2"]
+        "add carol.example@example.org to g1", "add carol.example@example.org to g2"]
     assert plan["groups"] == ["g1", "g2"]
 
 
-@pytest.mark.parametrize("record", [
-    {"primaryEmail": "admin@example.org"},
-    {"primaryEmail": "Admin@Example.org"},
-    {"primaryEmail": "carol@example.org", "aliases": ["admin@example.org"]},
-    {"primaryEmail": "carol@example.org", "nonEditableAliases": ["admin@example.org"]},
+@pytest.mark.parametrize("record,admin", [
+    ({"primaryEmail": "carol.example@example.org"}, "carol.example@example.org"),
+    ({"primaryEmail": "Carol.Example@Example.org"}, "carol.example@example.org"),
+    ({"primaryEmail": "carol.example@example.org", "aliases": ["admin@example.org"]},
+     "admin@example.org"),
+    ({"primaryEmail": "carol.example@example.org", "nonEditableAliases": ["admin@example.org"]},
+     "admin@example.org"),
 ])
-def test_an_offboarding_refuses_the_account_the_provider_is_administered_as(record):
+def test_an_offboarding_refuses_the_account_the_provider_is_administered_as(record, admin):
     svc = Provider(record, have=set())
-    with pytest.raises(ValueError, match="admin@example.org.*another account.*super admin"):
-        _steps, plan = workspace.offboard_plan(svc, INPUTS)
-        workspace.offboard_apply(svc, INPUTS, plan)
+    inputs = {**INPUTS, "admin_email": admin}
+    with pytest.raises(ValueError, match=f"{admin}.*another account.*super admin"):
+        _steps, plan = workspace.offboard_plan(svc, inputs)
+        workspace.offboard_apply(svc, inputs, plan)
     assert svc.writes == set() and "users.signOut" not in svc.calls
 
 
 def test_the_offboarding_of_another_person_is_as_before():
-    svc = Provider({"primaryEmail": "carol@example.org", "aliases": ["c@example.org"],
+    svc = Provider({"primaryEmail": "carol.example@example.org", "aliases": ["c@example.org"],
                     "isAdmin": True}, have=set())
     steps, plan = workspace.offboard_plan(svc, INPUTS)
-    assert steps[-2:] == ["suspend carol@example.org",
-                          "sign carol@example.org out of every session"]
+    assert steps[-2:] == ["suspend carol.example@example.org",
+                          "sign carol.example@example.org out of every session"]
     assert plan["suspend"]
 
 
 class Hosted(Recorder):
-    """A provider with users (each with the aliases it has) and groups, answering the calls an
-    onboarding makes and noting the writes in order. `refuse` makes the named call fail with
-    that status."""
+    """A provider as Google's pages say it behaves (read 2026-12-18): a user answers to its
+    primary address, to each alias and to its id; a rename in the console keeps the old address
+    as an alias. Notes each write in order. `refuse` makes the named call fail with that
+    status."""
 
     def __init__(self, users: dict[str, dict], groups: tuple[str, ...] = (),
                  refuse: dict[str, int] | None = None) -> None:
         super().__init__(None)
-        self.accounts, self.known_groups, self.refuse = users, set(groups), refuse or {}
+        self.accounts = {n: {"id": f"id-{n}", "aliases": [], **u} for n, u in users.items()}
+        self.known_groups, self.refuse = set(groups), refuse or {}
         self.writes: list[str] = []
 
     def find(self, key: str) -> dict | None:
         key = key.lower()
         return next((u for u in self.accounts.values()
-                     if key in {u["primaryEmail"].lower(), *map(str.lower, u.get("aliases", []))}),
-                    None)
+                     if key in {u["primaryEmail"].lower(), u["id"].lower(),
+                                *map(str.lower, u.get("aliases", []))}), None)
 
     def answer(self, name: str, kwargs: dict) -> dict:
         if name in self.refuse:
             raise HttpError(SimpleNamespace(status=self.refuse[name], reason="x"), b"")
+        gone = HttpError(SimpleNamespace(status=404, reason="Not Found"), b"")
         if name == "users.get":
             if (user := self.find(kwargs["userKey"])) is None:
-                raise HttpError(SimpleNamespace(status=404, reason="Not Found"), b"")
+                raise gone
             return user
         if name == "groups.get":
             if kwargs["groupKey"] not in self.known_groups:
-                raise HttpError(SimpleNamespace(status=404, reason="Not Found"), b"")
+                raise gone
             return {"email": kwargs["groupKey"]}
         if name == "users.insert":
-            self.writes.append(name)
+            self.writes.append(f"users.insert {kwargs['body']['primaryEmail']}")
             email = kwargs["body"]["primaryEmail"]
-            self.accounts[email] = {"primaryEmail": email, "aliases": []}
-        elif name == "users.aliases.insert":
-            self.writes.append(f"{name} {kwargs['body']['alias']}")
-            self.find(kwargs["userKey"]).setdefault("aliases", []).append(kwargs["body"]["alias"])
-        elif name in ("users.update", "members.insert", "users.aliases.delete"):
+            self.accounts[email] = {"primaryEmail": email, "aliases": [], "id": f"id-{email}"}
+        elif name in ("users.update", "members.insert"):
             self.writes.append(name)
         return {"users.list": {"users": []}, "members.hasMember": {"isMember": False}
                 }.get(name, {})
 
 
-ALIASED = {**PERSON, "groups": [], "alias": "carol.example@example.org"}
-ADD = "add the alias carol.example@example.org to carol@example.org"
-
-
-def run_onboarding(svc: Hosted, inputs: dict = ALIASED) -> list[str]:
-    steps, plan = workspace.onboard_plan(svc, inputs)
+def run_onboarding(svc: Hosted, inputs: dict = PERSON) -> list[str]:
+    steps, plan = workspace.onboard_plan(svc, {**inputs, "groups": inputs.get("groups", [])})
     workspace.onboard_apply(svc, inputs, plan, "x")
     return steps
 
 
-@pytest.mark.parametrize("have", [
-    None,
-    {"primaryEmail": "carol@example.org", "aliases": ["other@example.org", "admin@example.org"],
-     "nonEditableAliases": ["carol@other.example"], "sshPublicKeys": [{"key": "k"}],
-     "posixAccounts": [{"username": "carol", "uid": "10000", "primary": True}]},
-], ids=["no user yet", "a user with other aliases"])
-def test_a_person_on_a_hosted_directory_gets_the_alias_of_their_name(have):
-    svc = Hosted({"carol@example.org": have} if have else {})
-    assert ADD in run_onboarding(svc)
-    assert svc.writes[-1] == "users.aliases.insert carol.example@example.org"
-    mine = svc.accounts["carol@example.org"].get("aliases")
-    assert "carol.example@example.org" in mine
-    # What else the account has is not the site's to remove.
-    assert {"other@example.org", "admin@example.org"} <= set(mine) or have is None
-    assert "users.aliases.delete" not in svc.calls
-    # The next onboarding finds it there and says nothing.
-    svc.writes.clear()
-    assert ADD not in run_onboarding(svc)
-    assert not any(w.startswith("users.aliases") for w in svc.writes)
+OLD = "carol@example.org"
+NEW = "carol.example@example.org"
+LEFT = {"keys": ["k"], "groups": []}
+HAS = {"sshPublicKeys": [{"key": "k"}],
+       "posixAccounts": [{"username": "carol", "uid": "10000", "primary": True}]}
 
 
-def test_a_person_with_the_alias_gets_no_line_and_no_write():
-    have = {"primaryEmail": "carol@example.org", "aliases": ["Carol.Example@Example.org", "x@y.z"],
-            "sshPublicKeys": [{"key": "k"}],
-            "posixAccounts": [{"username": "carol", "uid": "10000", "primary": True}]}
-    svc = Hosted({"carol@example.org": have})
-    assert run_onboarding(svc) == [] and svc.writes == []
-    assert have["aliases"] == ["Carol.Example@Example.org", "x@y.z"]
-
-
-def test_a_site_without_the_alias_asks_the_provider_for_none():
+def test_a_new_user_is_created_with_the_address_and_no_alias():
     svc = Hosted({})
-    run_onboarding(svc, {**ALIASED, "alias": None})
-    assert not any(c.startswith("users.aliases") for c in svc.calls)
+    steps = run_onboarding(svc, {**PERSON, **LEFT})
+    assert steps == ["create user carol.example@example.org with uid 10000"]
+    assert svc.writes == [f"users.insert {NEW}"]
+    assert svc.find(NEW)["aliases"] == [] and not any(c.startswith("users.aliases")
+                                                      for c in svc.calls)
 
 
-@pytest.mark.parametrize("holder,named", [
-    ({"someone@example.org": {"primaryEmail": "someone@example.org",
-                              "aliases": ["carol.example@example.org"]}},
-     "user someone@example.org"),
-    ({"carol.example@example.org": {"primaryEmail": "carol.example@example.org"}},
-     "user carol.example@example.org"),
+@pytest.mark.parametrize("users,why", [
+    ({OLD: {"primaryEmail": OLD, **HAS}}, f"is still {OLD} at the provider: rename it to {NEW}"),
+    ({OLD: {"primaryEmail": OLD, "aliases": [NEW], **HAS}}, f"is still {OLD} at the provider"),
+    ({NEW: {"primaryEmail": NEW, "aliases": [OLD, "admin@example.org"], **HAS}},
+     f"still holds the alias {OLD}"),
 ])
-def test_an_alias_another_user_has_fails_the_plan_before_any_write(holder, named):
-    svc = Hosted(holder)
-    with pytest.raises(ValueError, match=r"alias carol\.example@example\.org is the " + named):
-        run_onboarding(svc)
+def test_onboarding_never_writes_an_address_with_a_login_and_stops_at_an_account_that_has_one(
+        users, why):
+    svc = Hosted(users)
+    with pytest.raises(ValueError, match=why):
+        run_onboarding(svc, {**PERSON, **LEFT})
+    assert svc.writes == [] and not any(c in ("users.aliases.delete", "users.insert")
+                                        for c in svc.calls)
+    # What the operator did by hand is then accepted: nothing left to stop at, nothing to do.
+    renamed = {NEW: {"primaryEmail": NEW, "aliases": ["admin@example.org"], **HAS}}
+    assert run_onboarding(Hosted(renamed), {**PERSON, **LEFT}) == []
+
+
+@pytest.mark.parametrize("users,groups,why", [
+    ({"someone@example.org": {"primaryEmail": "someone@example.org", "aliases": [NEW]}}, (),
+     "alias of the user someone@example.org"),
+    ({}, (NEW,), f"is the group {NEW}'s"),
+])
+def test_an_address_that_is_not_the_persons_fails_the_plan_before_any_write(users, groups, why):
+    svc = Hosted(users, groups=groups)
+    with pytest.raises(ValueError, match=why):
+        run_onboarding(svc, {**PERSON, **LEFT})
     assert svc.writes == []
 
 
-def test_an_alias_a_group_has_fails_the_plan_before_any_write():
-    svc = Hosted({}, groups=("carol.example@example.org",))
-    with pytest.raises(ValueError, match="alias carol.example@example.org is the group"):
-        run_onboarding(svc)
-    assert svc.writes == []
-
-
-@pytest.mark.parametrize("call", ["users.get", "groups.get"])
-def test_an_answer_that_says_nothing_of_the_alias_fails_with_its_status(call):
-    svc = Hosted({}, refuse={call: 403})
-    with pytest.raises((ValueError, HttpError)) as refusal:
-        run_onboarding(svc)
-    assert svc.writes == []
-    if isinstance(refusal.value, ValueError):
-        assert "carol.example@example.org" in str(refusal.value) and "403" in str(refusal.value)
+def test_a_leaver_whose_account_is_not_renamed_is_found_by_the_address_of_their_login():
+    svc = Hosted({OLD: {"primaryEmail": OLD, "sshPublicKeys": [{"key": "k"}]}})
+    steps, plan = workspace.offboard_plan(svc, INPUTS)
+    assert plan["known"] and f"suspend {OLD}" in steps
+    assert workspace.status_answer(svc, INPUTS)["held"][0] == f"an active user {OLD}"
 
 
 def test_a_group_the_provider_does_not_have_fails_the_membership_read_with_its_address():
-    svc = Hosted({"carol@example.org": {"primaryEmail": "carol@example.org"}},
+    svc = Hosted({"carol.example@example.org": {"primaryEmail": "carol.example@example.org"}},
                  refuse={"members.hasMember": 404})
     with pytest.raises(ValueError, match="group g1"):
-        workspace.member_of(svc, {"primary_email": "carol@example.org", "groups": {"a": "g1"}})
+        workspace.member_of(svc, {**INPUTS, "groups": {"a": "g1"}})

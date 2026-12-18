@@ -1,6 +1,7 @@
 ---
 # The person's user and sessions at the dashboards server, through the admin API on the host as
-# grafana_revoke reads it: the user by mail (a google sign-in's login), else by login, then its
+# grafana_revoke reads it: the user by mail (a google sign-in's login), else by the mail of an
+# earlier version (a user made before the rename carries it), else by login, then its
 # sessions. The server cannot disable a user that signs in through the IdP, so an enabled user
 # is said in the notes and only a session is held.
 # The offboarding (`leaver_end`) ends the sessions first with grafana_revoke.yml, which records a
@@ -9,7 +10,7 @@
   ansible.builtin.include_tasks: ../grafana_revoke.yml
   vars:
     revoke: {login: "{{ ask.login }}", mail: "{{ ask.mail }}", service: "{{ ask.service }}",
-             port: "{{ ask.port }}"}
+             port: "{{ ask.port }}", legacy_mail: "{{ ask.legacy_mail | default(ask.mail) }}"}
   when: leaver_end | default(false)
 
 - name: Fail where the sessions are not ended
@@ -24,7 +25,7 @@
     url_password: "{{ lookup('fundament.core.secret', 'service/' ~ ask.service ~ '/admin-password') }}"
     force_basic_auth: true
     status_code: [200, 404]
-  loop: ["{{ ask.mail }}", "{{ ask.login }}"]
+  loop: ["{{ ask.mail }}", "{{ ask.legacy_mail | default(ask.mail) }}", "{{ ask.login }}"]
   register: leaver_dashboards_lookup
   no_log: true
   check_mode: false

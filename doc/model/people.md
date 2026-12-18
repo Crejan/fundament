@@ -74,17 +74,20 @@ Kerberos, no HBAC and no sync job.
   directory ([storage.md#homes](storage.md#homes)), a profile and its deliveries: a person
   only at the provider logs in and has neither. A row needs `given` and `family`, `keys` for
   `identity.onboard` to write, and `mail` where a delivery addresses persons by one or the
-  primary address is one of the base domain other than `<login>@<base domain>`.
-- The provider may state `name_alias: true` (needs `admin_email`): every person also has the mail
-  alias `<given>.<family>@<base domain>`, which `identity.onboard` sets
-  ([../identity.md#people-on-a-hosted-directory](../identity.md#people-on-a-hosted-directory)).
-  The load derives it from the row's names: lower case, `ae oe ue ss` for the umlauts and the
-  sharp s, any other mark dropped, an apostrophe dropped, a run of white space one `-`, a hyphen
-  kept; each name holds `a-z`, `0-9` and `-` only. A name outside that, or a second claim on the
-  address (another person's alias or address, a group's address at the provider, `admin_email`),
-  is refused naming the row. The row's `alias` states the local part itself and settles it. The
-  alias is not a sign-in address: it is no part of `person_addresses`, and a sign-in by it is not
-  mapped to the row. Without `name_alias` a row's `alias` is refused.
+  primary address is one of the base domain other than the derived one.
+- A person's one address at the provider is `<given>.<family>@<base domain>`, derived from the
+  row's names and set by `identity.onboard`
+  ([../identity.md#people-on-a-hosted-directory](../identity.md#people-on-a-hosted-directory)): lower
+  case, `ae oe ue ss` for the umlauts and the sharp s, any other mark dropped, an apostrophe
+  dropped, a run of white space one `-`, a hyphen kept between two other characters; each name
+  holds `a-z`, `0-9` and `-` only. A row's `mail` in the base domain states the address in full
+  where that does not serve (two persons of one name, a letter that does not decompose). There is
+  no alias and no `<login>@<base domain>`: the load refuses a name that gives no clean address, a
+  second claim on an address (another person's, a group's at the provider, `admin_email`), and any
+  address of the base domain whose local part is the login of a person of the site, a person who
+  has left included, so that logins are not public. The row key `alias` and the provider option
+  `name_alias` of earlier releases are refused with what holds now. The address is what a sign-in
+  reports, so it is what `person_addresses` maps back to the row.
 - `identity.yml` `groups` name the provider's groups by their LDAP `cn`, with `gid` as
   the provider holds it (a pin inside the range); `access` and `grants` work as on a
   directory site, enforced by SSSD's access provider and one sudoers drop-in. A group
@@ -175,8 +178,8 @@ uid a certificate names.
 - Where a token or the provider names a person by mail (the VPN signer's login provisioner,
   the hosted directory's onboarding), the model maps the address
   back to the row's key. One address is therefore one row: two persons whose address
-  (`mail`, else `<login>@<base domain>`, and on a hosted directory the primary address)
-  is one are refused at load (`load_identity.person_addresses`).
+  (`mail`, else `<login>@<base domain>`; on a hosted directory the one address, never
+  `<login>@<base domain>`) is one are refused at load (`load_identity.person_addresses`).
 - A person's login is never a system login: not root nor another login, group or prefix
   of the targeted distributions, not an account or command account any catalogue entry
   declares (whether or not the site activates it), and not a user the product's roles
@@ -567,7 +570,7 @@ the memberships. One membership home per backend, as for persons.
 **Who gets a certificate** (`fundament_model.vpn`). A segment *takes certificates* when it
 names `members` and is gatewayed on an `ipsec` interface of an appliance, whoever configures
 that appliance's IPsec. A person's certificate is for segments: it carries the person's mail
-(else `<login>@<base domain>`) and, for every segment that admits them, the identity
+(else `<login>@<base domain>`; on a hosted directory the person's one address) and, for every segment that admits them, the identity
 `<login>@<segment>.vpn.<base domain>`. A segment admits an enabled person of `persons.yml` who
 is, now, in its members group or in a role that [holds](groups.md#what-a-role-holds) it:
 

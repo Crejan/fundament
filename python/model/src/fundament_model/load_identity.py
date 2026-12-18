@@ -52,7 +52,7 @@ from .entities import (
     Site,
 )
 from .entitlements import site_entitlements_of
-from .hosted import HOSTED_LDAP, alias_problems, hosted_ldap, primary_mail
+from .hosted import HOSTED_LDAP, address_problems, hosted_ldap
 from .params import parse_specs
 from .people import (
     DEFAULT_SHELL,
@@ -496,6 +496,10 @@ def persons_of(c: Check, data: Any) -> dict[str, Person]:
             continue
         if not c.mapping(raw, where, ("given", "family"), PERSON_KEYS):
             continue
+        if "alias" in raw:
+            c.add(f"{where}: alias is gone: a person on a hosted directory has the one address "
+                  "<given>.<family>@<base domain>; state mail: with the address in full where "
+                  "the names do not give it, and drop alias")
         given = c.text(raw, "given", where) or ""
         family = c.text(raw, "family", where) or ""
         enabled = c.flag(raw, "enabled", where, default=True)
@@ -522,8 +526,7 @@ def persons_of(c: Check, data: Any) -> dict[str, Person]:
             approval_keys=_approval_keys(c, raw.get("approval_keys"), where),
             note=c.text(raw, "note", where, default=None),
             mac_backup=_mac_backup(c, raw.get("mac_backup"), where) if "mac_backup" in raw
-            else None,
-            alias=c.text(raw, "alias", where, default=None))
+            else None)
     return out
 
 
@@ -739,7 +742,7 @@ def check_identity(site: Site, backend: str) -> list[str]:
                 problems.append(f"{kind} {login}: {other} has the same secret refs "
                                 f"({kind}/{ref_entity(login)}/...); rename one")
     problems += _one_address_one_login(site)
-    problems += alias_problems(site)
+    problems += address_problems(site)
     # Files on a shared pool belong to a number: one uid, one login, persons and accounts.
     uids: dict[int, str] = {}
     for kind, name, uid in [("person", p.login, p.uid) for p in site.persons.values()] + [
@@ -902,10 +905,15 @@ def product_accounts(site: Site) -> dict[str, str]:
 
 def person_addresses(site: Site, login: str) -> set[str]:
     """The addresses a sign-in or the provider finds the person by: the VPN signer's
-    (`people.vpn_identity`) and the hosted directory's primary one (`hosted.primary_mail`)."""
+    (`vpn.vpn_mail`). On a hosted directory that is the one address (`hosted.address_of`) and
+    the row's `mail`; `<login>@<base domain>` is no address there. Elsewhere it is the row's
+    `mail` or `<login>@<base domain>`, a name in a certificate where no mailbox lies behind it."""
+    from .hosted import address_of
+
     person = site.persons[login]
-    return {(person.mail or f"{login}@{site.info.base_domain}").lower(),
-            primary_mail(site, login).lower()}
+    if hosted_ldap(site) is None:
+        return {(person.mail or f"{login}@{site.info.base_domain}").lower()}
+    return {a.lower() for a in (person.mail, address_of(site, person)) if a}
 
 
 def _one_address_one_login(site: Site) -> list[str]:

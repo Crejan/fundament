@@ -18,7 +18,7 @@ from cryptography import x509
 
 from .entities import Person, Site
 from .errors import ModelError
-from .hosted import admin_key_ref, group_mail, hosted_ldap, primary_mail
+from .hosted import admin_key_ref, group_mail, hosted_ldap, legacy_address, primary_mail
 from .people import backend, converged, directory_services, realm, standing_groups
 from .query import public_names, services_on
 from .resolve import router, site_addresses
@@ -54,6 +54,11 @@ def identity(site: Site, login: str, segment: str) -> str:
 
 
 def vpn_mail(site: Site, person: Person) -> str:
+    """The mail name of a person's VPN certificate, which is the address a sign-in at the
+    signer reports. On a hosted directory it is the person's one address; elsewhere the row's
+    `mail`, else `<login>@<base domain>`, a name in a certificate with no mailbox behind it."""
+    if hosted_ldap(site) is not None:
+        return primary_mail(site, person.login)
     return person.mail or f"{person.login}@{site.info.base_domain}"
 
 
@@ -260,7 +265,8 @@ def hosted_ask(site: Site, login: str) -> dict[str, Any]:
         raise ModelError([f"site {site.info.name}: the memberships are read at the hosted "
                           "directory as an admin; its provider states admin_email"])
     return {"key_ref": admin_key_ref(hosted.name), "admin_email": hosted.admin_email,
-            "primary_email": primary_mail(site, login),
+            "primary_email": primary_mail(site, login), "login": login,
+            "legacy_address": legacy_address(site, login),
             "groups": {g: group_mail(site, g) for g in asked_groups(site)}}
 
 
@@ -280,10 +286,14 @@ def appliances(site: Site) -> list[dict[str, Any]]:
 
 def peer_identities(site: Site, login: str) -> list[str]:
     """Every identity a client of the person may have authenticated with: one per segment that
-    takes certificates, and the mail. A login without a row has the default mail."""
+    takes certificates, and the mail. A login without a row has the default mail. On a hosted
+    directory a certificate issued before the rename still carries `<login>@<base domain>`
+    until it renews, so that name is one too: it finds the certificate, it names no mailbox."""
     person = site.persons.get(login)
-    mail = vpn_mail(site, person) if person else f"{login}@{site.info.base_domain}"
-    return [*(identity(site, login, s) for s in certificate_segments(site)), mail]
+    default = f"{login}@{site.info.base_domain}"
+    mail = vpn_mail(site, person) if person else default
+    mails = [mail] + ([default] if person and hosted_ldap(site) is not None else [])
+    return [*(identity(site, login, s) for s in certificate_segments(site)), *mails]
 
 
 def list_ask(site: Site, logins: Collection[str]) -> dict[str, Any]:

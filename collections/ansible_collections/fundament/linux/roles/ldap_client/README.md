@@ -21,7 +21,11 @@ Inputs, bound by `bind_ldap_client`: URI, search bases, id range, the slot
 `ldap_client_mkhomedir` (false where a class of the host mounts a share at /home);
 `ldap_client_offline_days` (default 30), `ldap_client_cache_timeout` (default 600).
 
-Traps: the vendor's example sets `ldap_tls_reqcert = never`; here the server is verified.
+Traps: the vendor's example sets `ldap_tls_reqcert = never`; here the server is verified. The login is
+read from `posixUid`, the POSIX username, never from `uid`, which in Google's schema is the local
+part of the person's primary address: a rename of an address must not rename a login. Whether the
+provider answers a search filtered on `posixUid` is not stated by its pages; a host that cannot look a
+user up by name after a converge says so.
 An empty access list denies (simple with no rule admits all). Group lookups need the
 client's "read group information" permission, logins "verify user credentials" in every
 unit read access covers, and changes there take up to a day. Groups without a POSIX gid

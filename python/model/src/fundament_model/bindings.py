@@ -3072,7 +3072,9 @@ def _place_logins(site: Site) -> list[dict[str, str]]:
     """Where an issuer's token carries no login: the addresses the model decides, each with
     the login it stands for. A row's addresses give its login (people.person_addresses, one
     address one login); <login>@<base domain> of a row whose person uses another address gives
-    none. Any other address of the base domain gives its local part, which the gate does."""
+    none: on a hosted directory that address is no one's, and a user someone creates there later
+    is not the person. Any other address of the base domain gives its local part, which the
+    gate does."""
     from .load_identity import person_addresses
 
     decided: dict[str, str] = {}

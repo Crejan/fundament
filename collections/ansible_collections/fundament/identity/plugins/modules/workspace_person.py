@@ -7,7 +7,11 @@ short_description: Onboard or offboard a person at the site's hosted workspace d
 description:
   - On a hosted-ldap site, through the workspace's Admin SDK with the provider's admin key
     (C(site/provider/<provider>/admin-key)) acting as its C(admin_email).
-  - C(onboard) creates or updates the user (primary mail in the base domain), allocates the
+  - C(onboard) creates or updates the user (primary mail the person's one address in the base
+    domain, C(<given>.<family>), never one with the login in it). It stops before any write,
+    naming what to do by hand at the provider, for an account that is still under
+    C(<login>@<base domain>) and for one that holds it as an alias. It renames no account and
+    removes no alias. It allocates the
     next free uid in the provider's id range unless the person pins one, writes the POSIX
     account (gid = uid, home, shell) and the person's SSH keys, and adds the profile's
     groups, none of which it creates, and fails, in check mode too and before any write, naming

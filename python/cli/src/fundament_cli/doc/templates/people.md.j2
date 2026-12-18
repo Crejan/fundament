@@ -100,8 +100,8 @@ login){% if p.accounts %}; "Service accounts" are the services where every perso
 of its own, and how it signs in{% endif %}.
 
 {% set columns = [("login", "Login", "home:person"), ("display", "Name"), ("groups", "Groups", "identity"), ("login_method", "Host login"), ("accounts", "Service accounts"), ("note", "Note", "note")] %}
-{% if p.aliased %}
-{% set columns = columns[:4] + [("alias", "Mail alias")] + columns[4:] %}
+{% if p.addressed %}
+{% set columns = columns[:2] + [("address", "Mail address")] + columns[2:] %}
 {% endif %}
 {{ p.persons | table(columns, link) }}
 {% endif %}

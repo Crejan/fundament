@@ -28,7 +28,14 @@ from .datasets import scratch_shares_on
 from .entities import LEAVER_ASKS, Person, Site
 from .errors import ModelError
 from .holds import holds_said
-from .hosted import HOSTED_LDAP, external_issuer, group_mail, primary_mail
+from .hosted import (
+    HOSTED_LDAP,
+    external_issuer,
+    group_mail,
+    hosted_ldap,
+    legacy_address,
+    primary_mail,
+)
 from .idp import gate_services, has_issuer, idp_clients
 from .mac_backup import BLOCK, account_of, path_of
 from .people import (
@@ -108,7 +115,12 @@ class Holder:
     inputs: Mapping[str, Any] = field(default_factory=dict)  # what the task file reads beside
 
 
-def _mail(site: Site, person: Person | None, login: str) -> str:
+def _mail(site: Site, person: Person | None, login: str) -> str | None:
+    """The address the person is known by at the site's services: on a hosted directory their
+    one address, None where the row is gone (the names it derives from went with it);
+    elsewhere the row's `mail` or `<login>@<base domain>`."""
+    if hosted_ldap(site) is not None:
+        return primary_mail(site, login) if person is not None else None
     return (person.mail if person and person.mail else f"{login}@{site.info.base_domain}")
 
 
@@ -192,9 +204,17 @@ def _identity(site: Site, login: str, person: Person | None) -> list[Holder]:
     """What stands beside the account system: the directory's and the provider's own."""
     kind = backend(site)
     out = []
-    if kind == HOSTED_LDAP:
+    if kind == HOSTED_LDAP and person is None:
+        # The provider knows the person by an address that derives from their names, and the
+        # names went with the row: no address of `<login>@<base domain>` stands in for it.
+        out.append(Holder("hosted directory", detail="the person's row is gone, and with it the "
+                          "names their address derives from; the model cannot name the user",
+                          do="suspend the user at the provider by hand, or give the row back "
+                          "(enabled: false, left) and run again"))
+    elif kind == HOSTED_LDAP:
         out.append(_asked("hosted directory", "", "hosted_directory",
                           primary_mail(site, login), login))
+    if kind == HOSTED_LDAP:
         out.append(Holder("cached logins", state=LAPSES, detail="a machine that is offline "
                           "keeps the login it cached until its client's cache limit"))
     if kind == "directory":
@@ -235,7 +255,15 @@ def _types(site: Site, login: str, person: Person | None) -> list[Holder]:
             if "do" in stype.leaver:
                 out.append(Holder(name, host, detail="by hand", do=stype.leaver["do"]))
                 continue
-            inputs: dict[str, Any] = {"service": svc.name, "mail": mail}
+            if mail is None and stype.leaver["by"] != "login":
+                out.append(Holder(name, host, detail="the person's row is gone, and with it the "
+                                  "names their address derives from",
+                                  do=ENDS[stype.leaver["ask"]].format(host=host, login=login)))
+                continue
+            inputs: dict[str, Any] = {"service": svc.name, "mail": mail or ""}
+            if hosted_ldap(site) is not None:
+                # A user the service made before the rename carries the address of the login.
+                inputs["legacy_mail"] = legacy_address(site, login)
             if svc.endpoints and svc.endpoints[0].ports is not None:
                 inputs["port"] = svc.endpoints[0].ports.first
             if stype.leaver["ask"] == "idp":
@@ -247,7 +275,7 @@ def _types(site: Site, login: str, person: Person | None) -> list[Holder]:
                 # The directory shows the role alone, never what it holds.
                 if said := holds_said(site):
                     inputs["holds"] = said
-            by = login if stype.leaver["by"] == "login" else mail
+            by = login if stype.leaver["by"] == "login" else str(mail)
             out.append(_asked(name, host, stype.leaver["ask"], by, login, inputs))
     return out
 
@@ -405,9 +433,11 @@ def ends(site: Site, login: str) -> list[dict[str, Any]]:
     is enabled is refused: the next converge would undo what was ended."""
     person = person_of(site, login)
     if person is not None and person.enabled:
-        raise ModelError([f"{login}: enabled in persons.yml; set `enabled: false` and `left` "
-                          "(or delete the row and retire the login) and commit, so the next "
-                          "converge cannot undo the offboarding"])
+        again = ("" if hosted_ldap(site) is not None else
+                 " (or delete the row and retire the login)")
+        raise ModelError([f"{login}: enabled in persons.yml; set `enabled: false` and `left`"
+                          f"{again} and commit, so the next converge cannot undo the "
+                          "offboarding"])
     out = [{**a, "rank": END_ORDER.index(a["file"])} for a in asks(site, login)
            if a["file"] in END_ORDER]
     return sorted(out, key=lambda a: a["rank"])

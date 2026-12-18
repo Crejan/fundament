@@ -27,6 +27,10 @@ ldap_tls_cacert = {{ ldap_client_cacert }}
 ldap_tls_reqcert = demand
 ldap_schema = rfc2307bis
 ldap_user_uuid = entryUUID
+# The login is the POSIX username (`posixUid`), never `uid`: Google's `uid` is the local part
+# of the user's primary address, so with SSSD's default every rename of an address would rename
+# the login on every host, in the sudo rules and in the files of its home.
+ldap_user_name = posixUid
 ldap_user_ssh_public_key = sshPublicKey
 enumerate = false
 min_id = {{ ldap_client_min_id }}

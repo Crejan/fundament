@@ -97,7 +97,13 @@ def _playbook(tmp_path: Path, playbook: Path, *extra: str, **env: str
 
 
 def test_offboard_goes_on_after_a_failed_holder_and_exits_nonzero(tmp_path: Path):
-    done = _playbook(tmp_path, PLAYBOOK, "-e", "person=zed", "-e", f"fundament_site_dir={SITE}")
+    # The provider knows a person by the address their names give, so the row stays, left.
+    site = tmp_path / "example-hosted"
+    shutil.copytree(SITE, site)
+    persons = yaml.safe_load((site / "persons.yml").read_text())
+    persons["ann"] |= {"enabled": False, "left": "2026-12-01"}
+    (site / "persons.yml").write_text(yaml.safe_dump(persons, sort_keys=False))
+    done = _playbook(tmp_path, PLAYBOOK, "-e", "person=ann", "-e", f"fundament_site_dir={site}")
     said = done.stdout + done.stderr
     assert done.returncode != 0, said
     last = said[said.rindex("TASK [Fail with every holder not ended]"):]

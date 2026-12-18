@@ -1,6 +1,7 @@
 ---
 # Grafana's admin API on the server itself: find the user by mail (a google sign-in's
-# login), else by login, end its sessions, then disable it. The server refuses to disable a
+# login), else by the mail of an earlier version (made before a hand rename), else by login,
+# end its sessions, then disable it. The server refuses to disable a
 # user with external auth info (pkg/api/admin_users.go, AdminDisableUser: 500 "Could not
 # disable external user"). Such a user was created at its first sign-in without a password
 # (pkg/services/authn/authnimpl/sync/user_sync.go), so with the provider's account suspended
@@ -14,7 +15,7 @@
         url_password: "{{ lookup('fundament.core.secret', 'service/' ~ revoke.service ~ '/admin-password') }}"
         force_basic_auth: true
         status_code: [200, 404]
-      loop: ["{{ revoke.mail }}", "{{ revoke.login }}"]
+      loop: ["{{ revoke.mail }}", "{{ revoke.legacy_mail | default(revoke.mail) }}", "{{ revoke.login }}"]
       register: grafana_revoke_lookup
       no_log: true
       check_mode: false

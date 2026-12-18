@@ -100,6 +100,51 @@ for up to a minute where it had it from `wg-quick` before. Steps that need the h
 fail where the name does not answer: bring the name up first, or reach the hub by address
 (`--at`). Nothing to do in the site.
 
+### A person on a hosted directory has one address, `given.family`; the login is in none
+
+The operator's direction of 2026-12-18: a person's address is `<given>.<family>@<base domain>` and
+nothing else, so that logins do not become public
+([../adr/hosted-directory-person-has-one-address.md](../adr/hosted-directory-person-has-one-address.md)).
+The login stays the POSIX login on hosts (`ldap_client` now reads it from `posixUid`, because
+Google's `uid` follows the address). The product renames no account and removes no alias: the
+operator renames the existing accounts by hand at the provider. The onboarding creates a new user
+at the one address, and stops, before any write and in the check run too, at an account that is
+still `<login>@<base domain>` or still holds it as an alias. Only a site with a hosted-ldap
+provider is concerned.
+
+In the site, before the pin moves:
+
+- `site.yml`: drop `name_alias` from the hosted-ldap provider (refused otherwise, with this note's
+  words).
+- `persons.yml`: drop every row's `alias`; a row's `mail` in the base domain that is
+  `<login>@<base domain>` is refused (drop it), and one that is any address with another person's
+  login as its local part is refused. A name that gives no clean address (a letter that does not
+  decompose, such as an o with a stroke) is refused naming the row: state the address in full
+  with `mail:`. Two persons of one name: one of them states `mail:`.
+- A leaver's row stays (`enabled: false`, `left`): the provider knows the person by an address that
+  derives from their names, and a row that is gone cannot be named by the offboarding.
+
+For a site with accounts under the login address, in this order:
+
+| Who | Step |
+|---|---|
+| operator | `fundament check`: no `model:` line left, each refusal above is one |
+| operator | on the Mac, in the site's directory, once the pin is moved: converge ONE host of the directory clients first, `fundament converge --limit <that host>`, then `ssh <that host> getent passwd "$LOGNAME"`. It must print your own passwd line with your login. If it prints nothing, SSSD cannot search `posixUid` at the provider: stop, `fundament converge` with the old pin restores the hosts, and report it. This is the one thing the guest could not show (the vendor's pages do not say that filter is answered), about 5 minutes |
+| operator | `fundament converge` for the rest of the clients |
+| operator | THEN, at the provider, by hand, for each person: rename the account to `<given>.<family>@<base domain>` in the admin console, and remove the alias `<login>@<base domain>` that Google keeps after a rename (the user, alternate email addresses; Google says up to 24 hours until it is gone). Before this step a rename would have changed a login on the hosts; after the two steps above it does not |
+| operator | if the site states the rows' `mail:`, the rows' mail follows the new addresses |
+| operator | for each person: `fundament play identity.onboard -e person=<login> --check`. It must print no stop. A stop `the account of <login> is still ...` is an account not renamed; a stop `still holds the alias` is an alias not removed (still within Google's 24 hours, or forgotten) |
+| operator | after the rename: the check run acts through the delegation, so it showing no stop shows that the delegation still holds, also where the account the run acts as was renamed (its `admin_email` stays an alias of it). Then a login on a host with a key (`ssh <login>@<host>`), and the sign-in with the new address at the signer and at the chat |
+| operator | chat and the dashboards made a user for the old address: before the person's first sign-in with the new one, in the chat server as its user `./manage.py change_user_email <old address> <new address>`; a dashboards user that stays under the old address is found by the offboarding by it |
+
+Each person signs in with the new address from the rename on: the old one does not sign in. Their
+VPN certificate names the old address until the next enrolment or renewal; `fundament converge` of
+the signer's host writes the new address into its table.
+
+The people actions (offboarding, status, the VPN groups) find an account by the new address, else
+by `<login>@<base domain>`, until every account is renamed, so a leaver whose account is not renamed
+is ended; the onboarding uses the same lookup only to stop. A later release deletes that lookup.
+
 ## 0.8.0
 
 ### A short-lived cloud VM is born with a key the controller made

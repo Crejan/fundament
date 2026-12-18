@@ -343,10 +343,10 @@ each with its credential slot; `regions` the allow-list; `ipv4_only`
 (false) forces IPv4 resolution of the API; `ingress` (false) lets the driver
 render the flows to its cloud VMs into the provider's firewall,
 `provider_ingress(site, provider)`), `hosted-ldap` `{uri, users?, groups?,
-id_range: {first, last}, admin_email?, name_alias?}` (`users`, `groups`: `ou=Users` and `ou=Groups` under the
+id_range: {first, last}, admin_email?}` (`users`, `groups`: `ou=Users` and `ou=Groups` under the
 base domain's `dc` labels where none is stated; `admin_email`: the admin the people playbooks and the
-estate lookup act as, `admin@<base domain>` where none is stated, with the slot `provider/<name>/admin-key`; `name_alias` (false): every
-person also gets the mail alias `<given>.<family>@<base domain>`, set by `identity.onboard`) (a hosted directory: `ldaps://` URI, user and group search
+estate lookup act as, `admin@<base domain>` where none is stated, with the slot `provider/<name>/admin-key`; a person's one address there is
+`<given>.<family>@<base domain>`, set by `identity.onboard`, and `name_alias` of earlier releases is refused) (a hosted directory: `ldaps://` URI, user and group search
 bases, the provider's uids and gids from 1000 up; it makes the site's backend
 `hosted-ldap`, refused beside a directory service; one per site), `oidc-issuer` `{issuer,
 groups_api?, admin_email?, group_domain?}` (an external issuer in place of an `idp`
@@ -1053,10 +1053,7 @@ of `person_backups`); `mac_backup` `{key?}` a Mac backed up at the off-site prov
 bound key's public half, one line, written by `fundament person enrol`);
 `deliveries` delivery -> params over the profile's; `left` the departure
 date, set exactly when `enabled` is false (a returning person is enabled with
-`left` cleared); `alias` the local part of the person's mail alias where the provider's
-`name_alias` is stated and the name gives no clean one (a-z, 0-9 and `-`, joined by dots; refused
-where the site states no `name_alias`,
-[../doc/model/people.md#a-hosted-directory](../doc/model/people.md#a-hosted-directory)); `mail` required where a delivery the
+`left` cleared); `alias` of earlier releases is refused (a person on a hosted directory has the one address `<given>.<family>@<base domain>`; `mail` in the base domain states it in full where the names do not give it, [../doc/model/people.md#a-hosted-directory](../doc/model/people.md#a-hosted-directory)); `mail` required where a delivery the
 profile switches on addresses persons by mail; `root` (false) puts the keys
 into root's key file (`root_keys`). There is no `name`. The key is the
 person's Unix login on every host and at every backend; no field names the

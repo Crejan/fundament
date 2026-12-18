@@ -743,7 +743,8 @@ loses queued handlers, and the next, seeing unchanged anchors, would never rebui
 On a hosted-ldap site ([model/people.md#a-hosted-directory](model/people.md#a-hosted-directory)),
 every converged host but one [without the directory client](model/people.md#a-host-without-the-directory-client)
 reads users, groups and keys live from the provider's LDAP through
-SSSD. After `admin_keys`, whose key source sshd still reads first.
+SSSD, the login from `posixUid` (the POSIX username; Google's `uid` is the local part of the primary
+address, so a renamed address would rename the login). After `admin_keys`, whose key source sshd still reads first.
 
 Inputs bound by `bind_ldap_client`: `ldap_client_uri`, `ldap_client_search_base` (the
 bases' common suffix), `ldap_client_user_base`, `ldap_client_group_base`,

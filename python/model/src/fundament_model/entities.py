@@ -1111,7 +1111,6 @@ class Person:
     approval_keys: dict[str, PersonKey] = field(default_factory=dict)
     note: str | None = None  # `notes`
     mac_backup: MacBackup | None = None  # None: no Mac of theirs is backed up by the site
-    alias: str | None = None  # the local part of the mail alias, where the derived one is wrong
 
     @property
     def keys(self) -> tuple[str, ...]:

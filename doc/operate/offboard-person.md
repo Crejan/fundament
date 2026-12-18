@@ -18,7 +18,9 @@ which holder, and what stays by hand. The backend decides most of it; read it fr
 - Leaving for good: delete the row and add the uid and login to `retired_uids` in `people.yml`,
   so neither is handed out again ([../model/people.md#retired-ids](../model/people.md#retired-ids)).
   The command takes a retired login too, and on a hosted site, where rows are optional, a login
-  without a row. On a local site the account such a person keeps on a host is locked by the
+  without a row: the provider knows the person by an address that derives from their names, which
+  went with the row, so the report says the hosted directory (and each service that identifies
+  a person by mail) is by hand. End those first, then delete the row, or keep it. On a local site the account such a person keeps on a host is locked by the
   converge under the retired login and uid, whoever created it.
 - `identity.yml`: nothing, unless the person was named in a grant or an account's
   `pubkeys_from_group` by a group only they held.
@@ -47,7 +49,7 @@ does not reach 0; 2, 3 and 4 as in [../converge/index.md](../converge/index.md).
 | Order | Holder | What the run does | Read again |
 |---|---|---|---|
 | 1 | approval broker | blocks the person, `page block LOGIN` on the broker's host ([below](#the-approval-broker)) | `page status` there: the line `blocked persons:` |
-| 2 | hosted directory | removes every group membership and the SSH keys, then suspends the user, then signs it out; a person the provider does not know is no failure; the mail alias `name_alias` gave stays with the suspended account, so the address is not free for another person | the provider: active, memberships, keys |
+| 2 | hosted directory | removes every group membership and the SSH keys, then suspends the user, then signs it out; a person the provider does not know is no failure; the suspended account keeps the person's address, so it is not free for another person; the user is found by that address, else by `<login>@<base domain>`, and a person whose row is gone cannot be named, so that holder is by hand | the provider: active, memberships, keys |
 | 2 | directory | disables the entry, prints the groups it is in and takes it out of the recovery group first, then of every other group of its own except the directory's `ipausers`; a preserved entry is not disabled again but is ended otherwise and says so; clears its SSH keys | the entry over ldapi |
 | 3 | directory certificate | on one directory server, revokes the person's certificates at the directory's CA that it does not say are revoked (found as `identity.rotate_certificate` finds them, reason 0, the tool's default; a CA that cannot say stops the holder) | the CA, with the admin's ticket; a CA that cannot answer for a serial is `not asked`, and so is, [for now](#the-directory-ca-and-a-deleted-or-preserved-entry), a person without a live entry |
 | 4 | IdP | clears the user cache, disables the local user, deletes its passkeys, ends its sessions, deletes its grants; fails the holder while one is left | the admin API, and the engine's database where the API lists no user |
