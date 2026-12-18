@@ -2,10 +2,12 @@
 id: a-persons-mac-backup-at-an-sftp-box-has-an-account-the-provider-named-in-the-persons-row
 title: A person's Mac backup at an sftp-box provider has an account the provider named, stated in the person's row
 date: 2026-12-18
-status: proposed
+status: accepted
 ---
 
 # A person's Mac backup at an sftp-box provider has an account the provider named, stated in the person's row
+
+Accepted on 2026-12-18 by the mayor, as working out the operator's direction of that day (a Mac at c-it-work backs up to the site's Storage Box).
 
 ## Context
 
