@@ -2,7 +2,7 @@
 name = "fundament-workspace"
 # The product's one version: every package under python/ reads it here (hatch's version
 # source) and every collection's galaxy.yml carries it; a release raises it in a commit of its own.
-version = "0.8.0"
+version = "0.9.0"
 description = "Development environment of the fundament repository; the products are the packages under python/."
 requires-python = ">=3.12"
 # The workspace depends on its own packages so `uv run pytest` imports them.

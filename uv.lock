@@ -588,7 +588,7 @@ provides-extras = ["import"]
 
 [[package]]
 name = "fundament-workspace"
-version = "0.8.0"
+version = "0.9.0"
 source = { virtual = "." }
 dependencies = [
     { name = "fundament-booking" },
