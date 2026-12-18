@@ -202,7 +202,7 @@
     - backup_writer
     - "'seed' in (backup_seed.stdout | default(''))"
 
-# A host whose preserve entries are not its writer's is refused at load.
+# A reader (backup_writer false) seeds nothing: preserve reports `seed` false for it.
 - name: Seed an empty repository of preserve's
   ansible.builtin.include_tasks: seed.yml
   loop: "{{ backup_preserve_reprovisioned.results }}"

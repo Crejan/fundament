@@ -3863,8 +3863,7 @@ def bind_prometheus(site: Site, host: str) -> dict[str, Any]:
             "stale_after": str(e.settings.get("stale_after", "2d")),
             "stale_seconds": _seconds(str(e.settings.get("stale_after", "2d")), f"backup {name}"),
             "runbook": str(e.settings.get("runbook") or base),
-            # preserve publishes no result of a check yet: no rule that could never fire
-            "check": e.check is not None and not backup_plan.is_preserve(e),
+            "check": e.check is not None,
             "jobs": _watched_verbs(site, e),
         } for name, e in site.backups.entries.items() if _has_units(site, e)},
         "prometheus_runbook_base": base,

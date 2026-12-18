@@ -195,6 +195,18 @@ def test_storage_refusals(copy, rel, old, new, problem):
     fails(copy, problem)
 
 
+def test_one_program_writes_and_prunes_a_repository(copy):
+    """`restic prune` beside a preserve backup deletes at once, on a lock preserve never takes:
+    the entries of one repository are all preserve's, on every host, or none is."""
+    copy.replace("backups.yml", "    host: hv1\n    source: {zfs: [tank/homes]}",
+                 "    host: hv1\n    engine: preserve\n    source: {zfs: [tank/homes]}")
+    fails(copy, "repository offsite: backup homes writes it with engine preserve and backup "
+                "wiki-state without it")
+    copy.replace("backups.yml", "    host: jump\n    source: {service: wiki}",
+                 "    host: jump\n    engine: preserve\n    source: {service: wiki}")
+    copy.load()
+
+
 def test_every_backed_up_dataset_sits_under_an_entry(copy):
     copy.replace("backups.yml", "source: {zfs: [tank]}", "source: {zfs: [tank/guests]}")
     copy.replace("backups.yml", "source: {zfs: [tank/homes]}", "source: {zfs: [tank/guests]}")

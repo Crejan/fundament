@@ -254,8 +254,12 @@ entry's source is one of:
 An entry states `timeout` and `stale_after`, each scheduled `prune`, `check` and
 `verify` block both too; the binding refuses a timeout that a lock wait would outlast and an
 engine that does not fit ([../storage.md#backup](../storage.md#backup)). `engine: preserve` hands a
-`service` or `tree` entry to procession's `preserve` ([../storage.md#preserve](../storage.md#preserve));
-without the word a restic target is the kit's. A repository takes
+`zfs`, `service` or `tree` entry to procession's `preserve` ([../storage.md#preserve](../storage.md#preserve));
+without the word a restic target is the kit's. A repository has one program that writes and prunes
+it: every entry of it, on every host, states `engine: preserve`, or none does (refused at load).
+An entry's `prune` takes `keep` (a count above 0 or `unlimited` for `last`, `hourly`, `daily`,
+`weekly`, `monthly`, `yearly`; `within` as restic writes a duration, `7d` or `1y6m`) and `max_repack`
+(digits with an optional `k`, `m`, `g` or `t`). A repository takes
 `account`, its login at the provider ([people.md#login-fields](people.md#login-fields)),
 unless its provider states one.
 

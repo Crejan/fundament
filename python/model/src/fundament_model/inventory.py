@@ -23,7 +23,7 @@ from .approvals import (
     mac_backup_release_findings,
     tls_crl_release_findings,
 )
-from .backup_plan import offsite_findings, preserve_findings
+from .backup_plan import offsite_findings
 from .bindings import Lookup, Refusal
 from .datasets import pools_on
 from .derived import implicit_findings
@@ -554,8 +554,7 @@ def check_findings(site: Site) -> tuple[str, ...]:
     (`slot_reads.unread_slots`) and the delivered appliances without business firmware
     (`slot_reads.unkeyed_appliances`) and what the planned hosts leave out of a site that goes
     live in steps (`planned.planned_findings`) and the Macs whose bound key is not in the
-    model yet (`mac_backup.mac_backup_findings`) and what a backup entry states that
-    preserve does not take yet (`backup_plan.preserve_findings`) and the off-site repositories
+    model yet (`mac_backup.mac_backup_findings`) and the off-site repositories
     without their host key or the provider's host (`backup_plan.offsite_findings`) and the
     pinned `pledge`
     release where a bundle names a Mac's backup (`approvals.mac_backup_release_findings`)
@@ -617,6 +616,6 @@ FINDING_SOURCES = (unreachable_targets, refused_inputs, full_root, open_nfs_shar
                    class_port_surplus, passwordless_grants, approvals_serve_nobody,
                    part_findings, created_targets, unpulled_findings, unread_slots,
                    unkeyed_appliances, planned_findings, mac_backup_findings,
-                   preserve_findings, offsite_findings, mac_backup_release_findings,
+                   offsite_findings, mac_backup_release_findings,
                    key_exchange_release_findings, tls_crl_release_findings,
                    redundant_findings)

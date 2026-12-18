@@ -53,7 +53,7 @@ STATUS_EXPORTER = "/usr/local/bin/fundament-zfs-status-exporter"
 # `preserve` is stated where an entry's repository is preserve's to write.
 ENGINES = {"restic": (frozenset({"zfs", "service", "tree"}), "restic"),
            "zfs_send": (frozenset({"zfs"}), "zpool_class"),
-           "preserve": (frozenset({"service", "tree"}), "restic")}
+           "preserve": (frozenset({"zfs", "service", "tree"}), "restic")}
 ENGINE_OF_TARGET = {"restic": "restic", "zpool_class": "zfs_send"}
 # Reserved for documentation and tests (RFC 2606, RFC 6761): no provider answers under them.
 EXAMPLE_DOMAINS = ("example", "invalid", "test", "example.com", "example.net", "example.org")
@@ -70,7 +70,9 @@ VERBS = ("prune", "check", "verify")
 # preserve's names, as it reads them (a ledger label and a metric label).
 _NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 _KEEP = ("last", "hourly", "daily", "weekly", "monthly", "yearly")
-_WITHIN = re.compile(r"([0-9]+)d")
+# restic's duration form, each unit at most once and in this order, as preserve reads it.
+_WITHIN = re.compile(r"([0-9]+y)?([0-9]+m)?([0-9]+d)?([0-9]+h)?")
+_REPACK = re.compile(r"([0-9]+)[kmgtKMGT]?")
 
 
 def seconds(value: Any, where: str) -> int:
@@ -123,12 +125,6 @@ def check_entry(site: Site, entry: BackupEntry) -> None:
     where = f"backup {entry.name}"
     engine = engine_of(entry)
     defaults = defaults_of(site)
-    if entry.target[0] == "restic":
-        for other in site.backups.entries.values():
-            if other.target == entry.target and is_preserve(other) != is_preserve(entry):
-                raise ModelError([f"{where}: repository {entry.target[1]} is written with engine "
-                                  f"preserve and without it (backup {other.name}): one program "
-                                  "writes and prunes a repository"])
     wait = seconds(defaults["lock_wait"], "backups.yml lock_wait")
     timeout = seconds(_required(entry.settings, "timeout", where), f"{where} timeout")
     _required(entry.settings, "stale_after", where)
@@ -148,6 +144,23 @@ def check_entry(site: Site, entry: BackupEntry) -> None:
 
 def is_preserve(entry: BackupEntry) -> bool:
     return entry.settings.get("engine") == "preserve"
+
+
+def writer_problems(site: Site) -> list[str]:
+    """A repository has one program that writes and prunes it: the kit's restic, or preserve
+    on every entry of it, on every host. `restic prune` beside a preserve backup deletes at
+    once and relies on a lock preserve does not take, so a mix is refused at load, never
+    rendered."""
+    by_repository: dict[str, dict[bool, list[str]]] = {}
+    for entry in site.backups.entries.values():
+        if entry.target[0] == "restic":
+            by_repository.setdefault(entry.target[1], {}).setdefault(
+                is_preserve(entry), []).append(entry.name)
+    return [f"repository {repo}: backup {', '.join(sorted(kinds[True]))} writes it with engine "
+            f"preserve and backup {', '.join(sorted(kinds[False]))} without it: one program "
+            "writes and prunes a repository, so every entry of it states engine preserve or "
+            "none does"
+            for repo, kinds in sorted(by_repository.items()) if len(kinds) == 2]
 
 
 def needs_restic(site: Site, host: str) -> bool:
@@ -174,6 +187,10 @@ def preserve_file(entry: str) -> str:
 
 def ledger_file(metrics: str, entry: str) -> str:
     return f"{metrics}/fundament_backup_{entry}.prom"
+
+
+def check_file(metrics: str, entry: str) -> str:
+    return f"{metrics}/fundament_backup_check_{entry}.prom"
 
 
 def snapshots_command(entry: BackupEntry) -> str:
@@ -225,6 +242,8 @@ def _command(entry: BackupEntry, verb: str, metrics: str, wait: int) -> str:
     words += ["--config", preserve_file(entry.name)]
     if verb == "run":
         words += ["--ledger", ledger_file(metrics, entry.name)]
+    if verb == "check":
+        words += ["--metrics", check_file(metrics, entry.name), "--backup", entry.name]
     if verb == "verify":
         words += ["--register", VERIFY_LOG]
     return " ".join([*words, "--lock-wait", str(wait)])
@@ -383,26 +402,58 @@ def _name(value: str, what: str, where: str) -> str:
     return value
 
 
-def _tree_word(path: str) -> str:
-    """A tree's source name: its path as a plain word, cut with a digest where too long."""
+def _word(path: str) -> str:
+    """A source's name: a path or a dataset as a plain word, cut with a digest where too long."""
     word = re.sub(r"[^a-z0-9._-]+", "-", path.lower()).strip("-._") or "root"
     if len(word) <= 64:
         return word
     return f"{word[:55]}-{hashlib.sha256(path.encode()).hexdigest()[:8]}"
 
 
+def _words(where: str, what: str, things: list[str]) -> dict[str, str]:
+    """Word -> thing; two things of one word would be one source."""
+    words: dict[str, str] = {}
+    for thing in things:
+        word = _word(thing)
+        if word in words:
+            raise ModelError([f"{where}: {what}s {words[word]} and {thing} are one source name "
+                              f"({word}); back one up in another entry"])
+        words[word] = thing
+    return words
+
+
+def _datasets_of(site: Site, entry: BackupEntry) -> list[str]:
+    """What the kit's `zfs list -r` found under each root, as the model knows it: the root
+    and every modelled dataset beneath, by their names on the host, each once. A dataset made
+    outside the model is no source: preserve's run names it and fails until the next converge."""
+    modelled = datasets_on(site, entry.host)
+    found: dict[str, None] = {}
+    for root in entry.source[1]:
+        found[zfs_dataset(site, root).name] = None
+        for ds in modelled:
+            if ds.name.startswith(root + "/"):
+                found[zfs_dataset(site, ds.name).name] = None
+    return list(found)
+
+
 def _preserve_sources(site: Site, entry: BackupEntry) -> list[dict[str, Any]]:
     kind, value = entry.source
     where = f"backup {entry.name}"
     if kind == "tree":
-        words: dict[str, str] = {}
-        for path in value:
-            word = _tree_word(path)
-            if word in words:
-                raise ModelError([f"{where}: trees {words[word]} and {path} are one source "
-                                  f"name ({word}); back one up in another entry"])
-            words[word] = path
-        return [{"name": word, "path": path} for word, path in words.items()]
+        return [{"name": word, "path": path}
+                for word, path in _words(where, "tree", list(value)).items()]
+    if kind == "zfs":
+        group = entry.settings.get("lock_group")
+        deadline = seconds(defaults_of(site)["dataset_timeout"], "backups.yml dataset_timeout")
+        if group and f"{LOCK_DIR}/backup-{group}.lock" == repo_lock(entry.target[1]):
+            raise ModelError([f"{where}: lock_group {group} is the lock file of repository "
+                              f"{entry.target[1]}; one program holds a lock file once"])
+        # Left out, mount_root is the kit's /mnt/restic-snap, so the path restic recorded, and
+        # with it the parent of the first run, stays.
+        return [{"name": word, "zfs": {
+            "dataset": dataset, **({"group_lock": f"{LOCK_DIR}/backup-{group}.lock"} if group
+                                   else {}), "deadline": deadline}}
+                for word, dataset in _words(where, "dataset", _datasets_of(site, entry)).items()]
     restore = site.catalogue.service_types[site.services[value].type].restore
     dump: dict[str, Any] = {
         "command": shlex.split(restore["dump"]), "directory": restore.get("directory", False),
@@ -419,35 +470,44 @@ def _preserve_sources(site: Site, entry: BackupEntry) -> list[dict[str, Any]]:
     return [{"name": entry.name, "dump": dump}]
 
 
-def _retention(entry: BackupEntry) -> dict[str, int]:
+def _retention(entry: BackupEntry) -> dict[str, Any]:
     """`prune.keep` in preserve's keys. A rule it cannot say is refused, never left out: the
     prune would delete what the rule keeps."""
     where = f"backup {entry.name} prune keep"
     keep = _required(entry.prune or {}, "keep", f"backup {entry.name} prune")
-    out = {}
+    out: dict[str, Any] = {}
     for rule, value in keep.items():
-        within = _WITHIN.fullmatch(str(value)) if rule == "within" else None
-        if within and int(within[1]) > 0:
-            out["keep_within_days"] = int(within[1])
-        elif rule in _KEEP and type(value) is int and value > 0:
+        text = str(value)
+        if rule == "within" and _WITHIN.fullmatch(text) and any(
+                int(n) for n in re.findall(r"[0-9]+", text)):
+            out["keep_within"] = text
+        elif rule in _KEEP and (value == "unlimited" or type(value) is int and value > 0):
             out[f"keep_{rule}"] = value
         else:
-            raise ModelError([f"{where}: preserve takes no {rule}: {value} (a count above 0 for "
-                              f"{', '.join(_KEEP)}; within in whole days, such as 7d)"])
+            raise ModelError([f"{where}: preserve takes no {rule}: {value} (a count above 0 or "
+                              f"unlimited for {', '.join(_KEEP)}; within as restic writes a "
+                              "duration, such as 7d or 1y6m, above 0)"])
     if not out:
         raise ModelError([f"{where}: states no rule"])
     return out
 
 
+def _repack(entry: BackupEntry) -> str:
+    """`prune.max_repack`, restic's `--max-repack-size`: digits and an optional k, m, g or t."""
+    value = str((entry.prune or {})["max_repack"])
+    found = _REPACK.fullmatch(value)
+    if not found or not int(found[1]):
+        raise ModelError([f"backup {entry.name} prune max_repack: {value!r} is no size preserve "
+                          "takes (digits above 0 and k, m, g or t, such as 50G)"])
+    return value
+
+
 def preserve_config(site: Site, entry: BackupEntry, metrics: str,
                     writer: bool) -> dict[str, Any]:
     """preserve's file of one entry, in its own keys (the role writes it as TOML): paths and
-    policy, no secret. What preserve does not take yet is `preserve_findings`."""
+    policy, no secret."""
     check_entry(site, entry)
     where = f"backup {entry.name}"
-    if not writer:
-        raise ModelError([f"{where}: engine preserve on a host with backup_writer false: "
-                          "preserve takes no writer flag yet, and a run by hand would write"])
     repo = site.backups.repositories[entry.target[1]]
     name = _name(repo.name, "repository", where)
     _name(entry.name, "entry", where)
@@ -457,45 +517,36 @@ def preserve_config(site: Site, entry: BackupEntry, metrics: str,
         "name": name, "password_file": files.password, "lock_file": repo_lock(repo.name),
         "sftp": {"host": ssh_host, "port": port or 22, "user": login, "path": repo.path,
                  "known_hosts": files.known_hosts, "identity": files.key}}
+    if limit := int(entry.settings.get("upload_limit", 0)):
+        start, end = _hours(defaults_of(site))
+        target.update(upload_limit_kib=limit, upload_limit_hours=f"{start}-{end}")
+    if not writer:
+        target["writer"] = False
     if entry.prune:
         target["retention"] = _retention(entry)
+        if "max_repack" in entry.prune:
+            target["prune"] = {"max_repack": _repack(entry)}
     if entry.check and entry.check.get("read_groups"):
         target["check"] = {"read_groups": int(entry.check["read_groups"])}
     sources = _preserve_sources(site, entry)
     # `ledger`: prune and check close the books of an interrupted run too, and without the key
     # would do that in preserve's own default file.
-    return {"metric_prefix": METRIC_PREFIX, "ledger": ledger_file(metrics, entry.name),
-            "marker_dir": f"{MARKER_DIR}/{entry.name}", "source": sources, "target": [target],
-            "pair": [{"source": s["name"], "target": name} for s in sources]}
+    out: dict[str, Any] = {
+        "metric_prefix": METRIC_PREFIX, "ledger": ledger_file(metrics, entry.name),
+        "marker_dir": f"{MARKER_DIR}/{entry.name}", "source": sources, "target": [target],
+        "pair": [{"source": s["name"], "target": name} for s in sources]}
+    if entry.source[0] == "zfs" and entry.verify:
+        # Datasets tested per run, rotating by quarter, as the kit's `datasets`.
+        out["verify_datasets"] = int(entry.verify.get("datasets", 1))
+        if out["verify_datasets"] < 1:
+            raise ModelError([f"{where} verify: datasets is at least 1"])
+    return out
 
 
 def preserve_configs(site: Site, host: str, metrics: str,
                      writer: bool) -> dict[str, dict[str, Any]]:
     return {e.name: preserve_config(site, e, metrics, writer)
             for e in backups_on(site, host) if is_preserve(e)}
-
-
-def preserve_findings(site: Site) -> dict[str, str]:
-    """Entry -> what its backups.yml states that preserve does not take yet, so its file
-    leaves it out. Not a refusal: the backup runs, without that."""
-    out = {}
-    for name, entry in sorted(site.backups.entries.items()):
-        if not is_preserve(entry):
-            continue
-        left = []
-        if entry.settings.get("upload_limit"):
-            left.append("upload_limit and its hours (the upload is not limited)")
-        elif "upload_limit_hours" in site.backups.defaults:
-            left.append("upload_limit_hours (the entry states no upload_limit, so no upload "
-                        "was limited)")
-        if (entry.prune or {}).get("max_repack"):
-            left.append("prune max_repack (a prune repacks without a bound)")
-        if entry.check:
-            left.append("the check's result metrics (no BackupCheckCompleted)")
-        if left:
-            out[name] = (f"backup {name}: engine preserve does not take yet, and the converge "
-                         f"leaves out: {'; '.join(left)}")
-    return out
 
 
 def example_name(name: str) -> bool:
@@ -556,7 +607,7 @@ def settings(site: Site, host: str, metrics: str, writer: bool) -> dict[str, Any
             "upload_limit_kib": int(entry.settings.get("upload_limit", 0)),
             "limit_start_hour": start, "limit_end_hour": end,
             "ledger_file": ledger_file(metrics, name),
-            "check_file": f"{metrics}/fundament_backup_check_{name}.prom",
+            "check_file": check_file(metrics, name),
             "scratch_dir": SCRATCH_DIR,
         }
         for verb in VERBS:
@@ -587,8 +638,8 @@ def keep_files(site: Site, host: str, job_names: list[str]) -> list[str]:
     keep = {f"{unit}{suffix}" for unit in job_names for suffix in (".service", ".timer")}
     keep |= {f"fundament_job_{unit}.prom" for unit in job_names}
     for entry in backups_on(site, host):
-        # preserve writes its ledger alone: a check's or scrub's file would be the kit's old one
-        kinds = ("",) if is_preserve(entry) else ("", "check_", "scrub_")
+        # a scrub's file is the rotation pools' (zfs_send), never preserve's
+        kinds = ("", "check_") if is_preserve(entry) else ("", "check_", "scrub_")
         keep |= {f"fundament_backup_{kind}{entry.name}.prom" for kind in kinds}
         if is_preserve(entry):
             keep.add(f"{entry.name}.toml")

@@ -1,7 +1,7 @@
 # Managed by fundament (storage.backup). No secret: the files it names hold them.
 {# A JSON string, number, boolean or list of strings is the same TOML value. #}
 {% set config = item.value %}
-{% for key in ['metric_prefix', 'ledger', 'marker_dir'] %}
+{% for key in ['metric_prefix', 'ledger', 'marker_dir', 'verify_datasets'] if key in config %}
 {{ key }} = {{ config[key] | to_json(ensure_ascii=False) }}
 {% endfor %}
 {% for source in config.source %}
@@ -13,6 +13,11 @@ name = {{ source.name | to_json(ensure_ascii=False) }}
 {% for key, value in source.dump.items() %}
 {{ key }} = {{ value | to_json(ensure_ascii=False) }}
 {% endfor %}
+{% elif source.zfs is defined %}
+[source.zfs]
+{% for key, value in source.zfs.items() %}
+{{ key }} = {{ value | to_json(ensure_ascii=False) }}
+{% endfor %}
 {% else %}
 path = {{ source.path | to_json(ensure_ascii=False) }}
 {% endif %}
@@ -20,10 +25,10 @@ path = {{ source.path | to_json(ensure_ascii=False) }}
 {% for target in config.target %}
 
 [[target]]
-{% for key in ['name', 'password_file', 'lock_file'] %}
+{% for key in ['name', 'password_file', 'lock_file', 'upload_limit_kib', 'upload_limit_hours', 'writer'] if key in target %}
 {{ key }} = {{ target[key] | to_json(ensure_ascii=False) }}
 {% endfor %}
-{% for table in ['sftp', 'retention', 'check'] if table in target %}
+{% for table in ['sftp', 'retention', 'prune', 'check'] if table in target %}
 [target.{{ table }}]
 {% for key, value in target[table].items() %}
 {{ key }} = {{ value | to_json(ensure_ascii=False) }}

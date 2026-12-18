@@ -54,6 +54,25 @@ to the new one. These notes are the changelog a site reads; nothing is generated
 
 ## 0.9.0
 
+### Engine preserve takes a zfs source and every retention rule
+
+An entry on `engine: preserve` ([../storage.md#preserve](../storage.md#preserve)) takes a `zfs`
+source beside `service` and `tree`, and renders what `fundament-backup` rendered for restic: the
+retention with `unlimited` and a `within` in restic's duration form (`7d`, `1y6m`), `max_repack`,
+the upload limit with its hours, the check's result metrics and `backup_writer: false`. **The switch
+of an existing repository is not to be stated yet:** the converge that stops the kit's timers of a
+repository and starts preserve is the next piece, and until it has landed and been shown on a host
+with a real ZFS, no site writes `engine: preserve` on a repository restic wrote. A site that writes
+the word nowhere changes nothing.
+
+| Who | Step |
+|---|---|
+| site, `backups.yml` | nothing is required; a repository has one program that writes and prunes it, so `engine: preserve` is on every entry of a repository, on every host, or on none (refused at load: `repository <name>: backup <a> writes it with engine preserve and backup <b> without it`) |
+| site, `backups.yml`, an entry with `engine: preserve` | its `prune.keep` may now hold `unlimited` and a `within` that is not whole days; its `prune.max_repack`, `upload_limit` and `check` are rendered, and there is no `finding:` line for them any more (the finding is gone, and a rule preserve cannot say is a refusal) |
+| site, a `zfs` entry on preserve | one source per dataset: the root and every dataset the model has beneath it. A dataset made outside the model fails the run, naming it, until the model holds it: add it to `storage.yml` before it is created |
+| operator, once per host, before the switch, as root | the two `find` commands of [../storage.md#a-backup_excludes-file](../storage.md#a-backup_excludes-file): a line of a hand-made `.backup_excludes` that starts with `/` or `!` or holds a `$`, and a file that is not root's or is writable by others, is read differently by preserve or refused |
+| operator, after the switch | `BackupCheckCompleted` is announced for these entries too: preserve writes `fundament_backup_check_<entry>.prom` |
+
 ### The chat server's installer is checked against a sha256
 
 `fundament.edge.zulip` fetches the installer tarball against a sha256: the role pins the one of its
@@ -1500,15 +1519,14 @@ that writes it:
 
 | File or step | Change |
 |---|---|
-| `backups.yml`, a `service` or `tree` entry | `engine: preserve`; every entry of one repository, or none. For a repository restic wrote the word is the one-step switch of its writer, and no existing repository switches before procession's pieces for retention, ZFS sources, the upload window and the compatibility runs with restic hold ([../storage.md#a-repository-restic-wrote](../storage.md#a-repository-restic-wrote)) |
+| `backups.yml`, a `zfs`, `service` or `tree` entry | `engine: preserve`; every entry of one repository, or none. For a repository restic wrote the word is the one-step switch of its writer, and is not to be stated yet ([0.9.0](#engine-preserve-takes-a-zfs-source-and-every-retention-rule), [../storage.md#a-repository-restic-wrote](../storage.md#a-repository-restic-wrote)) |
 | `backups.yml` `preserve_release` | procession's x86_64 Linux archive, `url` (the release's asset, if the controller can fetch it without credentials) or `path` (downloaded onto the controller), and its line of the release's `SHA256SUMS`; a release whose `preserve` has its engine ([../storage.md#preserve](../storage.md#preserve)). Without it the host does not converge |
 | the host | glibc 2.41 or later (the archive is built on Debian 13), x86_64: the converge proves `preserve --version` and refuses an older one |
-| `backups.yml`, that entry's `prune.keep` | no `unlimited`, `within` in whole days, no count of 0: refused otherwise |
+| `backups.yml`, that entry's `prune.keep` | no count of 0, `within` in restic's duration form: refused otherwise |
 | `backups.yml`, a service entry with `verify` | `list_command` stated |
 | the converge of such a host | it makes the entry's repository where there is none, a tree's too, so no `restic init` by hand; a fresh service restores or bootstraps there ([../storage.md#preserve](../storage.md#preserve)). A provider that cannot be reached fails it on a host new to the repository (a service without its guard file, a tree that never backed up) |
 | an entry that already ran under `fundament-backup` on the host, a failed run included | before the converge, operator, on the host as root: `mv /var/lib/node_exporter/textfile/fundament_backup_ENTRY.prom /root/fundament_backup_ENTRY.prom.kit` (another directory where the site sets `host_kit_textfile_dir`); preserve refuses that ledger and the converge fails on it |
-| `fundament check` | a `finding:` line per such entry that states an upload limit or its hours, `max_repack` or a check: preserve does not take them yet; acknowledge it where the entry may run so |
-| a tree with a `.backup_excludes` in its root | preserve does not read it yet: the tree is stored whole |
+| a `.backup_excludes` in a source's root | preserve reads it, in its own form ([../storage.md#a-backup_excludes-file](../storage.md#a-backup_excludes-file)) |
 | the site's pages for its operator | `preserve snapshots` and `preserve restore` for these entries, no `mount`; a host whose entries are all preserve's has no `fundament-backup`, and one without a restic entry of the kit has no `restic` |
 
 ### A Mac's backup asks for a look at the pinned pledge

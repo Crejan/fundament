@@ -382,17 +382,6 @@ model the account at the provider has no key to open it to, and the Mac's first 
 [../operate/add-person.md](../operate/add-person.md#a-macs-backup)). Not a refusal and not a
 failure of a run. Listed only: it ends when the key is written.
 
-<a id="finding-preserve-keys"></a>
-### What preserve does not take yet
-
-`backup_plan.preserve_findings`: one line per backup entry on `engine: preserve` that states
-something preserve's file has no key for yet, and which the converge therefore leaves out: an
-`upload_limit` or the defaults' `upload_limit_hours`, a prune's `max_repack`, and a check's
-result metrics, which `BackupCheckCompleted` announces
-([../storage.md#preserve](../storage.md#preserve)). The backup runs without them; a rule of
-`prune.keep` preserve cannot say is no finding but a refusal. Listed only: acknowledge it where
-the entry may run so.
-
 <a id="finding-offsite-repository"></a>
 ### Off-site repository without its host or host key
 

@@ -1,9 +1,9 @@
 # backup
 
 Every backup declared for the host: the pinned restic for the kit's restic entries, procession's
-`preserve` from its pinned archive for entries on that engine, the repository key and password from
-the store, the settings of the kit's `fundament-backup` (`fundament_model.backup_plan` renders them
-and the jobs), a `preserve` file per entry on that engine, one monitored job per unit, sanoid for
+`preserve` from its pinned archive for entries on that engine (zfs, service or tree sources), the
+repository key and password from the store, the settings of the kit's `fundament-backup`
+(`fundament_model.backup_plan` renders them and the jobs), a `preserve` file per entry on that engine, one monitored job per unit, sanoid for
 ZFS sources and for trees the host snapshots whole (`snapshot_root`, backed up or not), the status
 collector for ZFS sources, the restore-test register, the quota probe of a ZFS
 provider, the stale sweep.
@@ -20,5 +20,8 @@ initialises a repository; one the kit writes for `tree` or `zfs` entries alone i
 what no entry accounts for. A repository without `known_hosts` fails: BatchMode refuses an unknown
 host. Sanoid prunes a destination by name: a new rotation drive goes into the pool class's numbers.
 A converge passes an established preserve repository it cannot look at, with a `WARNING:`.
+One repository has one program that writes and prunes it: all its entries are preserve's, or none
+(refused at load). preserve's run of a zfs entry fails, naming it, for a dataset the model does not
+hold beneath a root, until the next converge.
 preserve's archive is built on Debian 13: an older glibc fails the converge. restic goes from a host no entry needs it on, the kit's link and
 `backup.json` where every entry is preserve's.

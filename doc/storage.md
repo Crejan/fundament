@@ -346,10 +346,10 @@ host and waits for it up to `lock_wait`.
 ### preserve
 
 An entry on `engine: preserve` is run by procession's `preserve` command line instead of
-`fundament-backup` and restic. It takes a `service` or `tree` source and a restic repository. The
-engine is never a default: the word is the switch of the repository's writer
-([below](#a-repository-restic-wrote)). Every entry of one repository states it, or none does; a
-mix is refused at load.
+`fundament-backup` and restic. It takes a `zfs`, `service` or `tree` source and a restic repository.
+The engine is never a default: the word is the switch of the repository's writer
+([below](#a-repository-restic-wrote)). Every entry of one repository states it, on every host, or
+none does; a mix is refused at load (property `one_program_writes_and_prunes_a_repository`).
 
 The role installs preserve from procession's Linux archive, which the site pins in `backups.yml`
 per architecture, `path` (on the controller) or `url`, and the `sha256` of the release's
@@ -380,11 +380,13 @@ preserve's keys. Each unit names it:
 | Unit | Command |
 |---|---|
 | `backup-<entry>` | `preserve run --config <file> --ledger <textfile dir>/fundament_backup_<entry>.prom --lock-wait <s>` |
-| `backup-<entry>-prune`, `-check` | `preserve prune\|check <repository> --config <file> --lock-wait <s>` |
+| `backup-<entry>-prune` | `preserve prune <repository> --config <file> --lock-wait <s>` |
+| `backup-<entry>-check` | `preserve check <repository> --config <file> --metrics <textfile dir>/fundament_backup_check_<entry>.prom --backup <entry> --lock-wait <s>` |
 | `backup-<entry>-verify` | `preserve verify --config <file> --register /var/lib/fundament/restore-tests.log --lock-wait <s>`, then the register's exporter, after any outcome |
 
-- The file's source is the entry's name for a service and the path as a plain word for each tree
-  (`/var/lib/x` is `var-lib-x`); the target is the repository's name. The freshness series carry
+- The file's source is the entry's name for a service, the path as a plain word for each tree
+  (`/var/lib/x` is `var-lib-x`) and the dataset as a plain word for each dataset (`tank/home` is
+  `tank-home`); the target is the repository's name. The freshness series carry
   those, so their `target` is `<repository>`, not `restic:<repository>`, and the alert rules follow.
   The lock file is the one `fundament-backup` takes for the repository.
 - At converge, before any unit exists, the role runs
@@ -401,15 +403,21 @@ preserve's keys. Each unit names it:
   `WARNING:` that names the entry and the repository. A lock not had is exit 75, naming the holder.
 - Unlike under `fundament-backup`, a tree takes a `verify`: one file of the latest snapshot is
   compared with the live tree.
-- Refused at load: `prune.keep` with `unlimited`, a `within` that is not whole days or a count of 0
-  (a rule left out would delete what it keeps); a service's `verify` without `list_command`; a name
-  outside `[a-z0-9][a-z0-9._-]{0,63}`; a host with `backup_writer: false`, since preserve cannot be
-  told to only read.
-- Left out of the file, and listed by `fundament check`
-  ([model/findings.md#finding-preserve-keys](model/findings.md#finding-preserve-keys)): the upload
-  limit and its hours, `max_repack`, and the result metrics of a check. Not read by preserve yet
-  either, and not listed: a `.backup_excludes` in a source root (the tree is stored whole) and
-  `dataset_timeout` (the unit's `timeout` is the one deadline).
+- Refused at load: a `prune.keep` rule preserve cannot say, which would delete what it keeps (a
+  count of 0, a `within` that is not restic's duration form, such as `7d` or `1y6m`, or is 0), a
+  `max_repack` that is not digits with an optional `k`, `m`, `g` or `t`; a service's `verify`
+  without `list_command`; a name outside `[a-z0-9][a-z0-9._-]{0,63}`; two datasets or trees of one
+  entry that make one source name; a `lock_group` that is the repository's own lock file.
+- What the model states reaches the file: `prune.keep` as `[target.retention]` (counts, `unlimited`
+  for a count, `within` as `keep_within`), `prune.max_repack` as `[target.prune]`, the check's
+  `read_groups`, the entry's `upload_limit` with the defaults' `upload_limit_hours` as
+  `upload_limit_kib` and `upload_limit_hours` of the target, and `backup_writer: false` as
+  `writer = false` (the host's `run` and `prune` are then refused, and it has no unit). Without
+  `max_repack` a prune keeps preserve's own bound, 10 percent of the repository's size, where
+  restic's `forget --prune` under `fundament-backup` repacks without one; there is no way to state
+  no bound.
+- The units' deadline is the one deadline of a tree and a dump; a dataset has its own,
+  `dataset_timeout`, which preserve takes as `deadline` of the dataset's source.
 - By hand, on the host as root: `preserve snapshots <repository> --config <file>`, and
   `preserve restore <repository> <snapshot> <path> --to <dir> --config <file>`. There is no `mount`.
 - A ledger file `fundament-backup` wrote for the entry is refused by preserve: an entry that ran
@@ -440,16 +448,68 @@ is, and nothing is uploaded again. What changes is the program that writes and p
   the `backup-<entry>*.timer` units of a host that has to wait. The one lock file of the repository
   is shared (a running kit job holds it, and preserve's run waits or ends with 75), which keeps a
   job that is running from being cut, not the timers from firing beside preserve.
-- **Not yet.** procession's record of preserve on Linux shows preserve reading and restoring a
-  repository restic wrote, and does not show it writing or pruning there. Until its pieces for
-  retention (`unlimited`, `max_repack`), ZFS sources, the upload window with `writer`, and the
-  compatibility runs with restic hold, no existing repository switches. An entry on a repository
-  that restic wrote keeps its engine until then.
 - **Not built in fundament:** the kit's restic engine going, so an entry that is not preserve's
-  stays on `fundament-backup` and restic whatever the site's repositories are; and zfs sources
-  under `engine: preserve` (the engine takes a `service` or `tree` source only, and `zfs`
-  and `zfs_send` entries stay the kit's). What a site does to switch a repository with such a
-  source waits for those pieces.
+  stays on `fundament-backup` and restic whatever the site's repositories are, and an entry on a
+  `zpool_class` target stays the kit's (`zfs_send`): a host that has both keeps `fundament-backup`
+  for that alone, and preserve shares the entry's `lock_group` with it.
+- **The converge does not stop the kit's timers yet.** The model line above renders preserve's
+  units for the repository and none of the kit's, but the switch is the converge's part that stops
+  `backup-<entry>*.timer` units and starts preserve, and that part is not built: until it is, a
+  site does not state `engine: preserve` on an existing repository
+  ([operate/repin.md](operate/repin.md#a-backup-entry-can-be-preserves)). preserve takes and honours no
+  restic lock, so the kit's timers of a repository are off before preserve's first run.
+
+#### A zfs source
+
+An entry on `engine: preserve` with `source: {zfs: [roots]}` is read from each dataset's newest
+snapshot as the kit reads it: mounted read-only at `/mnt/restic-snap/<dataset>` (the file leaves
+`mount_root` out, and preserve's default is the kit's), stored under that path with the host's own
+name and the tags `<dataset>` and `snap:<snapshot>`. The path, the host name and the tags are what
+restic recorded (read from the kit's code, `restic_engine.py`), so that the first run after a switch
+finds the kit's last snapshot as its parent. Not shown yet: that it does, with a real ZFS, which is
+the showing of the switch itself.
+
+- **One source per dataset.** The kit listed a root's datasets at each run. preserve is given each
+  by name, and the file lists the root and every dataset the model has beneath it (the model
+  decides, never the host). A dataset made outside the model has no source: preserve's run backs
+  up every declared one, then ends **failed with the dataset named** (exit 3, the freshness
+  alerts of the declared ones unchanged), and does so at each run until the converge after the
+  dataset is in the model (or has been destroyed).
+- A dataset the model holds beneath a root and gives no snapshot policy (a `received` one without
+  `snapshots:`) fails its own pair at each run, as it did under the kit.
+- The entry's `lock_group` is the sources' `group_lock`, shared with `zfs_send`; the kit's
+  `dataset_timeout` is each dataset's `deadline`; the entry's `verify.datasets` is `verify_datasets`
+  (datasets tested per run, rotating by quarter).
+- A snapshot mount a killed run left is unmounted at the start of the next, below the file's own
+  datasets only.
+
+#### A `.backup_excludes` file
+
+Under the kit, restic read `<root>/.backup_excludes` as its exclude file (the root is a tree's path,
+a dataset's snapshot mount). preserve reads the same file with its own parser, and the two read some
+lines differently:
+
+- A line that starts with `/` was an absolute path of the file system for restic, which never
+  matched anything in a backup read from `/mnt/restic-snap/...` or a path; preserve reads it from
+  the source's root, so **it starts to leave out what the kit stored**.
+- `$VAR` was expanded by restic; preserve expands nothing.
+- A line that starts with `!` is refused.
+- A file preserve takes must be a regular file owned by root, not writable by group or others,
+  at most 64 KiB and UTF-8: otherwise that pair fails with `excludes-refused` and stores nothing.
+
+Before the switch, on each host as root, two commands find them. The first lists every line preserve
+reads differently or refuses (it starts with `/` or `!`, or holds a `$`), the second every file it would
+not take (not a regular file, not owned by root, writable by group or others, over 64 KiB):
+
+```
+find / -name .backup_excludes -not -path '/proc/*' -type f -exec grep -HnE '^[[:space:]]*[/!]|[$]' {} +
+find / -name .backup_excludes -not -path '/proc/*' \( ! -type f -o ! -user root -o -perm /022 -o -size +64k \)
+```
+
+No output from either means nothing to change. A line they list is rewritten in the file on the host
+as preserve reads it (a path from the root, no `$VAR`, no `!`), and a file they list is made root's,
+0644 or stricter, before the switch. A file that is not UTF-8 is not found by them: preserve names it
+at its first run as `excludes-refused`.
 
 ## homes
 
@@ -662,6 +722,7 @@ its entry's `target`. The quota unit is `fundament-offsite-quota.service`.
 | `backups.yml` `entries.<name>` | `host`, `source`, `target`, `schedule`, `timeout`, `stale_after` | Every backup |
 | `entries.<name>.prune`, `check`, `verify` | `schedule`, `timeout`, `stale_after`; `keep`, `read_groups`, `datasets`, `list_command` | A scheduled verb |
 | `entries.<name>` | `engine` (`preserve`: [backup](#preserve)), `lock_group`, `upload_limit`, `runbook` | Optional |
+| `entries.<name>.prune` | `keep` (counts, `unlimited`, `within` as `7d` or `1y6m`), `max_repack` (`50G`) | Optional; the kit passes both to restic, preserve takes them as its retention and `[target.prune]` |
 | `backups.yml` `preserve_release.<architecture>` | `path` or `url`, and `sha256`, of procession's Linux archive ([preserve](#preserve)) | A host with an entry on engine preserve |
 | `backups.yml` `defaults` | `lock_wait` and the other waits, `upload_limit_hours` as `<start>-<end>` | Optional, over `backup_plan.DEFAULTS` |
 | `repositories.<name>` | `provider`, `path`, `known_hosts` (the box's host key line, `ssh-keyscan -p <port> <host>`, recorded by the operator; the product pins and never scans) | Every restic target |

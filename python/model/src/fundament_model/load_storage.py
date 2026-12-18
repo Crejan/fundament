@@ -626,8 +626,11 @@ def _check_cold_restore(c: Check, site: Site, entry: BackupEntry) -> None:
 
 
 def _check_backups(c: Check, site: Site) -> None:
+    from .backup_plan import writer_problems
+
     backups = site.backups
     providers = site.info.providers
+    c.problems += writer_problems(site)
     c.problems += offsite_problems(site)
     c.problems += mac_problems(site)
     for repo in backups.repositories.values():
