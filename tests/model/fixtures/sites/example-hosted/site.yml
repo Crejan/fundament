@@ -2,7 +2,7 @@
 # directory server, no IdP engine: hosts read the provider's LDAP, web services sign in
 # at the provider's issuer.
 name: example-hosted
-release: "0.8.0"
+release: "0.9.0"
 base_domain: example.org
 providers:
   workspace-ldap:

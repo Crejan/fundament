@@ -1,7 +1,7 @@
 # The invented fixture site: documentation ranges and example.org only.
 name: example
 # The product release the site is written against: the exact release of fundament.
-release: "0.8.0"
+release: "0.9.0"
 base_domain: example.org
 timezone: Etc/UTC
 locale: en_US.UTF-8

@@ -303,25 +303,25 @@ def test_a_site_release_runs_only_on_the_release_it_pins(world, monkeypatch, cap
     """Another version, and the same version from a build that is no release: both refused
     before the store opens, naming the pin, the version, the commit and the option."""
     monkeypatch.setattr("fundament_secrets.open_store", lambda d, **kw: pytest.fail("opened"))
-    for version, tagged in (("0.8.1", True), ("0.8.0", False)):
+    for version, tagged in (("0.9.1", True), ("0.9.0", False)):
         _a_build(monkeypatch, version, tagged=tagged)
         for run in (lambda: converge("--site", str(world["site"])),
                     lambda: play("--site", str(world["site"]), "enroll.enroll")):
             assert run() == 2
             err = capsys.readouterr().err
-            assert (f'site.yml release "0.8.0", installed fundament {version} (c0ffee1)' in err
+            assert (f'site.yml release "0.9.0", installed fundament {version} (c0ffee1)' in err
                     and "--other-release" in err)
 
 
 def test_a_run_on_another_fundament_state_says_so(world, fake_child, monkeypatch, capsys):
     """With the option the run goes on and warns, first line and last, in its report and in
     its log."""
-    _a_build(monkeypatch, "0.8.1")
+    _a_build(monkeypatch, "0.9.1")
     assert fundament_cli.main(["--other-release", "converge", "--site", str(world["site"]),
                                "--limit", "anchor1"]) == 0
     lines = capsys.readouterr().err.splitlines()
-    warning = ('warning: other fundament state than the site pins: site.yml release "0.8.0", '
-               "installed fundament 0.8.1 (c0ffee1): another release than 0.8.0")
+    warning = ('warning: other fundament state than the site pins: site.yml release "0.9.0", '
+               "installed fundament 0.9.1 (c0ffee1): another release than 0.9.0")
     assert lines[0] == lines[-1] == warning
     [out] = (world["state"] / "out").iterdir()
     assert warning in (out / "report.txt").read_text().splitlines()
