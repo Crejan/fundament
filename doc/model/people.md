@@ -588,10 +588,12 @@ hyphens, at most 63).
 
 ## A person's Mac backup
 
-`mac_backup: {key?}` in a person's row says the person's Mac is backed up at the off-site
-provider, which states the account, the path and the limits once
-([storage.md#a-persons-mac-backup](storage.md#a-persons-mac-backup)); `mac_backup: {}` is the
-row before the Mac's enrolment. `key` is the bound key's public half, one `authorized_keys`
+`mac_backup: {account?, key?}` in a person's row says the person's Mac is backed up at the
+off-site provider, which states the path and the limits once, and the account where it derives
+from the login ([storage.md#a-persons-mac-backup](storage.md#a-persons-mac-backup)); `mac_backup:
+{}` is the row before the Mac's enrolment. `account` is the name an `sftp-box` provider gave the
+person's account, an off-site login ([Login fields](#login-fields)); a row at a `zfs-host`
+states none ([storage.md#at-an-sftp-box](storage.md#at-an-sftp-box)). `key` is the bound key's public half, one `authorized_keys`
 line (`ecdsa-sha2-nistp256` from a Mac), which the person's `pledge` makes for the backup program;
 `fundament person enrol` writes it from the Mac's enrolment request
 ([approvals.md#a-macs-backup-key](approvals.md#a-macs-backup-key)). It is public and the only
@@ -603,7 +605,7 @@ Until `key` is there `fundament check` lists the person
 row keeps it, which the offboarding names
 ([../operate/offboard-person.md](../operate/offboard-person.md)). The
 off-site quota of the person's account is `quotas.offsite`: the person's, else the profile's,
-else the provider's `quota`.
+else the provider's `quota`; at an `sftp-box`, which has no quota per account, none is stated.
 
 ## Login fields
 

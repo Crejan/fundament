@@ -316,6 +316,30 @@ def _network(site: Site, login: str) -> list[Holder]:
     return out
 
 
+def _mac_account(name: str, spec: dict, block: dict, person: Person | None,
+                 login: str) -> Holder:
+    """The holder of a leaver's Mac backup account at the provider, which no product step
+    reaches: the bound key goes first, so that the Mac deletes nothing more."""
+    key = f" (its authorized key: {person.mac_backup.key})" if (
+        person and person.mac_backup and person.mac_backup.key) else ""
+    account = account_of(spec, person, login)
+    box = spec["kind"] == "sftp-box"
+    # An sftp-box names the account itself: with the row gone, nothing derives it.
+    whose = (f"the account {account}" if account else "the person's sub-account (find it in the "
+             "provider's list or the history of persons.yml, the row is gone)")
+    where = (f"the .ssh/authorized_keys of the directory of {whose}" if box
+             else f"the authorized keys of {whose}")
+    # A read-only directory keeps a copy of the key that is still about from deleting anything.
+    then = "then set that directory read-only; " if box else ""
+    return Holder(
+        f"off-site account {name}", detail="no product step reaches the provider: the Mac's "
+        f"backup account {account or 'at the provider'} and its key are closed by hand",
+        do=f"at the provider{', as the main account' if box else ''}: remove the bound "
+           f"key{key} from {where} first; {then}closing the account takes its repository "
+           f"{path_of(block, login)} with it, which waits for the retention of the person's "
+           "data (doc/operate/offboard-person.md)")
+
+
 def _data(site: Site, login: str, person: Person | None) -> list[Holder]:
     """What a converge or a hand takes away, and what only a hand knows of."""
     out = []
@@ -328,17 +352,7 @@ def _data(site: Site, login: str, person: Person | None) -> list[Holder]:
         if spec.get("type") != "offsite-backup":
             continue
         if block := spec.get(BLOCK):
-            # A login whose row is gone is named the same: the account is a function of it.
-            key = f" (its authorized key: {person.mac_backup.key})" if (
-                person and person.mac_backup and person.mac_backup.key) else ""
-            out.append(Holder(
-                f"off-site account {name}", detail="no product step reaches the provider: "
-                f"the Mac's backup account {account_of(block, login)} and its key are closed "
-                "by hand",
-                do=f"at the provider: remove the bound key{key} from the authorized keys of "
-                   f"the account {account_of(block, login)} first; closing the account takes its "
-                   f"repository {path_of(block, login)} with it, which waits for the retention "
-                   "of the person's data (doc/operate/offboard-person.md)"))
+            out.append(_mac_account(name, spec, block, person, login))
         else:
             out.append(Holder(
                 f"off-site account {name}", detail="no product step makes or closes a "

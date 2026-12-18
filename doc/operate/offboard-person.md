@@ -254,7 +254,11 @@ the organisation's first owner, so give them another owner before that person is
   and can delete nothing. The account and its repository close with the person's data once the
   retention allows; the provider's snapshots of the account hold the history until the provider's
   own `snapshot_ttl` has run. The line is there for a retired login too, since the account is a
-  function of the login.
+  function of the login. At an `sftp-box` provider the account is the one the person's row states:
+  as the main account remove the key's line from the `.ssh/authorized_keys` of the sub-account's
+  directory, then set that directory read-only in the provider's Console, so that a copy of the
+  key deletes nothing; the history is the box's snapshots. A person whose row is gone has no
+  account stated: the line says so, and the name is in the history of `persons.yml`.
 - **Shared passwords.** `known_by` names the group that knows a `shared` account's password; no
   step marks or rotates it. Rotate each such password by hand ([rotate-secret.md](rotate-secret.md)).
 - **Approval keys.** The approval system certifies enabled persons only (`approvals.approval_signers`).

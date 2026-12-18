@@ -209,14 +209,18 @@ the model in the enrolment request, never as a line sent or typed by hand.
 
 | Who | Do | Expect |
 |---|---|---|
-| operator | `persons.yml`: `mac_backup: {}` on the person's row; `fundament check`; commit | a `finding:` line, `mac_backup states no key`, until the key is in, and one that names the pinned `pledge` release |
+| operator | at an `sftp-box` provider only: the person's sub-account at the provider ([below](#the-account-at-the-provider)), steps 1 and 2 | the name the provider gave it |
+| operator | `persons.yml`: `mac_backup: {}` on the person's row, with `account: <the name the provider gave>` at an `sftp-box` provider; `fundament check`; commit | a `finding:` line, `mac_backup states no key`, until the key is in (at an `sftp-box` also `states no account`, until the account is in the row), and one that names the pinned `pledge` release |
 | operator | before the invite: check that the pinned release reads `backup` and sends `backup_key`, as [the finding](../model/findings.md#finding-mac-backup-release) says; pin another where it does not, else acknowledge the line | `git merge-base` exits 0; the line is `acknowledged:` |
 | operator | `fundament person invite <login>` as in [Approval keys](#approval-keys), for a person who is set up already too | the invite's closing lines say the bundle names the backup target |
 | person | `pledge setup <file>`: it keeps the target and makes the bound key (their yes) | `<login>-<site>.enrolment`, which carries the key's public half; they send it back |
 | operator | `fundament person enrol <file>` as in [Approval keys](#approval-keys); with `--in-person`, the fifth fingerprint, `mac_backup.key`, against what `pledge keys list` on the Mac shows for the backup program's bound key | the row's `mac_backup.key` is written, the finding for the person is gone; commit |
 | person | in the backup app: it takes the target and the key from `pledge` and shows the repository password once; they keep it in their password manager | |
-| operator | at the provider, by hand ([below](#the-account-at-the-provider)) | the person's first backup logs in |
+| operator | at the provider, by hand ([below](#the-account-at-the-provider)); at an `sftp-box` provider the key's line, step 3 | the person's first backup logs in |
 
+- **`invite` refuses with "the provider names its accounts itself":** the row has no `account`
+  (an `sftp-box` provider). Make the sub-account at the provider first, then state its name in the
+  row.
 - **`invite` refuses with "a documentation or example name":** the provider's `host` in `site.yml`
   is a placeholder (`fundament check` lists it as well), and a bundle with it would make the
   person's `pledge` keep that target and bind the backup key to it. State the provider's host and
@@ -250,6 +254,29 @@ provider, as the administrator, in this order:
 What an administrator's login can do at a given provider is not something the product has
 verified, so no script here: the steps are what the provider's own management offers. A provider
 that offers no way to confine and bound an account cannot back up a Mac as the site states it.
+
+#### At an sftp-box provider
+
+The provider names the account, the row states it, and the box has no quota per account
+([../model/storage.md#at-an-sftp-box](../model/storage.md#at-an-sftp-box)). As the box's owner,
+in the provider's Console and over SFTP as the main account (a Hetzner Storage Box is the one this
+was read for; where the provider's documentation does not state a thing, it says so in
+[the ADR](../adr/a-persons-mac-backup-at-an-sftp-box-has-an-account-the-provider-named-in-the-persons-row.md)):
+
+1. In the Console, add a sub-account with a directory of its own (`/home/<directory>`; the site
+   names it). The Console shows the name it gave: that is `account` of the person's row.
+2. Switch SSH on for it, as the Console offers it. The sub-account sees its own directory only.
+3. After `person enrol`: over SFTP on the box's port as the main account, the line of `key` as the
+   only line of `<the directory>/.ssh/authorized_keys`, in the OpenSSH format `key` is in.
+4. Check: the first backup of the Mac arrives. Whether the box takes the bound key's type
+   (ECDSA P-256) and the SFTP subsystem on its port is not stated by the provider, and is first
+   shown by that login.
+
+Once, for the site and not per person: the box's automatic snapshot plan is on and keeps the
+history the site wants (the sentence "the history rests on the provider's snapshots" holds only
+then), and the box's host key line is the one `person_backups.host_key` states
+(`ssh-keyscan -p <port> <host>` on the Mac, compared with the fingerprints the provider
+publishes). The box's use is the provider's view: no probe reads it.
 
 ## Concept page
 

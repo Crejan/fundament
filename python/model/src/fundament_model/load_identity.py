@@ -423,16 +423,18 @@ def _quotas(c: Check, raw: Any, where: str) -> dict[str, str]:
 
 
 def _mac_backup(c: Check, raw: Any, where: str) -> MacBackup | None:
-    """`mac_backup: {key?}`: the person's Mac is backed up; the key, the bound key's one line,
-    is written by `person enrol` from the Mac's enrolment request."""
+    """`mac_backup: {account?, key?}`: the person's Mac is backed up; the key, the bound key's one
+    line, is written by `person enrol` from the Mac's enrolment request; the account is the name
+    an sftp-box provider gave the person's sub-account."""
     here = f"{where} mac_backup"
-    if raw is None or not c.mapping(raw, here, (), ("key",)):
+    if raw is None or not c.mapping(raw, here, (), ("account", "key")):
         return None
+    account = c.offsite_login(raw, "account", here, default=None)
     key = c.text(raw, "key", here, default=None)
     if key is not None and (not SSH_KEY.fullmatch(key) or ssh_public_key(key) is None):
         c.add(f"{here}: key {key[:24]!r}... is not an OpenSSH public key line")
         return None
-    return MacBackup(key)
+    return MacBackup(key, account)
 
 
 def _person_keys(c: Check, raw: Any, where: str) -> tuple[PersonKey, ...]:

@@ -63,7 +63,7 @@ OFFSITE_LOGINS = ("admin_login", "account")
 OFFSITE_FIELDS = {
     "zfs-host": (("host", "admin_login", "dataset"),
                  ("snapshot_ttl", "accounts", "telemetry_command", BLOCK)),
-    "sftp-box": (("host",), ("port", "account")),
+    "sftp-box": (("host",), ("port", "account", BLOCK)),
 }
 
 

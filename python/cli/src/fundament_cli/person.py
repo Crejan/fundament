@@ -204,6 +204,10 @@ def backup_member(site: Site, person: Person) -> dict[str, Any] | None:
     placeholder host is refused: the pledge would keep it and bind the Mac's key to it, and a
     person set up without a backup would have to be set up again."""
     backup = mac_target(site, person)
+    if backup is None and person.mac_backup is not None:
+        raise Refused(f"{person.login}'s row states mac_backup, and the provider names its "
+                      "accounts itself: make the person's account there, state its name in the "
+                      "row as `mac_backup: {account: <name>}`, then invite again")
     if backup is not None and example_name(str(backup["host"])):
         name = mac_provider(site)[0]
         raise Refused(f"{person.login}'s row states mac_backup, and provider {name} states host "

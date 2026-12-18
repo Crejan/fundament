@@ -286,20 +286,23 @@ No query crosses sites.
 ### A person's Mac backup
 
 A site whose people's Macs back up to the off-site provider says so once, in the block
-`person_backups` of that provider in `site.yml` (kind `zfs-host`; one provider states it), and
-per person in `persons.yml` ([people.md#a-persons-mac-backup](people.md#a-persons-mac-backup)).
-One account and one repository per person, keyed by the login: the account can write and delete,
-the Mac prunes its own repository, and the history rests on the provider's snapshots of the
-account (`snapshot_ttl`).
+`person_backups` of that provider in `site.yml` (kind `zfs-host` or `sftp-box`; one provider
+states it), and per person in `persons.yml`
+([people.md#a-persons-mac-backup](people.md#a-persons-mac-backup)).
+One account and one repository per person: the account can write and delete, the Mac prunes its
+own repository, and the history rests on the provider's snapshots. At a `zfs-host` the account is
+a function of the login and the snapshots are the account's (`snapshot_ttl`); at an `sftp-box` the
+provider names the account, so the person's row states it
+([At an sftp-box](#at-an-sftp-box)), and the snapshots are the box's.
 
 | Key | Meaning |
 |---|---|
-| `account` | the account as a function of the login, with `{login}` in it (`mac-{login}`); filled in, an off-site login ([people.md#login-fields](people.md#login-fields)) |
+| `account` | `zfs-host` only: the account as a function of the login, with `{login}` in it (`mac-{login}`); filled in, an off-site login ([people.md#login-fields](people.md#login-fields)) |
 | `path` | the repository's path in the account: relative, `/`-separated, no empty segment, no `.` or `..`; `{login}` may stand in it |
 | `host_key` | the provider's host key, pinned and never scanned: one key line of type Ed25519 or ECDSA P-256 (a known_hosts line serves, its host field is dropped). Never one of the site's anchors' keys |
 | `fresh_within_hours`, `stale_after_hours` | the hours within which a Mac's last backup counts as fresh and after which it is stale, 1 to 8760, the second above the first. A laptop is closed for days: the numbers are the site's, the product has none |
-| `port` | the SSH port; 22 where left out |
-| `quota` | the quota of one account: the default of a person's `quotas.offsite`, which a person's row or profile overrides |
+| `port` | `zfs-host` only: the SSH port, 22 where left out. At an `sftp-box` the provider's own `port` is the target's |
+| `quota` | `zfs-host` only: the quota of one account, the default of a person's `quotas.offsite`, which a person's row or profile overrides |
 
 No repository row is made for a person, so the store holds nothing for it: the repository's
 password is made on the Mac and the bound key by its `pledge`, and neither is in the model or the
@@ -311,11 +314,35 @@ person)` is the query. A person's row with `mac_backup` on a site whose provider
 two providers that each state one, an account that is no login name for some login and a stale
 limit not above the fresh one are refused at load.
 
+### At an sftp-box
+
+A hosted storage box has no ZFS host the site administers and names its own accounts (a
+sub-account per person, `u12345-sub1`), so the block drops what depends on that:
+
+- `account` is the person's, stated in their row (`mac_backup: {account: u12345-sub1}`) once the
+  provider made the account; the block states none, and a row with an account at a `zfs-host` is
+  refused. A row without it is listed by `fundament check`, and `fundament person invite` refuses
+  until it is there, never writing a bundle without the target. An account that is the provider's
+  own `account` or another person's is refused.
+- `port` is the provider's own `port` (22 where it states none); the block states none.
+- `quota` is refused in the block and as a person's or a profile's `quotas.offsite`: a box has
+  no quota per account, so a value would be one nothing enforces, and no probe reads a box's use.
+  The box's use is the provider's own view; one Mac that fills its repository fills the box for
+  the site's other repositories on it.
+- `path` is relative to the sub-account's own directory, its home.
+- The history rests on the box's snapshots, and so only where the box's owner set an automatic
+  snapshot plan at the provider that keeps what the site wants: nothing over SFTP can delete a
+  snapshot, the product cannot read the plan, and the site checks it at the provider. A restore
+  of a person's repository is the main account's hand step.
+
+The reasons, and what the provider's documentation does not state, are in
+[the ADR](../adr/a-persons-mac-backup-at-an-sftp-box-has-an-account-the-provider-named-in-the-persons-row.md).
+
 The provider's side is no converge: the controller's store holds no admin key for the provider
-(its only key there is the quota probe's, under a forced command), so the account, its quota and
-the line of the bound key in its authorized keys are a hand step, per person, from the facts the
-model gives
+(its only key there is the quota probe's, under a forced command, at a `zfs-host`), so the
+account, its quota where the provider has one and the line of the bound key in its authorized
+keys are a hand step, per person, from the facts the model gives
 ([../operate/add-person.md#a-macs-backup](../operate/add-person.md#a-macs-backup),
 [../operate/offboard-person.md](../operate/offboard-person.md)). The quota
-probe lists every account the provider lists, so each person's account shows with its quota and
-use among the `offsite_account_*` metrics.
+probe lists every account a `zfs-host` provider lists, so each person's account shows with its
+quota and use among the `offsite_account_*` metrics; at an `sftp-box` there is no probe.

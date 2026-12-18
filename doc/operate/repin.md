@@ -429,6 +429,20 @@ slot's kind; remove the old ref first), then converges the host.
 |---|---|
 | operator | only where the two files were imported before this release: `fundament secret rm` and `fundament secret put` for each, then the converge |
 
+### A person's Mac backup may go to an sftp-box provider
+
+From the release where an off-site provider of kind `sftp-box` (a hosted storage box) may state
+`person_backups` ([../model/storage.md#at-an-sftp-box](../model/storage.md#at-an-sftp-box)). A site
+that backs up no Mac, or does at a `zfs-host`, sees no change. A site with a storage box:
+
+| File or step | Change |
+|---|---|
+| `site.yml`, the box's provider | `person_backups: {path, host_key, fresh_within_hours, stale_after_hours}`; no `account`, `port` or `quota` (each is refused there: the box's own `port` is the target's, and a box has no quota per account) |
+| `persons.yml`, the person | `mac_backup: {account: <the sub-account's name>}` once the provider made it, then the `key` as before; a person's or profile's `quotas.offsite` is refused for such a person |
+| `fundament check` | a `finding:` line for a person whose `mac_backup` has no `account`; `person invite` refuses until it has |
+| the provider, by hand | per person a sub-account and the key's line, once an automatic snapshot plan: [add-person.md#at-an-sftp-box-provider](add-person.md#at-an-sftp-box-provider) |
+| a leaver | the holder's line names the account from the row, and the order: key first, then the directory read-only |
+
 ## 0.7.0
 
 ### A site pins the exact release

@@ -371,7 +371,9 @@ installing the source host puts them back. Listed only.
 <a id="finding-mac-backup-key"></a>
 ### A Mac's backup waiting for its key
 
-`mac_backup.mac_backup_findings`: one line per enabled person whose `mac_backup` states no `key`.
+`mac_backup.mac_backup_findings`: one line per enabled person whose `mac_backup` states no `key`,
+and, at an `sftp-box` provider, one per person whose row states no `account` (the provider names
+it when the sub-account is made; `person invite` refuses until it is stated).
 The site delivers the person's backup target in their bundle, the Mac's setup sends the bound
 key's public half back in its enrolment request and `fundament person enrol` writes it, so a row
 that gets `mac_backup` after the person's setup takes a new invitation. Until the key is in the

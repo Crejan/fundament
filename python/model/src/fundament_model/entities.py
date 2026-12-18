@@ -1083,8 +1083,10 @@ class PersonKey:
 @dataclass(frozen=True)
 class MacBackup:
     """A person whose Mac is backed up at the site's off-site provider (the provider's
-    `person_backups`): the bound key's public half once `person enrol` has written it."""
+    `person_backups`): the bound key's public half once `person enrol` has written it, and,
+    where the provider names its accounts (an sftp-box), the person's account there."""
     key: str | None = None
+    account: str | None = None
 
 
 @dataclass(frozen=True)
