@@ -1471,7 +1471,7 @@ that writes it:
 
 | File or step | Change |
 |---|---|
-| `backups.yml`, a `service` or `tree` entry whose repository no restic has written | `engine: preserve`; every entry of one repository, or none. An entry whose repository restic wrote keeps its engine |
+| `backups.yml`, a `service` or `tree` entry | `engine: preserve`; every entry of one repository, or none. For a repository restic wrote the word is the one-step switch of its writer, and no existing repository switches before procession's pieces for retention, ZFS sources, the upload window and the compatibility runs with restic hold ([../storage.md#a-repository-restic-wrote](../storage.md#a-repository-restic-wrote)) |
 | `backups.yml` `preserve_release` | procession's x86_64 Linux archive, `url` (the release's asset, if the controller can fetch it without credentials) or `path` (downloaded onto the controller), and its line of the release's `SHA256SUMS`; a release whose `preserve` has its engine ([../storage.md#preserve](../storage.md#preserve)). Without it the host does not converge |
 | the host | glibc 2.41 or later (the archive is built on Debian 13), x86_64: the converge proves `preserve --version` and refuses an older one |
 | `backups.yml`, that entry's `prune.keep` | no `unlimited`, `within` in whole days, no count of 0: refused otherwise |

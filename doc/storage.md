@@ -347,9 +347,9 @@ host and waits for it up to `lock_wait`.
 
 An entry on `engine: preserve` is run by procession's `preserve` command line instead of
 `fundament-backup` and restic. It takes a `service` or `tree` source and a restic repository. The
-engine is never a default: write it only for a repository no restic has written, since preserve
-writing and pruning beside what restic wrote is not shown to work. Every entry of one repository
-states it, or none does.
+engine is never a default: the word is the switch of the repository's writer
+([below](#a-repository-restic-wrote)). Every entry of one repository states it, or none does; a
+mix is refused at load.
 
 The role installs preserve from procession's Linux archive, which the site pins in `backups.yml`
 per architecture, `path` (on the controller) or `url`, and the `sha256` of the release's
@@ -414,6 +414,42 @@ preserve's keys. Each unit names it:
   `preserve restore <repository> <snapshot> <path> --to <dir> --config <file>`. There is no `mount`.
 - A ledger file `fundament-backup` wrote for the entry is refused by preserve: an entry that ran
   before is not switched by this word alone.
+
+#### A repository restic wrote
+
+The repository format is restic's: preserve opens a repository the kit's restic engine wrote as it
+is, and nothing is uploaded again. What changes is the program that writes and prunes it.
+
+- **A repository has one program that prunes.** `restic prune` beside a preserve backup is the
+  unsafe direction: restic deletes at once and relies on a lock that preserve never takes. So the
+  switch of the writer is one step per repository, not a gradual one: the kit's jobs for the
+  repository stop and preserve writes and prunes from then on. A site does not run both on one
+  repository to compare them.
+- **The model lines** are `engine: preserve` on every entry of the repository, on every host that
+  has one, and `preserve_release` for each architecture of those hosts. The converge of a host is
+  what switches it: it gives the entry's units (`backup-<entry>` and its prune, check and verify)
+  preserve's commands, in place of the kit's, and writes `/etc/fundament/backup/<entry>.toml`. It
+  does not read the repository, so it cannot tell a repository restic wrote from one it did not,
+  and it does not warn of the switch.
+- **Before the converge**, on each host as root, the kit's ledger of the entry is moved away (the
+  step is in [operate/repin.md](operate/repin.md#a-backup-entry-can-be-preserves)); preserve
+  refuses it.
+- **During the switch** no job of the repository's entries runs on any host, and nobody runs
+  `restic` on the repository by hand. The product does not order hosts: the converge of one host
+  switches that host, so converge every host that has an entry of the repository in one go, and stop
+  the `backup-<entry>*.timer` units of a host that has to wait. The one lock file of the repository
+  is shared (a running kit job holds it, and preserve's run waits or ends with 75), which keeps a
+  job that is running from being cut, not the timers from firing beside preserve.
+- **Not yet.** procession's record of preserve on Linux shows preserve reading and restoring a
+  repository restic wrote, and does not show it writing or pruning there. Until its pieces for
+  retention (`unlimited`, `max_repack`), ZFS sources, the upload window with `writer`, and the
+  compatibility runs with restic hold, no existing repository switches. An entry on a repository
+  that restic wrote keeps its engine until then.
+- **Not built in fundament:** the kit's restic engine going, so an entry that is not preserve's
+  stays on `fundament-backup` and restic whatever the site's repositories are; and zfs sources
+  under `engine: preserve` (the engine takes a `service` or `tree` source only, and `zfs`
+  and `zfs_send` entries stay the kit's). What a site does to switch a repository with such a
+  source waits for those pieces.
 
 ## homes
 
