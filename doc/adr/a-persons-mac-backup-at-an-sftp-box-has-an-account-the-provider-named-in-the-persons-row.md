@@ -7,7 +7,7 @@ status: accepted
 
 # A person's Mac backup at an sftp-box provider has an account the provider named, stated in the person's row
 
-Accepted on 2026-12-18 by the mayor, as working out the operator's direction of that day (a Mac at c-it-work backs up to the site's Storage Box).
+Accepted on 2026-12-18 by the mayor, as working out the operator's direction of that day (a person's Mac backs up to a site's hosted storage box).
 
 ## Context
 
@@ -177,3 +177,7 @@ Questions the draft cannot settle, with a recommendation each:
    what the Console's own view shows.
 3. Whether the person's repository sits beside the site's own repository on one box (the draft
    assumes it does, as the box is the site's one target). Recommendation: yes, one box.
+
+## Corrections
+
+- 2026-12-18: The acceptance line named a site. It no longer does; the decision stands.
