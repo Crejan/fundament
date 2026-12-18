@@ -343,6 +343,15 @@ other engine than restic is refused at load: the backup role would remove the re
 program this host needs. A restic run may find the repository locked by a prune on the writer's
 host and waits for it up to `lock_wait`.
 
+**The prune forgets only its own host's snapshots.** A repository may hold another writer's
+snapshots (a person's machine that writes with another program), and restic thins by host and
+paths, so a `forget` without a host would thin that writer's snapshots by this host's retention.
+The kit's `backup` and `forget` both pass `--host` with one value, the host's node name (what
+restic records by default), so a backup and the prune that follows it name the same host. The
+repack of `--prune` still covers the whole repository, which is why a repository has one program
+that prunes. A dry run lists only the host's own snapshots. `restic unlock` before a prune removes
+stale locks only (never `--remove-all`), so a lock another writer holds and refreshes stays.
+
 ### preserve
 
 An entry on `engine: preserve` is run by procession's `preserve` command line instead of

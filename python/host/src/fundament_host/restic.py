@@ -113,6 +113,10 @@ class Repo:
                  sftp_command: str | None, echo: IO[str] | None,
                  retry_lock: float | None = None):
         self.binary = binary
+        # One value for the name a backup records and the name a forget selects by: a
+        # repository may hold another writer's snapshots, which this host never thins.
+        # It is restic's own default (the kernel's node name), passed explicitly.
+        self.host = os.uname().nodename
         self.env = env
         self.timeout = timeout
         self.echo = echo
@@ -147,7 +151,7 @@ class Repo:
     def backup(self, path: str, *, tags: Iterable[str] = (), exclude_file: str | None = None,
                limit_upload_kib: int | None = None, timeout: float | None = None,
                ) -> BackupSummary:
-        args = ["backup", "--json", "--quiet"]
+        args = ["backup", "--json", "--quiet", "--host", self.host]
         for tag in tags:
             args += ["--tag", tag]
         if exclude_file:
@@ -172,7 +176,7 @@ class Repo:
 
     def forget(self, keep: Mapping[str, int | str], *, prune: bool = True, dry_run: bool = False,
                max_repack: str | None = None, timeout: float | None = None) -> Result:
-        args = ["forget"]
+        args = ["forget", "--host", self.host]  # only this host's snapshots, never another writer's
         for policy, count in keep.items():
             args += [f"--keep-{policy}", str(count)]  # `within` takes a duration
         if prune:

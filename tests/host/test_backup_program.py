@@ -39,6 +39,7 @@ LISTED = [
     {
         "id": "aaaa1111" * 8,
         "short_id": "aaaa1111",
+        "hostname": "kit-host",
         "time": "2026-10-07T03:00:12.5+02:00",
         "tags": ["tank/data/a"],
         "paths": ["/mnt/restic-snap/tank/data/a"],
@@ -47,6 +48,7 @@ LISTED = [
     {
         "id": "bbbb2222" * 8,
         "short_id": "bbbb2222",
+        "hostname": "kit-host",
         "time": "2026-10-07T03:04:00.1+02:00",
         "tags": ["tank/data/b"],
         "paths": ["/mnt/restic-snap/tank/data/b"],
@@ -429,6 +431,8 @@ def test_the_prune_unlocks_then_forgets_by_the_policy_under_its_cap(site, rest, 
     ]
     assert site.ran("restic", "forget")[0] == [
         "forget",
+        "--host",
+        os.uname().nodename,
         "--keep-within",
         "7d",
         "--keep-daily",
@@ -494,9 +498,9 @@ def test_snapshots_lists_what_the_target_holds(site, capsys):
     assert (
         capsys.readouterr().out.splitlines()
         == [  # size of the source and what the run added, where the snapshot knows
-            "aaaa1111 2026-10-07T03:00:12  10.3 GiB  18.7 MiB tank/data/a "
+            "aaaa1111 2026-10-07T03:00:12 kit-host  10.3 GiB  18.7 MiB tank/data/a "
             "/mnt/restic-snap/tank/data/a",
-            "bbbb2222 2026-10-07T03:04:00         -         - tank/data/b "
+            "bbbb2222 2026-10-07T03:04:00 kit-host         -         - tank/data/b "
             "/mnt/restic-snap/tank/data/b",
         ]
     )

@@ -73,6 +73,19 @@ the word nowhere changes nothing.
 | operator, once per host, before the switch, as root | the two `find` commands of [../storage.md#a-backup_excludes-file](../storage.md#a-backup_excludes-file): a line of a hand-made `.backup_excludes` that starts with `/` or `!` or holds a `$`, and a file that is not root's or is writable by others, is read differently by preserve or refused |
 | operator, after the switch | `BackupCheckCompleted` is announced for these entries too: preserve writes `fundament_backup_check_<entry>.prom` |
 
+### The kit's prune forgets only the snapshots of its own host
+
+`fundament-backup prune` of a restic entry now runs `restic forget --host <node name>`, so a
+repository that another writer also writes keeps that writer's snapshots untouched, and `--dry-run`
+names only this host's. `backup` passes the same `--host`, the node name restic recorded by default
+until now, so snapshots already in a repository are still found and thinned. A site whose
+repository holds snapshots under a host name this host no longer has (the host was renamed): they
+are no longer thinned, and the prune does not remove them. `fundament-backup snapshots <entry>` now
+prints the host as its third column; a name that is not this host's is one of these or another
+writer's. A site that wants the old ones gone forgets them once by hand, with `restic forget
+--host <old name>` and the keep policy of the entry, on the host that writes, after the timers of
+the repository are stopped. Nothing is required of a site otherwise.
+
 ### The chat server's installer is checked against a sha256
 
 `fundament.edge.zulip` fetches the installer tarball against a sha256: the role pins the one of its

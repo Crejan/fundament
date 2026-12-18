@@ -536,6 +536,7 @@ def snapshots(cfg: dict) -> int:
         print(
             found["short_id"],
             found["time"][:19],
+            found["hostname"],  # the name a prune selects by
             f"{size:>9} {added:>9}",
             ",".join(found.get("tags") or []) or "-",
             " ".join(found["paths"]),
