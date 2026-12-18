@@ -1,12 +1,48 @@
 ---
 # unbound_resolver: Unbound answers the segments the model offers it on and refuses every other
 # source; the zones' forwards are unbound_stub_zones', in a drop-in beside this one.
+# The package starts its unit at its install, under the profile it ships. A kernel that mediates unix
+# sockets (the Proxmox kernel) refuses that profile: the unit fails five times within seconds and
+# systemd holds it for its start limit, which refuses the role's own start a few seconds later. So
+# the unit is not started at the install; the first start is the role's, under the profile it writes.
+# A policy of the host's own (a minimal image has one) is the host's choice and is left as it is.
+- name: Look for Unbound
+  ansible.builtin.stat:
+    path: /usr/sbin/unbound
+  register: unbound_resolver_present
+
+- name: Look for a policy of which services a package starts
+  ansible.builtin.stat:
+    path: /usr/sbin/policy-rc.d
+  register: unbound_resolver_policy
+
+- name: Keep the package from starting Unbound at its install
+  ansible.builtin.copy:
+    src: policy-rc.d
+    dest: /usr/sbin/policy-rc.d
+    owner: root
+    group: root
+    mode: "0755"
+  register: unbound_resolver_held
+  when:
+    - not unbound_resolver_present.stat.exists
+    - not unbound_resolver_policy.stat.exists
+    - not ansible_check_mode
+
 - name: Install Unbound
-  ansible.builtin.apt:
-    name: unbound
-    state: present
-    cache_valid_time: 3600
-  register: unbound_resolver_install
+  block:
+    - name: Install the package
+      ansible.builtin.apt:
+        name: unbound
+        state: present
+        cache_valid_time: 3600
+      register: unbound_resolver_install
+  always:
+    - name: Let packages start their services again
+      ansible.builtin.file:
+        path: /usr/sbin/policy-rc.d
+        state: absent
+      when: unbound_resolver_held is changed
 
 - name: Say what the real run does after the install
   ansible.builtin.debug:

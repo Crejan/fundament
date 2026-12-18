@@ -20,7 +20,13 @@ unix-socket rules; on a kernel that mediates unix sockets (the Proxmox kernel) U
 its control socket or any other, and does not start. The role diverts the packaged profile
 (`dpkg-divert --local`, to `usr.sbin.unbound.dpkg-dist`, a name AppArmor skips) and writes the profile at
 its path from the packaged text with `abi <abi/4.0>,` on top, at every converge, validated by
-`apparmor_parser -Q` before it lands, then reloads it before Unbound first starts. A diverted file is no
+`apparmor_parser -Q` before it lands, then reloads it before Unbound first starts.
+The package would start Unbound at its install, under the packaged profile the kernel refuses: five
+failures within seconds put the unit under systemd's start limit (10 s), which refuses the role's own
+restart a few seconds later ("control process exited with error code"). So on a host without Unbound the
+role places `/usr/sbin/policy-rc.d` for the length of the install (it forbids the start of `unbound`
+only; invoke-rc.d asks for the service, deb-systemd-invoke for the unit) and removes it after, and the
+first start is the role's, under the profile it loaded. A host's own `policy-rc.d` is left as it is. A diverted file is no
 conffile prompt: unattended-upgrade holds a package back at one unless `DPkg::Options` carries
 `--force-confold` or `--force-confnew`, which the product does not set, and a new packaged profile is
 taken over at the next converge. No rule of the role's own goes into `local/usr.sbin.unbound`: with the ABI line
