@@ -1036,9 +1036,11 @@ code is `fundament_cli.enrolment`). The key never leaves the person's machine.
   server's certificate is sent always. Whether a Mac completes the exchange is the hand check below.
 
 Not verified here: no step-ca, appliance, directory, Google or Mac ran. The template
-`enrol.tpl` reads the identities from the token's claim `names`, which `fundament-ca-sign` sets
-with `step ca token --set-file`; that step-ca takes the claim and the renewal as written is the
-second hand check.
+`enrol.tpl` reads the identities from `.Token.user.names`: `step ca token --set-file` puts its data
+under the token's claim `user`, which the template reads and step-ca (0.30.2, step-cli 0.31.0) was
+run on to show; a token without a name issues nothing, and `fundament-ca-sign` compares what was
+issued with what it asked before it answers. That the renewal works as written is the second hand
+check.
 
 ### A certificate from a request in a file
 

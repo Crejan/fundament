@@ -21,10 +21,11 @@ The parsing is openssl's and ssh-keygen's: these programs only run them and shap
   cannot be read.
 - `fundament-ca-sign` (the signer's host) signs one person's VPN request: the request in
   base64 DER on stdin, the login and the identities the controller derived as arguments. It
-  asks step-ca for a token of the enrol provisioner (the login the subject, the identities a
-  claim) and has the request signed with it; step-ca logs the certificate to its journal as for
-  any other. It answers one JSON object with the chain: the person's certificate, then the
-  signer's intermediate.
+  asks step-ca for a token of the enrol provisioner (the login the subject, the identities the
+  claim `user.names`) and has the request signed with it; step-ca logs the certificate to its
+  journal as for any other. It then reads what was issued: a certificate whose identities are
+  not the asked ones is not handed on. It answers one JSON object with the chain: the
+  person's certificate, then the signer's intermediate.
 """
 
 from __future__ import annotations
@@ -358,6 +359,24 @@ _PEM_BLOCK = re.compile(
 MAX_REQUEST = 1024
 
 
+def _issued_wrong(chain: list[str], names: list[str]) -> str:
+    """Why the certificate step-ca issued is not what was asked, "" where it is: its
+    identities are exactly `names`. The template refuses where the token names none; this
+    is the check of what came out, whatever the template did."""
+    if not chain:
+        return "the signer's answer holds no certificate"
+    body = "".join(line for line in chain[0].splitlines() if not line.startswith("-----"))
+    found, why = mail_names(body)
+    if why:
+        return why
+    if sorted(found) != sorted(names):
+        serial = run(["openssl", "x509", "-noout", "-serial"], timeout=TIMEOUT_SEC, input=chain[0])
+        number = serial.stdout.strip().partition("=")[2]
+        return (f"it names {len(found)} identities, not the {len(names)} asked"
+                + (f", serial {int(number, 16)}" if number else ""))
+    return ""
+
+
 def sign_main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="fundament-ca-sign", description="sign one person's "
                                      "VPN request at the signer")
@@ -397,6 +416,12 @@ def sign_main(argv: list[str] | None = None) -> int:
             return 1
         with open(out, encoding="ascii") as handle:
             chain = _PEM_BLOCK.findall(handle.read())
+    wrong = _issued_wrong(chain, args.names)
+    if wrong:
+        print(f"the signer issued a certificate that is not the one asked for ({wrong}); it "
+              "is not handed on, and it stays in the signer's journal: "
+              f"fundament-ca-revoke --serial N revokes it", file=sys.stderr)
+        return 1
     print(json.dumps({"chain": chain}), flush=True)
     return 0
 

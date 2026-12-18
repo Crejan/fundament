@@ -96,6 +96,38 @@ def test_every_certificate_they_refuse_is_refused_here(path):
         _chain_of(path)
 
 
+def test_a_certificate_without_identities_is_refused_in_the_products_words():
+    """What the signer once issued (a certificate with no extension at all) is no traceback."""
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    def name(cn):
+        return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)])
+
+    def make(subject, issuer, key, signer, *, ca):
+        return (x509.CertificateBuilder().subject_name(name(subject)).issuer_name(name(issuer))
+                .public_key(key.public_key()).serial_number(x509.random_serial_number())
+                .not_valid_before(datetime(2026, 12, 1, tzinfo=UTC))
+                .not_valid_after(datetime(2027, 1, 1, tzinfo=UTC))
+                .add_extension(x509.BasicConstraints(ca=ca, path_length=0 if ca else None),
+                               critical=True).sign(signer, hashes.SHA256()))
+
+    root_key, mid_key = ec.generate_private_key(ec.SECP256R1()), ec.generate_private_key(
+        ec.SECP256R1())
+    request = enrolment.read_document(_doc("eva-lab.enrolment")).vpn_request
+    root = make("root", "root", root_key, root_key, ca=True)
+    mid = make("mid", "root", mid_key, root_key, ca=True)
+    leaf = (x509.CertificateBuilder().subject_name(name("eva")).issuer_name(name("mid"))
+            .public_key(request.public_key()).serial_number(1)
+            .not_valid_before(datetime(2026, 12, 1, tzinfo=UTC))
+            .not_valid_after(datetime(2027, 1, 1, tzinfo=UTC)).sign(mid_key, hashes.SHA256()))
+    pem = [c.public_bytes(serialization.Encoding.PEM).decode() for c in (leaf, mid)]
+    with pytest.raises(enrolment.Invalid, match="names no identity"):
+        enrolment.vpn_chain(pem, root.public_bytes(serialization.Encoding.PEM).decode(),
+                            request, "eva", "vpn.lab.example", NAMES, JUDGED)
+
+
 def test_a_certificate_outside_its_validity_is_refused():
     with pytest.raises(enrolment.Invalid, match="not valid now"):
         _chain_of(EXAMPLES / "eva-lab.vpn", now=datetime(2027, 2, 1, tzinfo=UTC))

@@ -873,6 +873,8 @@ key file 0600 on the controller. `--delete` is for a directory and only when giv
 `--mode` are refused on a pull. The target's directory must exist:
 `fundament ssh HOST -- install -d -m 0755 <dir>`.
 
+On a Mac controller the runs of Ansible carry `OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES`: a task that makes HTTPS calls in a forked worker (the one that asks a hosted directory) is otherwise aborted by the Objective-C runtime ("a worker was found in a dead state"). Proxy settings are left as the caller has them.
+
 The controller's rsync is the one on `PATH`; on macOS that is openrsync (protocol 29, "rsync version
 2.6.9 compatible"), and the copy uses only options it has: `-c`, `-r`, `--delete`, `-e`,
 `--rsync-path`. Owner and mode are never rsync options. `fundament controller check` names the

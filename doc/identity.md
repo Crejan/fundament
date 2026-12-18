@@ -238,7 +238,7 @@ host's lookup scope holds the slot.
 |---|---|---|
 | `login` | OIDC | a person's first VPN certificate by their own sign-in at the site's issuer, redirect `http://127.0.0.1:10000` (the person's step CLI), client id the service's name or the stored one (`service/<service>/oidc-client-id`). Only where the sign-in can say whom a segment admits, [below](#who-the-sign-in-admits). |
 | `revoke` | JWK | a key made on the signer's host that signs revocation tokens; its template makes no certificate. |
-| `enrol` | JWK | a key made on the signer's host that signs the one request of a person's enrolment (`/usr/local/sbin/fundament-ca-sign`, which `network.vpn_sign` runs): the token's subject is the login, its claim `names` the identities the controller derived, and `files/enrol.tpl` makes the certificate from them, client usage only. Renewal is on. |
+| `enrol` | JWK | a key made on the signer's host that signs the one request of a person's enrolment (`/usr/local/sbin/fundament-ca-sign`, which `network.vpn_sign` runs): the token's subject is the login, its claim `user.names` (where `step ca token --set-file` puts its data) the identities the controller derived, and `files/enrol.tpl` makes the certificate from them, client usage only; a token without a name issues nothing, and `fundament-ca-sign` refuses to hand on a certificate whose names are not the asked ones. Renewal is on. |
 
 Renewal is step-ca's own: `step ca renew` with the certificate itself (mTLS) while it is valid,
 no login; it keeps the names, so it asks nobody again, and nothing but a revocation ends the

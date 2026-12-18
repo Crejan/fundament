@@ -31,4 +31,4 @@ CRL, no list. A person removed from a segment's group gets no new certificate, b
 issued renews until it is revoked, and nothing else bounds the renewals (step-ca 0.30.2 has no
 setting for a limit; doc/network.md says what one would take).
 `fundament-ca-sign` uses `step ca token --set-file`; the template `enrol.tpl` reads the
-identities from its claim `names`, not run against step-ca here.
+identities from `.Token.user.names`, where `--set-file` puts its data (run against step-ca 0.30.2 with step-cli 0.31.0); a token without a name issues nothing, and the sign command refuses a certificate whose names are not the asked ones before it answers.

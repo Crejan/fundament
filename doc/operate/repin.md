@@ -158,6 +158,21 @@ The people actions (offboarding, status, the VPN groups) find an account by the 
 by `<login>@<base domain>`, until every account is renamed, so a leaver whose account is not renamed
 is ended; the onboarding uses the same lookup only to stop. A later release deletes that lookup.
 
+### A person's VPN certificate names exactly the identities the model asked for
+
+The online signer issued a person's VPN certificate with no identity at all, and
+`fundament person vpn-cert` died on it: `enrol.tpl` read the identities where the token does not
+carry them (`step ca token --set-file` puts its data under the claim `user`). The template now
+reads them there, renders no certificate for a token without a name, and `fundament-ca-sign` reads
+what was issued and answers nothing where its names are not the asked ones. The controller refuses
+a certificate without identities in its own words.
+
+| Who | Step |
+|---|---|
+| operator, once per signer | converge the signer (`fundament converge --limit <signer host>`): it installs the new template and the new `fundament-ca-sign`; restart of step-ca is the converge's own |
+| operator, a certificate issued before this repin | `fundament ca list --site <site> <login>` shows one with no names; `fundament ca revoke --site <site> <serial>` revokes it (it cannot open a tunnel: no segment's identity matches it) |
+| operator, on a Mac controller | the product sets `OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES` for Ansible's runs: a worker that dies with "a worker was found in a dead state" in a task that makes HTTPS calls was the Objective-C runtime aborting a forked process. `no_proxy` is not set |
+
 ## 0.8.0
 
 ### A short-lived cloud VM is born with a key the controller made

@@ -120,39 +120,58 @@ def _pem(cert: x509.Certificate) -> str:
     return cert.public_bytes(serialization.Encoding.PEM).decode()
 
 
-def test_the_sign_command_asks_for_a_token_naming_the_identities_and_answers_the_chain(
-        monkeypatch, capsys):
-    """What the signer's host program asks of step and what it answers: the login the token's
-    subject, the identities its claim `names`, the request the PEM of the DER on stdin."""
+def _issued(names: list[str]) -> str:
+    """The PEM of a certificate for `carol` with exactly these e-mail form names (none: no
+    extension, as the signer once issued it)."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    who = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "carol")])
+    builder = (x509.CertificateBuilder().subject_name(who).issuer_name(who)
+               .public_key(key.public_key()).serial_number(x509.random_serial_number())
+               .not_valid_before(datetime.datetime(2026, 12, 1, tzinfo=datetime.UTC))
+               .not_valid_after(datetime.datetime(2027, 1, 1, tzinfo=datetime.UTC)))
+    if names:
+        builder = builder.add_extension(x509.SubjectAlternativeName(
+            [x509.RFC822Name(n) for n in names]), critical=False)
+    return builder.sign(key, hashes.SHA256()).public_bytes(serialization.Encoding.PEM).decode()
+
+
+@pytest.mark.parametrize(("issued", "handed_on"), [
+    (["carol@roam.vpn.example.net", "carol@example.net"], True),
+    (["carol@example.net"], False), ([], False),
+    (["carol@roam.vpn.example.net", "carol@example.net", "mallory@example.net"], False)])
+def test_a_certificate_whose_names_are_not_the_asked_ones_is_not_handed_on(
+        monkeypatch, capsys, issued, handed_on):
+    """Whatever the signer's template did, the command answers a certificate only if its
+    identities are exactly the ones it was asked for. (`step` is a stand-in that issues what
+    the case says; that the real step-ca issues these names from this token is shown on a
+    machine with the real signer, not here.)"""
     key = ec.generate_private_key(ec.SECP256R1())
     csr = x509.CertificateSigningRequestBuilder().subject_name(x509.Name(
         [x509.NameAttribute(NameOID.COMMON_NAME, "carol")])).sign(key, hashes.SHA256())
     names = ["carol@roam.vpn.example.net", "carol@example.net"]
     seen: dict[str, object] = {}
-    blocks = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n" * 2
 
     def run(argv, **kwargs):
         if argv[:3] == ["step", "ca", "token"]:
-            seen["token"] = argv
             seen["claims"] = json.loads(open(argv[argv.index("--set-file") + 1]).read())
             return _ok("a.token.here\n")
-        seen["sign"] = argv
-        seen["request"] = x509.load_pem_x509_csr(open(argv[5]).read().encode())
-        with open(argv[6], "w") as out:
-            out.write(blocks)
-        return _ok("")
+        if argv[:2] == ["step", "ca"]:
+            with open(argv[6], "w") as out:
+                out.write(_issued(issued) + _issued(["x@example.net"]))
+            return _ok("")
+        return process.run(argv, **kwargs)
 
     monkeypatch.setattr(certs, "run", run)
     monkeypatch.setattr("sys.stdin", __import__("io").StringIO(
         __import__("base64").b64encode(csr.public_bytes(serialization.Encoding.DER)).decode()))
     assert certs.sign_main(["carol", *names, "--ca-url", "u", "--root", "r", "--provisioner",
-                            "enrol", "--key", "k"]) == 0
-    assert seen["token"][3] == "carol" and "enrol" in seen["token"]
+                            "enrol", "--key", "k"]) == (0 if handed_on else 1)
     assert seen["claims"] == {"names": names}
-    assert seen["request"].subject == csr.subject and seen["request"].is_signature_valid
-    assert seen["sign"][:5] == ["step", "ca", "sign", "--token", "a.token.here"]
-    chain = json.loads(capsys.readouterr().out)["chain"]
-    assert len(chain) == 2 and all(c.startswith("-----BEGIN CERTIFICATE-----") for c in chain)
+    captured = capsys.readouterr()
+    if handed_on:
+        assert len(json.loads(captured.out)["chain"]) == 2
+    else:
+        assert captured.out == "" and "not the one asked for" in captured.err
 
 
 def test_the_sign_command_refuses_a_request_that_is_not_base64_or_is_too_long(

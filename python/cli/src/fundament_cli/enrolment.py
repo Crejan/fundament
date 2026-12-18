@@ -436,8 +436,12 @@ def vpn_chain(chain: list[str], root_pem: str, request: x509.CertificateSigningR
     if (leaf.public_key().public_bytes(serialization.Encoding.DER, spki)
             != request.public_key().public_bytes(serialization.Encoding.DER, spki)):
         raise Invalid("the person's certificate is over another key than the request's")
-    found = leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName
-                                                    ).value.get_values_for_type(x509.RFC822Name)
+    try:
+        found = leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName
+                                                        ).value.get_values_for_type(x509.RFC822Name)
+    except x509.ExtensionNotFound:
+        raise Invalid("the person's certificate names no identity: the signer issued it "
+                      "without the model's names") from None
     under = [n for n in found if (n.rpartition("@")[2] == domain
                                   or n.rpartition("@")[2].endswith(f".{domain}"))]
     if sorted(under) != sorted(names) or len(set(under)) != len(under):

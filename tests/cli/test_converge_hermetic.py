@@ -112,6 +112,15 @@ def test_child_env_drops_everything_ansible_python_and_the_agent(hostile):
     assert env["HOME"] == hostile["environ"]["HOME"] and env["PATH"] == os.environ["PATH"]
 
 
+@pytest.mark.parametrize(("platform", "set_"), [("darwin", True), ("linux", False)])
+def test_ansible_forks_where_the_objc_runtime_would_abort_it_only_on_macos(
+        tmp_path, monkeypatch, platform, set_):
+    monkeypatch.setattr("sys.platform", platform)
+    env = cfg.child_env({"PATH": "/usr/bin", "HOME": str(tmp_path)}, tmp_path)
+    assert env.get("OBJC_DISABLE_INITIALIZE_FORK_SAFETY") == ("YES" if set_ else None)
+    assert "no_proxy" not in env and "NO_PROXY" not in env
+
+
 @pytest.mark.parametrize(("kind", "plugin"), [
     ("module", "community.general.zfs"), ("module", "ansible.posix.sysctl"),
     ("connection", "community.proxmox.proxmox_pct_remote")])

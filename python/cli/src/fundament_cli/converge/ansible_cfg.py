@@ -187,9 +187,15 @@ def tool_env(environ: Mapping[str, str], agent: Path) -> dict[str, str]:
 
 def child_env(environ: Mapping[str, str], run: Path) -> dict[str, str]:
     """`tool_env` with the run's agent, plus the run's configuration, under a locale Ansible
-    starts with."""
+    starts with. On macOS the workers Ansible forks die ("a worker was found in a dead state")
+    in a task that makes HTTPS calls, because the Objective-C runtime aborts a forked process
+    that initialises a class the parent was using; this variable turns that abort off. It is
+    set for Ansible's runs only, and `no_proxy` is not: a site may reach its directory
+    through a proxy."""
     env = utf8_env(tool_env(environ, socket_dir(run) / AGENT))
     env["ANSIBLE_CONFIG"] = str(run / CONFIG)
+    if sys.platform == "darwin":
+        env["OBJC_DISABLE_INITIALIZE_FORK_SAFETY"] = "YES"
     return env
 
 
