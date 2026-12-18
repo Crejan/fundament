@@ -544,7 +544,10 @@ def cmd_site(args: argparse.Namespace) -> None:
               capture_output=True, text=True).stdout.strip()
     target = in_state(SITE / args.name, SITE)
     if target.exists():
-        shutil.rmtree(target)
+        # The store binds to this repository's root commit: replacing it strands every secret
+        # the earlier runs made, and the public halves committed in it are gone with it.
+        raise SystemExit(f"trial-host: {target} exists; make another with --name, or remove it "
+                         "yourself where its store is thrown away too")
     target.mkdir(parents=True)
     git(target, "init", "-q", "-b", "main")
     tree = subprocess.run(["git", "-C", str(source), "archive", "--format=tar", sha],

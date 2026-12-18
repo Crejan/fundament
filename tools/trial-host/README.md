@@ -25,12 +25,18 @@ lies under `~/.cache/gastown/trial-host/` (`TRIAL_HOST_HOME`), ssh on 127.0.0.1:
     python3 $T guest-proxy                          # the egress proxy for each running container's apt and environment
     python3 $T fundament converge --limit HOST --no-hubs --at HOST=192.0.2.10 --rekey HOST --check
 
-`site` makes a new repository on `main` (no remote) from the tree of a commit; `fundament`
+`site` makes a new repository on `main` (no remote) from the tree of a commit (it refuses a name that exists: the store is bound to the repository's root commit; `--name` makes another); `fundament`
 runs `fundament --other-release CMD --site <it> ...` and commits what the run wrote into the site,
 the subject saying what wrote it. The store lies in the account's usual place, its remote under
 the state. Every repository written is refused outside the state directory. The product's `ssh` is
 a shim under the state (`shim/ssh`): the address `192.0.2.10` reaches the machine's port, nothing else changes.
 `install-product` sets uv's tool and bin directories under the state: never `make install`.
+
+    python3 $T ssh "sh -s -- 'KEY-LINE'" < tools/trial-host/offsite-standin.sh   # an off-site sftp account at 10.99.0.2
+
+`offsite-standin.sh` stands in for a provider's sftp account (a second sshd in a network namespace, sftp only,
+the account chrooted): the trial site states host `10.99.0.2` and, for the repository, the host key line the script
+prints. A name a role dials that the machine cannot resolve (a hub's public name) is a line in its `/etc/hosts`.
 
 ## What verifies it, and its way out
 
