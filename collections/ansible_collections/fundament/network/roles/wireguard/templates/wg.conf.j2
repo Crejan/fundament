@@ -14,7 +14,7 @@ MTU = {{ item.mtu }}
 # {{ peer.name }}
 PublicKey = {{ peer.public_key }}
 AllowedIPs = {{ peer.allowed | join(', ') }}
-{% if peer.endpoint is defined %}
+{% if peer.endpoint is defined and not peer.endpoint_named | default(false) %}
 Endpoint = {{ peer.endpoint }}
 {% endif %}
 {% if peer.keepalive is defined %}

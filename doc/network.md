@@ -397,10 +397,13 @@ Traps:
 
 ### A peer made anew at another address
 
-`wg-quick` resolves an endpoint once, when the interface comes up. For a peer dialled by name the role
-therefore runs `fundament-wg-reresolve.timer`: once a minute, a peer whose handshake is older than three
-minutes (WireGuard's own end of a session) or that never had one is given its `name:port` again, which
-`wg set` resolves then. A fresh peer is not touched, a peer dialled by an address is not listed, and on a
+`wg-quick` resolves an endpoint when the interface comes up, and stops where the name does not answer
+(a zone whose name servers changed hours ago). A peer dialled by name therefore has no `Endpoint` in the
+tunnel's file: the tunnel comes up without it, the role starts the program once after the tunnel's start
+or restart (a converge goes on where the name does not answer, and says so), and the role runs
+`fundament-wg-reresolve.timer`: once a minute, a peer whose handshake is older than three minutes
+(WireGuard's own end of a session) or that never had one is given its `name:port` again, which `wg set`
+resolves then. A fresh peer is not touched, a peer dialled by an address is not listed, and on a
 host that dials no name the timer is stopped. A name that does not resolve fails the unit and leaves the
 endpoint as it was; the next tick asks again. The journal tag `wg-reresolve` names an address that
 changed. Not covered: a booked node's tunnel, which booking writes and not this role; an image build's

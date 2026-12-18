@@ -88,10 +88,6 @@
     enabled: "{{ wireguard_named_peers | int > 0 }}"
     state: "{{ 'started' if wireguard_named_peers | int > 0 else 'stopped' }}"
     daemon_reload: true
-  vars:
-    wireguard_named_peers: >-
-      {{ wireguard_tunnels | map(attribute='peers') | flatten
-         | selectattr('endpoint_named', 'defined') | selectattr('endpoint_named') | length }}
   when: not (ansible_check_mode and wireguard_reresolve_units is changed)
 
 # Not a handler: it would fire at play end, after the tasks that need the tunnel. A file that
@@ -106,3 +102,24 @@
   when:
     - item is changed
     - not (ansible_check_mode and wireguard_install is changed)
+
+# A peer dialled by name has no Endpoint in its file: wg-quick stops where the name does not answer
+# yet (a zone just moved), and the tunnel would never come up for the timer to help. The program
+# sets the endpoint now, after a start or a restart that dropped it; where the name does not answer
+# the converge goes on and the timer asks again every minute.
+- name: Point each peer dialled by name at its name now
+  ansible.builtin.systemd:
+    name: fundament-wg-reresolve.service
+    state: started
+  register: wireguard_reresolve_now
+  ignore_errors: true
+  when:
+    - wireguard_named_peers | int > 0
+    - not (ansible_check_mode and (wireguard_install is changed or wireguard_reresolve_units is changed))
+
+- name: Say that a name does not answer yet
+  ansible.builtin.debug:
+    msg: >-
+      a peer's endpoint name does not answer yet: the tunnel is up without that endpoint and
+      fundament-wg-reresolve.timer asks again every minute (journalctl -t wg-reresolve names the name)
+  when: wireguard_reresolve_now is failed

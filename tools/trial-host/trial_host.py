@@ -61,6 +61,8 @@ ALLOW = (
                                "the environment's uv.lock names, each pinned by its sha256"),
     ("support.reprisesoftware.com", "fundament.workstation.dcv_license_server: the RLM bundle, "
                                     "checksum pinned"),
+    ("download.zulip.com", "fundament.edge.zulip: the installer tarball, pinned by its sha256; "
+                           "what the installer fetches by itself is not on the list"),
     ("github.com", "fundament.linux.host_kit: the uv release, checksum pinned"),
     ("objects.githubusercontent.com", "where github.com sends a release download"),
     ("release-assets.githubusercontent.com", "where github.com sends a release download"),

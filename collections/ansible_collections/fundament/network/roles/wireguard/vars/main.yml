@@ -1,0 +1,6 @@
+---
+# The peers the model has the host dial by name: their endpoint is not in the tunnel's file but set
+# by fundament-wg-reresolve, and the timer runs where there is one.
+wireguard_named_peers: >-
+  {{ wireguard_tunnels | map(attribute='peers') | flatten
+     | selectattr('endpoint_named', 'defined') | selectattr('endpoint_named') | length }}

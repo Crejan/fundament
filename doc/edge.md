@@ -210,7 +210,9 @@ secret `service/<service>/oidc-client-secret` where the site has an IdP or an ex
 refused. Bound as well: `zulip_bots`, the slots this server writes. Site values: `zulip_admin_email`,
 `zulip_organization_name`, `zulip_organization_owner` (`{email, full_name}`, the address the
 sign-in at the issuer states), `zulip_version` (in lockstep with the live server: a restore installs
-it), `zulip_oidc_display_name`.
+it), `zulip_installer_sha256` (the tarball's digest; empty takes the one the role pins for its default
+version, any other version needs it and the run stops before its first change without it),
+`zulip_oidc_display_name`.
 
 The trusted certificate replaces the installer's pair through `cert_receive`: the `zulip` type's
 `certificate` block names `/etc/ssl/private/zulip.key`, `/etc/ssl/certs/zulip.combined-chain.crt` and

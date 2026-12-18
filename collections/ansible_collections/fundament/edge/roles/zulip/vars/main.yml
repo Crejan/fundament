@@ -2,3 +2,9 @@
 # Where zulip_accounts.py leaves the new bots' credentials until the store holds them: memory,
 # the zulip user's alone.
 zulip_accounts_dir: /run/fundament-zulip-accounts
+# The sha256 of each release's tarball that the role vouches for, one row, replaced at each bump
+# of zulip_version in defaults. The vendor publishes no checksum or signature beside the tarball:
+# the value is the one both the vendor's archive and the release asset of its GitHub release gave
+# for the tarball (first-use trust; the operator compares it once, see the README).
+zulip_pinned_sha256:
+  "12.1": 320a3a4126a1bdd1166d0f716c38f396bf7c9dcba1febcaba26d39b15afff229

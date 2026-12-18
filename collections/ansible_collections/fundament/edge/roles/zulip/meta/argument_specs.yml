@@ -19,6 +19,13 @@ argument_specs:
         description: The pinned release; a restore installs this, so it must match the backup's.
           The organisation and bot step calls into Zulip's code and is checked again at every
           bump.
+      zulip_installer_sha256:
+        type: str
+        default: ""
+        description: The sha256 of the installer tarball of zulip_version, 64 lowercase hex digits,
+          as `sha256sum zulip-server-<version>.tar.gz` prints it for a download the operator has
+          looked at. Empty takes the one the role pins for its own default version; any other
+          version needs it, and the run stops before it changes anything where there is none.
       zulip_installer_url:
         type: str
         default: "https://download.zulip.com/server/"

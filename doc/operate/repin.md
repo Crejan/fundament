@@ -443,6 +443,33 @@ that backs up no Mac, or does at a `zfs-host`, sees no change. A site with a sto
 | the provider, by hand | per person a sub-account and the key's line, once an automatic snapshot plan: [add-person.md#at-an-sftp-box-provider](add-person.md#at-an-sftp-box-provider) |
 | a leaver | the holder's line names the account from the row, and the order: key first, then the directory read-only |
 
+### The chat server's installer is checked against a sha256
+
+`fundament.edge.zulip` fetches the installer tarball against a sha256: the role pins the one of its
+default `zulip_version` (12.1), and a site that states another `zulip_version` states the digest
+beside it as `fundament.edge.zulip.zulip_installer_sha256` (a host or class `params` value). Without
+one the converge stops at its first task, before any change, naming the command. The vendor
+publishes no checksum or signature, so the pinned value is first-use trust: it is what the vendor's
+archive and the release asset of its GitHub release both gave. What the installer fetches by itself
+(apt packages, Python wheels, node) is the vendor's and is not pinned.
+
+| Who | Step |
+|---|---|
+| operator | once, before the first real run of a chat server: download `zulip-server-12.1.tar.gz` from `https://download.zulip.com/server/`, run `sha256sum zulip-server-12.1.tar.gz` and compare it with `320a3a4126a1bdd1166d0f716c38f396bf7c9dcba1febcaba26d39b15afff229` |
+| site, at a bump of `zulip_version` | `zulip_installer_sha256` with the new version's digest, from `sha256sum` of a download looked at |
+
+### A spoke's tunnel comes up where its hub's name does not answer yet
+
+A tunnel peer dialled by name no longer has an `Endpoint` line in the tunnel's file: `wg-quick`
+stopped the converge at "Enable and start each tunnel" where the name did not resolve (a zone whose
+name servers changed hours ago). The tunnel now comes up without the endpoint, the role runs
+`fundament-wg-reresolve` once, and where the name answers the endpoint is set at once; where it does
+not, the converge says so and goes on, and `fundament-wg-reresolve.timer` sets the endpoint within a
+minute of the name answering. A tunnel that restarts (a reboot, a changed file) is without the endpoint
+for up to a minute where it had it from `wg-quick` before. Steps that need the hub through the tunnel
+fail where the name does not answer: bring the name up first, or reach the hub by address
+(`--at`). Nothing to do in the site.
+
 ## 0.7.0
 
 ### A site pins the exact release

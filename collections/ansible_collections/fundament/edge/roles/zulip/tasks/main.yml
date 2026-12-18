@@ -2,6 +2,17 @@
 # Order: the data volume, the installer (first run only), the uploads bind, the restore programs
 # the product's backup role calls, then the IdP login, last so the current issuer wins over whatever
 # a restored /etc/zulip carried. Without an issuer Zulip keeps its own login.
+# Before the first change: a version without a sha256 stops the run here, not at the download.
+- name: Refuse an installer version that has no sha256
+  ansible.builtin.assert:
+    that: (zulip_installer_sha256 or zulip_pinned_sha256.get(zulip_version, "")) is match("^[0-9a-f]{64}\Z")
+    quiet: true
+    fail_msg: >-
+      zulip_version {{ zulip_version }} has no sha256 the role pins, and zulip_installer_sha256 is
+      empty or not 64 lowercase hex digits: download zulip-server-{{ zulip_version }}.tar.gz from
+      {{ zulip_installer_url }}, look at it, run `sha256sum` on the file and state the digest as
+      fundament.edge.zulip.zulip_installer_sha256 beside the version
+
 - name: Install helpers
   ansible.builtin.apt:
     name: [ca-certificates, cryptsetup]
@@ -61,6 +72,7 @@
   ansible.builtin.get_url:
     url: "{{ zulip_installer_url }}zulip-server-{{ zulip_version }}.tar.gz"
     dest: "/root/zulip-server-{{ zulip_version }}.tar.gz"
+    checksum: "sha256:{{ zulip_installer_sha256 or zulip_pinned_sha256[zulip_version] }}"
     mode: "0644"
   when: not zulip_deployment.stat.exists
   register: zulip_installer
