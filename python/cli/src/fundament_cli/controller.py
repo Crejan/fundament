@@ -57,6 +57,11 @@ from .converge.settings import (
 )
 
 PENDING = "pending-delivery"
+# The fix of a `tool fundament` finding.
+OWN_PATH = ("start with this account's own PATH, its ~/.local/bin first "
+            "(doc/operate/new-controller.md#the-accounts-own-path), and run `command -v "
+            "fundament`: it names a tool of this account's home; the commands that open the "
+            "store, converge or play refuse this one")
 # The trust a converge would give a host now, in the report's words (`report.ACCEPTED`).
 TRUST = {
     ssh.SLOT: "its imported slot value",
@@ -175,7 +180,7 @@ def _release(site) -> Line:
 
 
 def _program(what: str, path: str, shown: str | None = None,
-             also: tuple[str, ...] = ()) -> Line:
+             also: tuple[str, ...] = (), fix: str | None = None) -> Line:
     """The line of a program found at `path`, a finding where another account can change it,
     or one of the files `also` handed to it."""
     shown = shown or path
@@ -185,22 +190,21 @@ def _program(what: str, path: str, shown: str | None = None,
         return Line(what, shown, limit=frozenset(limit))
     me = programs.account(os.geteuid())
     return Line(what, f"{shown}: {problem}, so an account other than {me} and root chooses "
-                "what runs here", f"run one that only {me} and root can change, unless that "
-                "account is to be trusted with what a run here opens")
+                "what runs here", fix or f"run one that only {me} and root can change, unless "
+                "that account is to be trusted with what a run here opens")
 
 
 def _fundament() -> list[Line]:
     """The product itself: its command, its interpreter and its code; and what a bare
-    `fundament` finds, where that is another."""
-    command = (os.path.abspath(sys.argv[0]) if Path(sys.argv[0]).name == "fundament"
-               else str(Path(sys.executable).with_name("fundament")))
-    code = os.path.dirname(os.path.abspath(__file__))
-    lines = [_program("tool fundament", command, f"{command}, interpreter {sys.executable}, "
-                      f"code {code}", (sys.executable, code))]
+    `fundament` finds, where that is another. A finding on the first is what the commands that
+    open the store, converge or play refuse (`programs.own_tool_refusal`)."""
+    command, interpreter, code = programs.running()
+    lines = [_program("tool fundament", command, f"{command}, interpreter {interpreter}, "
+                      f"code {code}", (interpreter, code), OWN_PATH)]
     other = shutil.which("fundament")
     if other and os.path.realpath(other) != os.path.realpath(command):
         lines.append(_program("tool fundament on PATH", os.path.abspath(other),
-                              f"{os.path.abspath(other)}, not the one running"))
+                              f"{os.path.abspath(other)}, not the one running", fix=OWN_PATH))
     return lines
 
 

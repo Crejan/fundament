@@ -13,6 +13,8 @@ import grp
 import os
 import pwd
 import stat
+import sys
+from pathlib import Path
 
 # Links followed before a path counts as a loop.
 MAX_LINKS = 40
@@ -112,3 +114,26 @@ def changeable(path: str | os.PathLike, limit: set[str] | None = None) -> str | 
     except OSError as exc:
         return f"{current} cannot be looked at ({exc.strerror}), so who changes it is unknown"
     return problem
+
+
+def running() -> tuple[str, str, str]:
+    """The tool that runs: the `fundament` executable as invoked, the interpreter under it and
+    the directory of its code."""
+    command = (os.path.abspath(sys.argv[0]) if Path(sys.argv[0]).name == "fundament"
+               else str(Path(sys.executable).with_name("fundament")))
+    return command, sys.executable, os.path.dirname(os.path.abspath(__file__))
+
+
+def own_tool_refusal() -> str | None:
+    """Why the tool that runs is not this account's own, or None: the command, its interpreter
+    or its code, or a directory on the way to one, can be changed by an account other than
+    this one and root (doc/adr/a-controller-runs-its-own-tool.md)."""
+    me = account(os.geteuid())
+    for what, path in zip(("the command", "its interpreter", "its code"), running(),
+                          strict=True):
+        if problem := changeable(path):
+            return (f"{what} {path} is not {me}'s own: {problem}, so an account other than {me} "
+                    f"and root chooses what runs here with whatever {me} holds open. Start "
+                    f"with {me}'s own PATH, so that `command -v fundament` names a tool of "
+                    f"{me}'s home (doc/operate/new-controller.md#the-accounts-own-path)")
+    return None

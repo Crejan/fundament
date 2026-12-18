@@ -100,6 +100,19 @@ for up to a minute where it had it from `wg-quick` before. Steps that need the h
 fail where the name does not answer: bring the name up first, or reach the hub by address
 (`--at`). Nothing to do in the site.
 
+### A command that opens the store, converges or plays refuses a tool another account can replace
+
+On a controller account: `converge`, `play`, `secret`, `person`, `part`, `ssh`, `cp`, `ca list`,
+`ca revoke`, `controller rename-site`, `controller import-known-hosts`, `adopt`, `boot` and
+`iso build` now stop, before anything is read, where the `fundament` that runs (its command, its
+interpreter or its code) lies in another account's home or in a directory another account can
+write ([../adr/a-controller-runs-its-own-tool.md](../adr/a-controller-runs-its-own-tool.md)). The
+trap is a `sudo -u <controller> -H -i` shell that kept the caller's `PATH`. Nothing changes in the
+site. On the controller, set the account's own `PATH` as the first command of the shell
+([new-controller.md](new-controller.md#the-accounts-own-path)) and check `command -v fundament`:
+it names `~/.local/bin/fundament` of the controller's home. `fundament controller check` names the
+tool in its line `tool fundament`, and `check`, `flows`, `query` and `--version` still run.
+
 ### A person on a hosted directory has one address, `given.family`; the login is in none
 
 The operator's direction of 2026-12-18: a person's address is `<given>.<family>@<base domain>` and

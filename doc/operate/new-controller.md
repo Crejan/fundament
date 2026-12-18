@@ -98,7 +98,12 @@ What the script does:
    is `sudo -u <controller> -H -i`, and its first line is that PATH:
    ```
    export PATH="$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
+   command -v fundament
    ```
+   `sudo` and the login shell keep the caller's `PATH` (macOS has no `secure_path`), so until that
+   line has run, a bare `fundament` is the operator's. `command -v fundament` prints the
+   controller's own, `<controller's home>/.local/bin/fundament`; one under the operator's home
+   means the line did not take.
 3. Do the rest of this page there: the store's clone, the site's clone, the settings, the
    closing of the store.
 4. A run is started from the operator's account as the controller account, one command per run:
@@ -147,6 +152,14 @@ administrator accounts (the group `admin`) can change is [the limit](#the-contro
 above. Its line starts `limit:` instead of `ok:`, a last line `limit: Homebrew's prefix: accepted:`
 names the accounts, and the check's exit stays 0 where nothing else is a finding. What another
 account can change there, and what lies elsewhere (`/usr/local` included), is a finding.
+
+A command that opens the store, converges or plays refuses the tool that runs where it is not the
+account's own: its command, its interpreter or its code is owned by an account other than this one
+and root, or lies behind a directory such an account can write, links followed. It stops before
+the site or the store is read and names the path and the account. A tool under the account's own
+home (a link in `~/.local/bin` to uv's tool directory included) and a root-owned install pass.
+`check`, `flows`, `query`, `doc` and `--version` open no store and are not refused, so the shell can
+be looked at where it stands ([the decision](../adr/a-controller-runs-its-own-tool.md)).
 
 What a converge and `fundament secret` start in the account, and the line that judges it:
 

@@ -6,6 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from fundament_cli.programs import own_tool_refusal
 from fundament_secrets.errors import SettingsError
 from fundament_secrets.site import add_site_option, site_directory
 
@@ -30,6 +31,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.site is not None:
             parser.error("usb takes no site")
         return write_usb(args.iso)
+    if refusal := own_tool_refusal():  # `build` opens the store; `usb` above does not
+        print(f"fundament iso: build: refused: {refusal}", file=sys.stderr)
+        return 2
     try:
         site = site_directory(args.site)
     except SettingsError as exc:
