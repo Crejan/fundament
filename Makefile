@@ -175,7 +175,7 @@ BASE ?= origin/agent/main
 # && make release` in the checkout after gastown/sync --apply. Python 3.9 is enough, so `python3`
 # of the command line tools runs it before anything is installed.
 .PHONY: release
-release: ## The operator's release, on the Mac, in a checkout at agent/main: build and show the candidate, push main, ask once, tag v<version> and push it (doc/operate/release.md)
+release: ## The operator's release, on the Mac, in a checkout at agent/main: tag v<version> here, build once and show it, push main, ask once, push the tag and upload those files (doc/operate/release.md)
 	$(PYTHON) tools/probe/release.py
 
 .PHONY: check/landing

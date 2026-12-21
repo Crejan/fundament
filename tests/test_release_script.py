@@ -2,8 +2,10 @@
 product with a bare repository as their remote. No test reaches a real remote, and none sets a tag
 anywhere else: the clones lie under the test's own directory and `HOME` is a directory of its own.
 
-What is not modelled is the build: the throwaway `make wheels` writes the files of a release and
-the record the wheel's build hook writes (commit, changed files, the tag's commit), and a stand-in
+What is not modelled is the build: the throwaway `make wheels` writes the files of a release, each
+different at every build, keeps a copy of them and notes whether the tag was at the remote while it
+ran, and writes the record the wheel's build hook writes (commit, changed files, the tag's
+commit); a stand-in
 `uv` prints the real `release.identity()` of it. Nor is GitHub: a stand-in `gh` keeps the releases
 the script makes in a directory and answers the few commands it runs. What a build on a Mac does
 (uv, the wheels, the interpreter) and what GitHub accepts is the script's first run there.
@@ -30,7 +32,7 @@ wheels:
 
 # What the build leaves in dist/ and the record the wheel's build hook writes
 # (python/cli/hatch_build.py), which lies beside dist/ here: dist/ holds the release's files only.
-BUILD_INFO = '''import json, shutil, subprocess, sys
+BUILD_INFO = '''import json, os, shutil, subprocess, sys
 from pathlib import Path
 
 dist, version = Path(sys.argv[1]), sys.argv[2]
@@ -41,13 +43,20 @@ def git(*args):
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
+record = Path(os.environ["FAKE_BUILDS"])
+builds = record / "builds"  # a copy of what every build made, one directory per build
+number = len(list(builds.iterdir())) if builds.exists() else 0
 shutil.rmtree(dist, ignore_errors=True)
 dist.mkdir(parents=True)
 for name in ("model", "secrets", "cli", "iso", "intake"):
-    (dist / f"fundament_{name}-{version}-py3-none-any.whl").write_text(f"{name} {version}")
+    (dist / f"fundament_{name}-{version}-py3-none-any.whl").write_text(
+        f"{name} {version} build {number}")
 (dist / ".gitignore").write_text("*")  # what uv build leaves in its out-dir
 (dist / "constraints.txt").write_text("")
 (dist / "python-version").write_text("3.14\\n")
+shutil.copytree(dist, builds / str(number))
+with (record / "tag-at-remote-during-build.log").open("a") as seen:
+    seen.write(git("ls-remote", "origin", f"refs/tags/v{version}") + "\\n")
 (dist.parent / f"{dist.name}.build-info.json").write_text(json.dumps({
     "commit": git("rev-parse", "HEAD"), "dirty": bool(git("status", "--porcelain")),
     "tag_commit": git("rev-parse", "--verify", "--quiet", f"refs/tags/v{version}^{{commit}}")
@@ -187,7 +196,8 @@ class Product:
             env={"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(mac.base / "home"),
                  "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
                  "FAKE_REPO": str(self.product), "FAKE_OTHER": self.older,
-                 "FAKE_MUTATE": mutate, "FAKE_GH_FAIL": fail})
+                 "FAKE_MUTATE": mutate, "FAKE_GH_FAIL": fail,
+                 "FAKE_BUILDS": str(mac.base / "builds-made")})
         log = max(mac.log_dir.glob("release-*.log"), key=lambda p: p.stat().st_mtime_ns)
         return code, log.read_text(), out
 
@@ -238,6 +248,18 @@ def test_a_release_is_tagged_only_on_the_candidate_that_was_shown(product):
     assert code == 0, log
     assert "already" in log
     assert product.git(product.product, "rev-parse", "v0.7.0") == tag
+
+
+def test_a_release_publishes_the_files_it_built_and_showed_before_the_tag_was_pushed(product):
+    code, log, _ = product.run("v0.7.0")
+    assert code == 0, log
+    made = product.mac.base / "builds-made"
+    builds = made / "builds"
+    assert [path.name for path in builds.iterdir()] == ["0"]  # one build for the whole release
+    assert (made / "tag-at-remote-during-build.log").read_text().strip() == ""
+    for built in builds.glob("0/*"):
+        if built.name != ".gitignore":
+            assert (product.github / "v0.7.0" / built.name).read_bytes() == built.read_bytes()
 
 
 @pytest.mark.parametrize("mutate", ["dirty", "move"])

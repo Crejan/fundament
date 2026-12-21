@@ -13,18 +13,19 @@ was left done:
   1. the checkout: the product's, no changed or untracked file, at the candidate
   2. the candidate and the tag: the tag is on no other commit, here or at the remote, and main
      here and at the remote can move forward to the candidate
-  3. what only this Mac shows: the candidate builds here (`make wheels` into a directory of the
-     run) and the built tool, run from there without installing it, prints its version and says
-     "not a release" for the one right reason, that the tag does not exist yet
+  3. the build, once: the annotated tag is made here first, so the build records the commit the
+     tag is on and `fundament --version` says the release; `make wheels` builds the candidate
+     into the directory the files are kept in, the built tool, run from there without installing
+     it, prints its version, and the files get a SHA256SUMS. These are the release's files: no
+     other build is made, and these are the ones uploaded
   4. main moves to the candidate by fast-forward and is pushed
   5. one question, answered by typing the tag's name; a pushed tag is not taken back. Then the
-     annotated tag is made on the commit step 3 showed, and pushed
-  6. the build once more, the release's own: `fundament --version` now says the release, and
-     its files get a SHA256SUMS. The checksum of that one file is the release's anchor: the
-     annotated tag is made again with it in its message and only then pushed, so the tag
-     names exactly the files that were built and a checkout that has the tag has the checksum
-     (nothing is committed to main for it, which would leave main ahead of agent/main)
-  7. the upload to GitHub with the GitHub CLI: a draft with the wheels, constraints.txt,
+     tag is made again with the sha256 of that SHA256SUMS in its message (the release's anchor:
+     a checkout that has the tag has the checksum; nothing is committed to main for it, which
+     would leave main ahead of agent/main) and pushed. On any other answer, a STOP or Ctrl-C
+     before the push, the local tag this run made is removed and the run says so: a tag left
+     here would make a later build call itself a release
+  6. the upload to GitHub with the GitHub CLI: a draft with the wheels, constraints.txt,
      python-version and SHA256SUMS, fetched back and compared, then published. A failed upload
      leaves the tag as it is, names the command to repeat, and keeps the built files
      (reproducibility is not assumed: the tag's checksum is of these bytes)
@@ -71,6 +72,7 @@ class Release:
         self.keep = Path()  # the release's files, kept until the upload is done
         self.checksum = ""  # sha256 of the SHA256SUMS of the release's files
         self.work = Path()  # the run's own directory, removed at the end
+        self.made = False  # this run made the local tag, and it is not pushed (yet)
         self.left = "nothing was pushed or tagged"
         self.version = ""
         self.tag = ""
@@ -115,11 +117,9 @@ class Release:
         try:
             self.checkout()
             self.candidate()
-            shown = self.shown()
-            self.main_moves(shown)
-            self.tagged(shown)
-            self.built_again()
-            self.tag_pushed(shown)
+            self.built()
+            self.main_moves()
+            self.tag_pushed()
             self.uploaded()
         except Stop:
             hand.say(f"left: {self.left}")
@@ -212,32 +212,19 @@ class Release:
                     done.stderr.strip() or f"exit {done.returncode}")
         return done.stdout.strip()
 
-    def shown(self) -> str:
-        """What this Mac shows of the candidate before the tag; the commit it was built from."""
-        hand = self.hand
-        hand.begin("build", "the candidate builds on this Mac, and says why it is no release yet")
-        if self.rev(f"refs/tags/{self.tag}") == self.sha:
-            hand.say(f"already: {self.tag} is made here; the build before the tag is not repeated")
-            return self.sha
-        line = self.build(self.work / "dist-candidate")
-        want = (f"fundament {self.version} (not a release: no tag {self.tag}; "
-                f"built from {self.sha})")
-        hand.expect(line == want, "the built tool names the candidate and why it is no release",
-                    f"it printed: {line}; expected: {want}")
-        return self.sha
-
-    def still_shown(self, shown: str) -> None:
+    def still_shown(self) -> None:
         """Between the build and a step that publishes, the checkout, the candidate or main
-        may have moved: what is published is the commit that was shown, or nothing."""
+        may have moved: what is published is the commit that was built, or nothing."""
         self.hand.expect(
-            self.rev("HEAD") == shown and self.rev("agent/main") == shown and self.unchanged(),
-            "the checkout and agent/main are still the commit that was shown and nothing "
+            self.rev("HEAD") == self.sha and self.rev("agent/main") == self.sha
+            and self.unchanged(),
+            "the checkout and agent/main are still the commit that was built and nothing "
             "is changed", "something moved since the build", "run this again from the start")
 
-    def main_moves(self, shown: str) -> None:
+    def main_moves(self) -> None:
         hand = self.hand
         hand.begin("main", "main moves forward to the candidate and is pushed")
-        self.still_shown(shown)
+        self.still_shown()
         here = self.rev("refs/heads/main")
         if here == self.sha:
             hand.say("already: main here is at the candidate")
@@ -246,7 +233,7 @@ class Release:
             done = self.git("update-ref", "refs/heads/main", self.sha, here or ZERO, show=True)
             hand.expect(done.returncode == 0, "main here moved to the candidate",
                         done.stderr.strip())
-            self.left = "main here was moved to the candidate; nothing was pushed or tagged"
+            self.left = "main here was moved to the candidate; nothing was pushed"
         if self.remote_ref("refs/heads/main") == self.sha:
             hand.say(f"already: main at {self.remote} is at the candidate")
             return
@@ -254,33 +241,49 @@ class Release:
         done = self.git("push", self.remote, f"{self.sha}:refs/heads/main", show=True)
         hand.expect(done.returncode == 0, f"main at {self.remote} moved to the candidate",
                     done.stderr.strip())
-        self.left = "main was moved and pushed to the candidate; no tag was made"
+        self.left = "main was moved and pushed to the candidate; no tag was pushed"
 
     def pushed(self) -> bool:
         return self.remote_ref(f"refs/tags/{self.tag}") == self.sha
 
-    def tagged(self, shown: str) -> None:
-        """The question and the tag here. It is pushed only after the build that follows, with
-        the checksum of that build in its message."""
+    def tag_made(self) -> None:
+        """The annotated tag, here, before the build: the build records the commit the tag is
+        on, and that is what makes it the release's own. Not pushed until the question is
+        answered, and taken back where the run ends before that."""
         hand = self.hand
-        hand.begin("tag", f"{self.tag} on the commit that was built and shown")
-        if self.pushed():
-            hand.say(f"already: {self.tag} is at {self.remote} on the candidate")
+        if self.rev(f"refs/tags/{self.tag}") == self.sha:
+            hand.say(f"already: {self.tag} is made here, not by this run, and stays "
+                     f"(git tag -d {self.tag} takes it back)")
             return
-        self.still_shown(shown)
-        hand.expect(self.rev("refs/heads/main") == shown, "main is the commit that was shown")
-        hand.say(f"A pushed tag is not taken back: {self.tag} on {shown} is published once "
-                 f"it reaches {self.remote}.")
-        answer = hand.ask(f"Type the tag's name to make and push it: {self.tag}")
-        hand.expect(answer == self.tag, "the tag's name was typed",
-                    f"{answer!r}: nothing was tagged or pushed")
-        if self.rev(f"refs/tags/{self.tag}") == shown:
-            hand.say(f"already: {self.tag} is made here")
-            return
-        done = self.git("tag", "-a", self.tag, shown, "-m", f"fundament {self.version}",
+        done = self.git("tag", "-a", self.tag, self.sha, "-m", f"fundament {self.version}",
                         show=True)
-        hand.expect(done.returncode == 0, f"{self.tag} is made on {shown}", done.stderr.strip())
-        self.left = f"{self.tag} was made here and is not pushed; main was pushed"
+        hand.expect(done.returncode == 0, f"{self.tag} is made here on {self.sha}",
+                    done.stderr.strip())
+        self.made = True
+        hand.on_exit(self.tag_taken_back, f"the local tag {self.tag} of this run is removed "
+                     "unless it was pushed")
+        self.left = f"{self.tag} was made here for the build and is not pushed; nothing was pushed"
+
+    def tag_taken_back(self) -> None:
+        """Never a tag that was there before this run, never a pushed one: where the remote
+        cannot be read the tag stays, as it may be pushed."""
+        hand = self.hand
+        if not self.made:
+            return
+        try:
+            at_remote = self.remote_ref(f"refs/tags/{self.tag}")
+        except Stop as stop:
+            hand.say(f"the local tag {self.tag} stays: {stop.reason}; remove it with "
+                     f"git tag -d {self.tag} if it is not at {self.remote}")
+            return
+        if at_remote:
+            hand.say(f"the local tag {self.tag} stays: it is at {self.remote}")
+            return
+        done = self.git("tag", "-d", self.tag)
+        if done.returncode != 0:
+            raise RuntimeError(done.stderr.strip() or "git tag -d failed")
+        self.made = False
+        hand.say(f"the local tag {self.tag}, made by this run and not pushed, is removed")
 
     # -- the release's files -----------------------------------------------------------
 
@@ -302,10 +305,10 @@ class Release:
         found = TAG_CHECKSUM.search(done.stdout)
         return found.group(1) if found else ""
 
-    def built_again(self) -> None:
+    def built(self) -> None:
         hand = self.hand
-        hand.begin("release build", "the build after the tag says it is the release, and its "
-                   "files get a SHA256SUMS")
+        hand.begin("build", "the candidate is built once, with its tag made here: these are the "
+                   "release's files")
         if self.pushed():
             # The tag names these bytes and a build is not assumed to make them again.
             if not self.rev(f"refs/tags/{self.tag}"):
@@ -329,6 +332,7 @@ class Release:
                         "version in a commit of its own")
             hand.say("already: the release was built; its files are kept")
             return
+        self.tag_made()
         line = self.build(self.keep)
         want = f"fundament {self.version} (release {self.tag}, built from {self.sha})"
         hand.expect(line == want, "`fundament --version` names the release",
@@ -338,21 +342,34 @@ class Release:
         self.checksum = hashlib.sha256(text.encode("ascii")).hexdigest()
         hand.say(f"{SUMS} of {len(text.splitlines())} files, sha256:{self.checksum}", plain=True)
 
-    def tag_pushed(self, shown: str) -> None:
+    def tag_pushed(self) -> None:
+        """The one question, and on the answer the tag with the checksum of the built files,
+        pushed."""
         hand = self.hand
-        hand.begin("tag pushed", f"{self.tag} carries the checksum of the release's files and "
+        hand.begin("tag", f"{self.tag} carries the checksum of the files that were built and "
                    "is pushed")
         if self.pushed():
-            hand.say(f"already: {self.tag} is at {self.remote}")
+            hand.say(f"already: {self.tag} is at {self.remote} on the candidate")
             return
-        self.still_shown(shown)
-        done = self.git("tag", "-a", "-f", self.tag, shown, "-m", f"fundament {self.version}",
+        self.still_shown()
+        hand.expect(self.rev("refs/heads/main") == self.sha, "main is the commit that was built")
+        hand.say(f"A pushed tag is not taken back: {self.tag} on {self.sha} is published once "
+                 f"it reaches {self.remote}.")
+        self.left = ("main was pushed; no tag was pushed, the local tag of this run is removed; "
+                     f"the build is kept in {self.keep} and a run again builds anew")
+        answer = hand.ask(f"Type the tag's name to make and push it: {self.tag}")
+        hand.expect(answer == self.tag, "the tag's name was typed",
+                    f"{answer!r}: no tag was pushed")
+        hand.expect(self.sums_of(self.keep) == (self.keep / SUMS).read_text(),
+                    "the kept files are the ones that were built and shown")
+        done = self.git("tag", "-a", "-f", self.tag, self.sha, "-m", f"fundament {self.version}",
                         "-m", TAG_LINE + self.checksum, show=True)
         hand.expect(done.returncode == 0, f"{self.tag} carries the checksum", done.stderr.strip())
         done = self.git("push", self.remote, f"refs/tags/{self.tag}", show=True)
         hand.expect(done.returncode == 0, f"{self.tag} is pushed", done.stderr.strip())
-        hand.expect(self.remote_ref(f"refs/tags/{self.tag}") == shown,
-                    f"{self.tag} at {self.remote} is on {shown}")
+        hand.expect(self.remote_ref(f"refs/tags/{self.tag}") == self.sha,
+                    f"{self.tag} at {self.remote} is on {self.sha}")
+        self.made = False
         self.left = (f"{self.tag} is pushed and stays; the release is not on GitHub, the built "
                      f"files are kept in {self.keep}")
 

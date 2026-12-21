@@ -22,6 +22,10 @@ what it shows, and how a site takes the release. The decision:
   wheels against it ([install-release.md](install-release.md#install-the-published-release)); a
   build from a checkout (`make install`) is for a trial and for the guest. The decision:
   [../adr/a-release-carries-its-wheels-on-github-and-a-site-pins-their-checksum.md](../adr/a-release-carries-its-wheels-on-github-and-a-site-pins-their-checksum.md).
+  A release is built once and promoted: the files the operator is shown are built once, with the
+  tag made locally, and the tag publishes exactly those files; no build follows and none is
+  discarded. The decision (proposed):
+  [../adr/a-release-is-built-once-and-the-tag-publishes-those-files.md](../adr/a-release-is-built-once-and-the-tag-publishes-those-files.md).
   `fundament --version` says what a tool is: `fundament 0.8.0 (release v0.8.0, published wheels
   sha256:<64 digits>, built from <commit>)` for the installed published release, `(release v0.8.0,
   built from <commit>)` for a build at the tag, or `(not a release: <why>; built from <commit>)`.
@@ -58,11 +62,9 @@ path:
 |---|---|
 | `checkout` | `git`, `make` and `uv` are found; the checkout is the product's; no tracked file is changed and none is untracked |
 | `candidate` | `agent/main` is the commit checked out; the version is read from the tree; `v<version>` is on no other commit here or at `origin`; `main` here and at `origin` can move forward to the candidate |
-| `build` | `make wheels` builds the candidate into a directory of the run; the built tool, run from there without installing it, prints `fundament <version> (not a release: no tag v<version>; built from <commit>)` with that commit: not a release, for the one right reason |
+| `build` | the annotated tag is made here on the candidate, so the build records it, then `make wheels` builds the candidate once, into `~/Library/Caches/fundament/release-v<version>`; the built tool, run from there without installing it, prints `fundament <version> (release v<version>, built from <commit>)`; the directory holds exactly the release's files, and the script writes the `SHA256SUMS` over them and prints its sha256. A tag that was already made here before the run stays as it is |
 | `main` | `main` moves to the candidate by fast-forward, here and at `origin` |
-| `tag` | it says that a pushed tag is not taken back and asks once: type the tag's name (`v<version>`). Then the annotated tag is made here on the commit the build showed. Where the checkout, `agent/main` or `main` moved since the build, or a file changed, it stops and tags nothing |
-| `release build` | the build once more, into `~/Library/Caches/fundament/release-v<version>`; the built tool now prints `fundament <version> (release v<version>, built from <commit>)`; the directory holds exactly the release's files, and the script writes the `SHA256SUMS` over them and prints its sha256 |
-| `tag pushed` | the tag is made again with `published wheels sha256:<that sha256>` in its message, on the same commit, and pushed |
+| `tag` | it says that a pushed tag is not taken back and asks once: type the tag's name (`v<version>`). Where the checkout, `agent/main` or `main` moved since the build, or a file changed, it stops and tags nothing. Then the tag is made again with `published wheels sha256:<that sha256>` in its message, on the same commit, and pushed |
 | `upload` | with `gh`: a draft release of the tag with the files, fetched back and checked against the tag's checksum and the digests of SHA256SUMS, then published |
 | `report` | the three lines for the mayor (`version`, `tag`, `commit`) and the two lines a site pins, `release_sha256` and `release_source` |
 
@@ -70,6 +72,12 @@ Anything that differs is `STOPPED at "<step>": <reason>` as the log's last line,
 it saying what was done (nothing pushed; `main` pushed; the tag pushed). A second run goes on where
 the first stopped and says `already: ...` for every step that is done. A tag is not made again for
 a version that is tagged: raise the version in a commit of its own, land it, sync, run again.
+
+Where a run ends before the tag is pushed (any answer but the tag's name, a stop, Ctrl-C), it
+removes the local tag it made and says so; the build stays in the kept directory and a run again
+builds anew. A tag that was there before the run, or one that is pushed, is never removed. A run
+that is killed (not stopped) cannot do it and leaves the tag: `git tag -d v<version>`, because a
+build with that tag here calls itself a release.
 
 A failed upload leaves the tag pushed, as it is, and keeps the built files, because a build is not
 assumed to make the same bytes again and the tag's checksum is of these. `left:` then names the
@@ -85,13 +93,14 @@ stays at the release's commit, detached.
 
 ## What stays unverified on macOS
 
-The script's flow (its refusals, its order, the tag only on the commit that was shown, the
-checksum in the tag) is tested in the guest against a bare repository as `origin`, with stand-ins
+The script's flow (its refusals, its order, the tag only on the commit that was built, the
+checksum in the tag, the one build whose files are the uploaded ones) is tested in the guest against a bare repository as `origin`, with stand-ins
 for the build and for `gh`. On the Mac the run shows only what only the Mac shows: that the
 candidate builds there, that the built tool starts and says what it is, and what GitHub accepts
 of the upload (a login, the size of the files, the draft and its publication). Nothing else runs
 there: the product's tests ran in the guest,
-on Linux, and the Mac-only parts (the controller account, the Secure Enclave, Touch ID) are the
+on Linux, on the tree, not on the published wheels (of those the release runs `fundament
+--version` before the tag is pushed, and nothing else), and the Mac-only parts (the controller account, the Secure Enclave, Touch ID) are the
 hand scripts' and the hand check's ([new-controller.md](new-controller.md)). What the first run on
 a Mac is first to show: `uv tool run` on the macOS interpreter, the wheels' build there, and
 what `origin` accepts of the push of `main` and of the tag (a protected branch or a key that asks

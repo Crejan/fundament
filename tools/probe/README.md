@@ -223,8 +223,9 @@ shows.
 ## The release
 
 `release.py` (with `handlib.py` beside it, Python 3.9), run as `make release` in the product's
-checkout on the Mac after `git switch --detach agent/main`: builds the candidate, moves `main`
-to it, asks once and tags `v<version>` on the commit it showed, pushes the tag and builds again.
+checkout on the Mac after `git switch --detach agent/main`: makes the tag here, builds the
+candidate once, moves `main` to it, asks once, then pushes the tag with the checksum of those
+files and uploads them.
 The page: [doc/operate/release.md](../../doc/operate/release.md). Its landing check is
 `tests/test_release_script.py`, against throwaway clones with a bare remote and a stand-in for
 the build. Not tried on a Mac: the build and `uv tool run` there, and what `origin` accepts.
