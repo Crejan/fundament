@@ -482,8 +482,16 @@ run. Its heading, and for each host or item it ran on `ok: [<host>] => {`, the v
 Ansible writes them. One skipped on every host is one mark. Under `no_log` it shows no message:
 `ok: [<host>]` alone.
 
-**Secrets are never logged.** That is a rule for the roles; the output does not catch a breach
-of it. `no_log` does not keep the error text of a failed task out of `ansible.log`:
+**Secrets are never logged.** That is a rule for the roles; the run checks it at its end. Every
+read of a store value by the runner or a play names its ref in a file of the run, and the runner
+looks in the run's output directory (`ansible.log`, `report.*`, `play.json`) for each value read:
+the whole value and its base64, each of its lines of 16 characters or more, and each string field
+of a record. The report ends with one line, `record: <n> ref(s) the run read looked for in its
+record, none found`, or, for a hit, `record: <ref> is in <file> line <n>`: the ref, never the
+value. A hit sets the run's files to mode 0600 and leaves the exit code alone. A value shorter
+than 8 characters is not looked for whole, a certificate is public and not looked for, and a
+secret a host makes for itself or derives from a value is not a store read, so the check does not
+see it. `no_log` does not keep the error text of a failed task out of `ansible.log`:
 ansible-core 2.19 and later keep `[ERROR]: Task failed: ...` with the module's message, which
 can quote what the task was given (measured: 2.19.11 and 2.21.5 quoted it, upstream 2.12.0,
 2.14.18 and 2.16.3 did not); [`fundament play`](#fundament-play) shows that text on the

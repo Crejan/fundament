@@ -33,8 +33,9 @@ from fundament_model.inventory import PCT_CONNECTION
 from fundament_model.profile_table import ANSIBLE_TAGS
 from fundament_secrets.errors import OperatorStep, SettingsError
 from fundament_secrets.site import add_site_option, public_rel, site_directory, split_part
+from fundament_secrets.store import RESOLVED_ENV
 
-from . import boundary, release, report
+from . import boundary, record_check, release, report
 from .ansible_cfg import (
     COMPACT_OUTPUT,
     DEFAULT_OUTPUT,
@@ -76,6 +77,8 @@ TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:-]*")
 CHILD_STOP_SEC = 10.0
 # The fact that holds the run's open store until `run_verb` takes it; never part of a report.
 STORE = "store"
+# The refs the run read, by name, from the run directory until `run_verb` checks the record.
+RESOLVED = "resolved"
 
 
 class Interrupted(ConvergeError):
@@ -487,6 +490,8 @@ def run_playbook(site_text: str, facts: dict[str, Any],
             ssh.clear_stale(stale, tools)
         run = run_dir(settings.state, rid)
         out = settings.output / rid
+        # Every store read of this process and of Ansible's workers names its ref in this file.
+        os.environ[RESOLVED_ENV] = str(run / record_check.RESOLVED_FILE)
         child: subprocess.Popen | None = None
         agent = ssh.Agent(run, tools)
         known: ssh.KnownHosts | None = None  # set once prepared: merge_back runs then
@@ -616,6 +621,8 @@ def run_playbook(site_text: str, facts: dict[str, Any],
                         f"known_hosts merge-back failed, first-contact evidence of this run "
                         f"is lost: {type(exc).__name__}: {exc}")
             agent.stop()
+            facts[RESOLVED] = record_check.read_names(run / record_check.RESOLVED_FILE)
+            os.environ.pop(RESOLVED_ENV, None)
             remove_run_dir(run)
     # Reached only without an exception: a lost merge turns an ok run into a failed one.
     return FAILED if merge_failed and code == OK else code
@@ -749,12 +756,20 @@ def run_verb(body: Callable[[dict[str, Any]], int], verb: str = "converge",
             signal.signal(s, handler)
     facts["exit"] = code
     store = facts.pop(STORE, None)
+    resolved = facts.pop(RESOLVED, [])
     unpushed = unpushed_writes(store, facts) if store is not None else {}
     out = Path(facts["output"]) if facts.get("output") else None
 
     def written() -> str:
         return report.write(out, facts) if out is not None and out.is_dir() else report.text(facts)
 
+    if out is not None and out.is_dir():
+        written()  # the record holds its report too, which the check reads
+        try:
+            record_check.check(facts, store, resolved, out)
+        except Exception as exc:  # a check that cannot run says so, and never the run's failure
+            facts["record_check"] = {"read": len(resolved), "searched": 0, "hits": [],
+                                     "unreadable": {"-": type(exc).__name__}}
     say(written())
     for type_, count in unpushed.items():
         line = push_answer(store, type_, count, ask)

@@ -10,7 +10,7 @@ from typing import Any
 
 from fundament_secrets.errors import OperatorStep
 
-from . import ssh
+from . import record_check, ssh
 from .errors import FAILED, OK
 
 # Which key a host's connections accept, in the report's words.
@@ -133,6 +133,7 @@ def text(report: dict[str, Any]) -> str:
         lines.append(f"commit: {path} (the next run is refused until it is committed)")
     for host, recap in sorted(play.get("recap", {}).items()):
         lines.append(f"recap {host}: " + " ".join(f"{k}={v}" for k, v in sorted(recap.items())))
+    lines += record_check.lines(report.get("record_check"))
     if report.get("log"):
         lines.append(f"log: {report['log']}")
     if report.get("first_use"):  # last, where an operator reads first

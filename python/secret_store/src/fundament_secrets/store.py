@@ -50,6 +50,10 @@ _ROTATION = {
         "--from-file naming that key's file; commit public/ and converge. rm then put or init "
         "without that first step locks the runner out"),
 }
+# A run names a file here; each `get` appends the ref it read, never a value, so the run can
+# look for those values in its own record (the converge's end-of-run record check). Ansible's
+# workers read through their own stores, so the file, not a set in memory, is the one place.
+RESOLVED_ENV = "FUNDAMENT_RESOLVED_REFS"
 _RAISE = {"locked": StoreLocked, "denied": StoreDenied, "unreachable": StoreUnreachable,
           "unconfigured": SettingsError}
 
@@ -167,7 +171,15 @@ class Store:
     def get(self, ref: str, kind: str | None = None) -> Any:
         ref = self._ref(ref)
         kind = self.kind_of(ref, kind)
-        return decode(kind, self.provider(ref).get(ref), ref=ref)
+        value = decode(kind, self.provider(ref).get(ref), ref=ref)
+        if (log := os.environ.get(RESOLVED_ENV)):
+            # One short append is atomic: the workers of a run write to the file at once.
+            fd = os.open(log, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+            try:
+                os.write(fd, f"{ref}\n".encode())
+            finally:
+                os.close(fd)
+        return value
 
     def exists(self, ref: str) -> bool:
         ref = self._ref(ref)
