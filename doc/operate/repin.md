@@ -30,7 +30,7 @@ In this order, with the new release installed on the controller
 | `fundament --version` | the new release and the commit it was built from: `fundament <version> (release v<version>, published wheels sha256:<release_sha256>, built from <commit>)` for the installed published release (a build at the tag leaves out the middle part) |
 | `fundament check` | a `release:` line naming the pin and the installed version; every `model:` line is a change the site must adapt to; every new `finding:` line is something the new release refuses on a host ([read-findings.md](read-findings.md)) |
 | `fundament flows` | per host the rules the new release adds, removes or widens, and the appliance's; review each |
-| `fundament flows --apply` | `written: policy.lock` |
+| `fundament flows --apply` | `written: policy.lock`, and `policy.proposed.yml` where rows are proposed |
 | edit `release` in `site.yml`, `fundament check` | no `release:` line |
 | `fundament secret slots` | new `gate=stop` slots the new release derives |
 | `fundament doc` | `findings.md` and the host pages, to diff against the build from the old release |
@@ -126,7 +126,7 @@ trap is a `sudo -u <controller> -H -i` shell that kept the caller's `PATH`. Noth
 site. On the controller, set the account's own `PATH` as the first command of the shell
 ([new-controller.md](new-controller.md#the-accounts-own-path)) and check `command -v fundament`:
 it names `~/.local/bin/fundament` of the controller's home. `fundament controller check` names the
-tool in its line `tool fundament`, and `check`, `flows`, `query` and `--version` still run.
+tool in its line `tool fundament`, and `check`, `flows`, `query`, `doc` and `--version` still run.
 
 ### A person on a hosted directory has one address, `given.family`; the login is in none
 
@@ -220,7 +220,7 @@ provider's console, are deleted.
 
 | Who | Step |
 |---|---|
-| operator | once, on a real instance, before relying on it: `python3 tools/probe/verda_first_contact.py --host <the short-lived host>` in the controller account, in the site's directory: it orders one instance, shows the first contact and deletes the instance (billable, about 10 to 20 minutes) |
+| operator | once, on a real instance, before relying on it: the hand try of [../cloud.md](../cloud.md#the-try-on-one-real-instance) (`verda_first_contact.py --host <the short-lived host>`, a dry run first, then the billable run of about 10 to 20 minutes, which orders one instance and deletes it) |
 
 ### A failed ticket sync alerts
 
@@ -267,7 +267,7 @@ The pull's ssh also reads no `ssh_config` and no global known hosts (`-F none`),
 `/etc/ssh/ssh_known_hosts` or an option from `/etc/ssh/ssh_config.d` of the scanner no longer
 counts beside the committed half. The role pins `ssh-ed25519` halves only, the type the product
 installs; a `release_source` with `user:token@` in it is refused by the load, and
-`install_release.py` takes only `https`.
+`install_release.py` takes only `https` (plain `http` only to `127.0.0.1` or `localhost`).
 
 | Who | Step |
 |---|---|
@@ -1006,8 +1006,8 @@ in one commit:
    (the load refuses a responder whose name no record answers), and every WireGuard spoke of the star
    dials it by that name: `endpoint: {name: <name>}` on the peer row for the gateway, which replaces
    `endpoint: {segment}` (the appliance's own entry is what the operator enters in its GUI). A spoke
-   does not re-resolve the name while its tunnel runs: after the gateway's address changes, restart
-   the spoke's `wg-quick@<interface>`;
+   dials the gateway by that name; `fundament-wg-reresolve.timer` sets the endpoint again within a
+   minute where the name now answers with another address, so no restart is needed;
 7. nothing for the way in when the responder is down: the product opens public SSH on a gateway host
    while strongSwan is not active ([../network.md#the-ikev2-responder-of-a-linux-host](../network.md#the-ikev2-responder-of-a-linux-host)).
    A `wg_fallback_ssh_peer` of the host's is no longer needed for that; a site that states one keeps
@@ -1815,8 +1815,9 @@ copied `dist/` passes `dist/constraints.txt`
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;
   the operator's list: the release to install, new `stop` slots, the converge.
-- **Operator:** installs the release (`make install` in the product checkout at the release,
-  [install-release.md](install-release.md#build-and-install)), imports, then
+- **Operator:** installs the release from its published wheels
+  ([install-release.md](install-release.md#install-the-published-release): `release`,
+  `release_sha256` and `release_source` of `site.yml`), imports, then
   `fundament converge --check` and the real run.
 
 What the product does not give: a generated changelog or a list of what changed between two

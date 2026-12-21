@@ -247,9 +247,10 @@ host with no medium (a machine, an appliance, a cloud VM) states the same key.
 the gate compares; a bare number is refused, since `22.10` would read as `22.1`.
 `ike_ml_kem` (optional, default false) states that the OS's strongSwan provides ML-KEM, so an
 IKEv2 responder on it may offer the hybrid key exchange ([../network.md](../network.md#the-ikev2-responder-of-a-linux-host));
-state it where the OS's own package does, never from a release number. `variant` has one reader today, the check that two keys do not state one family,
-release and variant; the gate cannot see it, since facts do not tell a server from
-a desktop, and no row selects by it.
+state it where the OS's own package does, never from a release number. `variant` has two readers: the check that two keys do not state one family, release
+and variant, and the hypervisor installer's medium (netboot, the one iso image of an OS
+of variant `proxmox`); the gate cannot see it, since facts do not tell a server from a
+desktop, and no profile row selects by it.
 
 ### The product's table
 
@@ -259,7 +260,7 @@ What the product stands behind, not a closed list. The rows:
 
 | Family | Collection | Status |
 |---|---|---|
-| `debian`, `ubuntu` | `fundament.linux` | supported; Ubuntu's rows are the `server` variant, another variant is a site's row |
+| `debian`, `ubuntu` | `fundament.linux` | supported; Ubuntu's rows are the `server` variant, Debian has `debian-13-proxmox` for the hypervisor installer; another variant is a site's row |
 | `rhel` | `fundament.linux` | **untested**: kept, and its rebuilds come through `distributions`, but its paths have not run on a host |
 | `freebsd` | none | known, nothing shipped |
 
@@ -379,7 +380,7 @@ without one:
 
 - `leaver: {by: login|mail, ask: <task file>}`: a task file of the identity collection
   (`playbooks/tasks/leaver/`, the names `account`, `approval_broker`, `ca`, `dashboards`,
-  `directory`, `directory_certificate`, `hosted_directory`, `idp`, `key_files`, `scratch`) asks the
+  `directory`, `directory_certificate`, `hosted_directory`, `idp`, `key_files`, `scratch`, `vpn`) asks the
   provider read-only, by the person's login or mail address.
 - `leaver: {do: <the step a hand does>}`: nobody can ask the provider; the step is printed as
   the row's `do`.

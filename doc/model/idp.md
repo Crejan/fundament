@@ -23,7 +23,7 @@ blocks, `publish_defaults` and the engine's client rules (`clients`,
 Refused at load:
 
 - an `idp` on a site without a directory: the IdP
-  federates the directory and holds no users of its own (35 C1); a local
+  federates the directory and holds no users of its own; a local
   user source is a separate unit, built when a site asks;
 - two `idp` services: one issuer per site;
 - an `idp` without a public publication: the issuer URL and every redirect
@@ -88,7 +88,7 @@ prints, and imports the client id and the secret into the slots it names.
 
 **Services that sign in themselves.** Under an external issuer with `groups_api: google`:
 
-- the dashboards (type `dashboards`, whose `sso` block this round adds) use Grafana's own
+- the dashboards (type `dashboards`, which has an `sso` block) use Grafana's own
   `google` provider, which reads the user's groups itself through the Cloud Identity API with
   the user's token (scope `cloud-identity.groups.readonly`, that API enabled in the client's
   project); the role map names groups by mail; `hosted_domain` is the base domain. Its
@@ -122,7 +122,7 @@ imported slot `site/provider/<issuer>/service-account`
 
 ## The recovery group
 
-The recovery group has one home, the binding's `recovery_group` (K10):
+The recovery group has one home, the binding's `recovery_group`:
 `idp_recovery_group(site)`. It is an entitlement group no access rule names
 and no person profile seeds, so membership is always a deliberate act. It
 holds no sudo grant either: a recovery window opens a login path, never a
@@ -136,7 +136,7 @@ A service type that signs its users in through the IdP declares an `sso`
 block: callback, logout, whether groups travel, whether it is a public
 client, an optional service account with its roles (off unless declared), whether a wildcard redirect is allowed, and how the
 offboard ends its sessions. `backchannel_logout` and `session_revoke` are
-one contract (K7): where the client takes no back-channel logout,
+one contract: where the client takes no back-channel logout,
 `session_revoke` (by mail or login) is required, and only there, so an
 offboard always has one way to end a person's sessions. Only `identity.offboard`
 on a hosted directory reads it; on a site with its own IdP the sessions are
@@ -251,5 +251,5 @@ and per gating proxy, imported as well.
   hand, its id and secret imported; with `groups_api`, the service account key imported and
   granted domain-wide delegation of the group read scope.
 
-Not built: no IdP converge reads the clients. The gate callback path is the
-edge unit's to confirm.
+The `keycloak` role converges every derived client (`keycloak_clients`) and removes the managed
+ones the model no longer derives; under an external issuer nothing converges them.

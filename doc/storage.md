@@ -19,7 +19,8 @@ site's file server is a container, another's the pool host.
 | `nfs_server` | `nfs_server` (the host serves an NFS share), `storage` | [nfs_server](#nfs_server) |
 | `nfs_client` | `nfs_client` (a class of the host mounts an NFS share), `storage` | [nfs_client](#nfs_client) |
 | `nfs_tls` | `nfs_tls` (the host serves or mounts an `xprtsec` share), `storage`, before both, after `host_tls` | [nfs_tls](#nfs_tls) |
-| `backup` | `backups` (an entry names the host), `storage` | [backup](#backup) |
+| `restore_host` | `cold_restore` (the host an entry names as its cold-restore host), `storage` | [Cold restore](#cold-restore) |
+| `backup` | `backups` (an entry names the host, or it states a `snapshot_root`), `storage` | [backup](#backup) |
 | `nfs_scratch` | `nfs_scratch` (the pool's host of a scratch dataset, or its share's server), `service` | [nfs_scratch](#nfs_scratch) |
 | `homes` | `homes` (the pool's host of a home dataset, or its share's server), `service`, before the containers | [homes](#homes) |
 | `pack` | no row: run by the playbook `pack_part.yml` alone | [pack](#pack) |
@@ -32,8 +33,8 @@ site's file server is a container, another's the pool host.
 | `nfs_crl.yml` | | Signs the site CA's CRL of the revoked host certificates anew and installs it on every NFS-over-TLS host, without a converge; `fundament ca revoke --host` ends with it ([nfs_tls](#nfs_tls)) |
 | `pack_part.yml` | `snapshot`, `result`, `overwrite`, given by `fundament part pack --site SITE/<part>` | Sends a part of a site its directory archive, homes and shares; the operator's alone |
 
-These roles use builtin modules only (`nfs.conf.d`, `lineinfile` on `fstab`, `sysctl.d` and commands):
-they were ported before the release vendored `community.general` and `ansible.posix`, and need neither.
+Except `homes` (which calls `community.general.zfs`), these roles use builtin modules only (`nfs.conf.d`,
+`lineinfile` on `fstab`, `sysctl.d` and commands): they were ported before the release vendored `community.general` and `ansible.posix`, and need neither.
 
 ## zfs_pool
 
@@ -199,7 +200,7 @@ has no handshake with a 26.04 server), whose certificate may be revoked and made
 share's mount point on `C`. The site needs no `ca` service. Commands on `S` and `C` as root, the
 controller's in the site checkout, whose `public/site/ca/revoked.txt` the check changes.
 
-1. On the controller: `fundament converge --site <site> --limit S,C`. See: no failed task.
+1. On the controller: `fundament converge --site <site> --limit S --limit C`. See: no failed task.
 2. On `S`: `ls /etc/tlshd.conf`: no such file. `grep x509.crl /etc/tlshd/config` names
    `/etc/fundament/tls/crl.pem`. `openssl crl -in /etc/fundament/tls/crl.pem -CAfile /etc/fundament/tls/ca.pem -noout -verify -issuer -nextupdate`:
    `verify OK`, the issuer is the site CA, `nextUpdate` is about 90 days away.
@@ -361,8 +362,8 @@ The engine is never a default: the word is the switch of the repository's writer
 none does; a mix is refused at load (property `one_program_writes_and_prunes_a_repository`).
 
 The role installs preserve from procession's Linux archive, which the site pins in `backups.yml`
-per architecture, `path` (on the controller) or `url`, and the `sha256` of the release's
-`SHA256SUMS`:
+per architecture, `path` (on the controller) or `url`, and the `sha256` of the archive (its
+line in the release's `SHA256SUMS`):
 
 ```yaml
 preserve_release:
@@ -756,14 +757,14 @@ its entry's `target`. The quota unit is `fundament-offsite-quota.service`.
 | Hosts' classes | A class named by `shares.<name>.mount.classes` | A client mount |
 | `backups.yml` `entries.<name>` | `host`, `source`, `target`, `schedule`, `timeout`, `stale_after` | Every backup |
 | `entries.<name>.prune`, `check`, `verify` | `schedule`, `timeout`, `stale_after`; `keep`, `read_groups`, `datasets`, `list_command` | A scheduled verb |
-| `entries.<name>` | `engine` (`preserve`: [backup](#preserve)), `lock_group`, `upload_limit`, `runbook` | Optional |
+| `entries.<name>` | `engine` (`preserve`: [backup](#preserve)), `lock_group`, `upload_limit`, `runbook`, `cold_restore` ([Cold restore](#cold-restore)) | Optional |
 | `entries.<name>.prune` | `keep` (counts, `unlimited`, `within` as `7d` or `1y6m`), `max_repack` (`50G`) | Optional; the kit passes both to restic, preserve takes them as its retention and `[target.prune]` |
 | `backups.yml` `preserve_release.<architecture>` | `path` or `url`, and `sha256`, of procession's Linux archive ([preserve](#preserve)) | A host with an entry on engine preserve |
 | `backups.yml` `defaults` | `lock_wait` and the other waits, `upload_limit_hours` as `<start>-<end>` | Optional, over `backup_plan.DEFAULTS` |
 | `repositories.<name>` | `provider`, `path`, `known_hosts` (the box's host key line, `ssh-keyscan -p <port> <host>`, recorded by the operator; the product pins and never scans) | Every restic target |
 | `repositories.<name>.account` | The login | Required unless the provider states `account` |
 | `pool_classes.<name>` | `prefix`, `numbers`, `retention`; a pool per number to create or load keys | A local replica |
-| `site.yml` `providers.<name>` | `type: offsite-backup`, `kind`, `host`; `admin_login`, `dataset`, `accounts`, `telemetry_command`, `port`, `person_backups` ([a person's Mac backup](model/storage.md#a-persons-mac-backup)) | The repository's provider, the quota probe |
+| `site.yml` `providers.<name>` | `type: offsite-backup`, `kind`, `host`; `admin_login`, `dataset`, `accounts`, `snapshot_ttl`, `telemetry_command`, `port`, `account`, `person_backups` ([a person's Mac backup](model/storage.md#a-persons-mac-backup)) | The repository's provider, the quota probe |
 | Provider side | The repository key's public half authorized; the probe key under its forced command | By hand or the provider's setup: no product step |
 | Service type `restore` | `dump` writing to stdout (`directory: true`: filling the directory given), `guard`, `load` | An entry with a `service` source |
 | Store | `host/<host>/zfs-key-<pool>`, `site/backup/<repo>/key`, `site/backup/<repo>/password`, `site/provider/<name>/probe-key` | Generated by the gate; import an existing pool key and repository password before the first converge, or the host's differing key fails |

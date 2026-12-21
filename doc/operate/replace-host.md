@@ -116,7 +116,7 @@ Stays until removed by hand or by an explicit input:
 | An allow rule for a flow that named the host, once the flow is removed | every host with `ufw_base` | ufw is additive: `ufw delete` by hand ([../linux.md](../linux.md)) |
 | The host's entry and its hostgroup memberships | the directory | binds only add; `ipa host-del` and `ipa hostgroup-remove-member` by hand ([../identity.md](../identity.md)) |
 | The host's key line in `/root/.ssh/known_hosts` | a Proxmox cluster node | the `known_hosts` module only adds |
-| The host's records in a public DNS zone | the cloud DNS provider | a set that vanishes from the model stays until the role's `remove` input lists it; no binding feeds that input from the model |
+| The host's records in a public DNS zone | the cloud DNS provider | a record that vanishes from the model stays until the site lists it under `remove` in `dns-records.yml` (and the public-dns provider sets `deletes: true`); nothing derives that row from a host leaving |
 | The container or VM of a guest | its node | the guest roles loop over the modelled guests only and destroy nothing |
 | The instance and its volumes of a cloud node | the cloud provider | `fundament.cloud.delete_cloud_vm` deletes them and is run on purpose |
 | The dynamic public names of a cloud node | the public DNS zone | `fundament.cloud.delete_cloud_vm` withdraws them, also where the provider holds no instance any more |

@@ -25,7 +25,7 @@ flowchart LR
 
 A segment is one entry of `segments.yml`: an IPv4 `prefix` and exactly one `role`, and
 optionally an IPv6 `prefix6`, a `vlan`, a `gateway` index, a `zone`, an
-`interface_prefix`, `dhcp` or a device `pool`, `gateway6`, `search` and `slaac`
+`interface_prefix`, `dhcp` or a device `pool`, `gateway6`, `search`, `slaac` and `note`
 (`entities.Segment`). It also carries what crosses its gateway: `egress` and `masquerade`
 ([policy.md#egress](policy.md#egress), [policy.md#nat](policy.md#nat)), a guest segment's
 captive `portal` ([policy.md#portal-clients](policy.md#portal-clients)), a `vpn`

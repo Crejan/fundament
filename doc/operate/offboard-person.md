@@ -49,7 +49,7 @@ does not reach 0; 2, 3 and 4 as in [../converge/index.md](../converge/index.md).
 | Order | Holder | What the run does | Read again |
 |---|---|---|---|
 | 1 | approval broker | blocks the person, `page block LOGIN` on the broker's host ([below](#the-approval-broker)) | `page status` there: the line `blocked persons:` |
-| 2 | hosted directory | removes every group membership and the SSH keys, then suspends the user, then signs it out; a person the provider does not know is no failure; the suspended account keeps the person's address, so it is not free for another person; the user is found by that address, else by `<login>@<base domain>`, and a person whose row is gone cannot be named, so that holder is by hand | the provider: active, memberships, keys |
+| 2 | hosted directory | removes every group membership and the SSH keys, then suspends the user, then signs it out; a person the provider does not know is no failure; the suspended account keeps the person's address, so it is not free for another person; the user is found by that address, else by `<login>@<base domain>`, and a person whose row is gone cannot be named, so that holder is by hand; the run refuses, before any write, the person whose account is the one the play acts as (`admin_email`: [../identity.md](../identity.md)) | the provider: active, memberships, keys |
 | 2 | directory | disables the entry, prints the groups it is in and takes it out of the recovery group first, then of every other group of its own except the directory's `ipausers`; a preserved entry is not disabled again but is ended otherwise and says so; clears its SSH keys | the entry over ldapi |
 | 3 | directory certificate | on one directory server, revokes the person's certificates at the directory's CA that it does not say are revoked (found as `identity.rotate_certificate` finds them, reason 0, the tool's default; a CA that cannot say stops the holder) | the CA, with the admin's ticket; a CA that cannot answer for a serial is `not asked`, and so is, [for now](#the-directory-ca-and-a-deleted-or-preserved-entry), a person without a live entry |
 | 4 | IdP | clears the user cache, disables the local user, deletes its passkeys, ends its sessions, deletes its grants; fails the holder while one is left | the admin API, and the engine's database where the API lists no user |
@@ -172,10 +172,12 @@ Asked: the account and the key files of each converged host, the approval broker
 the directory's CA (the person's certificates it does not say are revoked), the IdP, the online
 signer (the serials its journal names as still valid and its revocation list does not name), the
 appliance's live tunnels, the dashboards, the scratch shares, the hosted directory, the store's slots and an open invitation.
-Named with their hand step: the chat, the remote console, the seat manager, `place`, booking, file
+Named with their hand step: the chat, the remote console, a hypervisor's web interface, the seat manager, `place`, booking, file
 shares, an appliance's root keys and hand-made IPsec, the root keys of a host without the directory
 client, a mesh, a gate's cookie, shared passwords, the
 administrator's own access.
+Rows in state `lapses` name what nobody can end: the logins a machine caches while offline, a Kerberos
+ticket until its end, a certificate the controller signed for the VPN, and a gate's session cookie.
 A site's own type with `own_auth` adds one `leaver` line
 ([../model/catalogue.md#the-leaver-block](../model/catalogue.md#the-leaver-block)).
 

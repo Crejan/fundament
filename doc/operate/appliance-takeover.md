@@ -14,8 +14,9 @@ to know before running them. A router VM the product builds is [first-install.md
 - It writes each derived item under a uuid derived from a seed, with the tag `[fundament]` in its
   description (`opnsense_converge_tag`), per area of `opnsense_converge_areas` (default every
   area: `alias`, `rule`, `outbound`, `forward`, `host`, `unbound_forward`, `subnet4`,
-  `reservation`, `unbound_general`, `kea_general`, `trust`, `ipsec`). An area with nothing derived
-  is skipped, never emptied.
+  `reservation`, `unbound_general`, `kea_general`, `trust`, `ipsec`). `wireguard` is an area too, in no
+  default (add it to `opnsense_converge_areas` when the box's tunnels are to be the model's). An area with
+  nothing derived is skipped, never emptied.
 - It keeps the box's whole configuration in the secret store before its first write and after
   its last, and writes nothing without the first
   ([../network.md#the-configuration-snapshot](../network.md#the-configuration-snapshot)).
@@ -78,7 +79,7 @@ to know before running them. A router VM the product builds is [first-install.md
 | First write past hand-made items | the same with `-e opnsense_converge_target_confirmed=<fw> -e opnsense_converge_takeover=true` | per derived item, each hand-made item in its way deleted, then the derived one written, one call at a time; a failing call stops the run before the next, with every earlier call written and nothing reconfigured yet |
 | Widen | `opnsense_converge_areas` extended, commit, `--check`, then the write | the new areas as above |
 | Hand-made rules | by hand in the box's web interface | delete or disable each hand-made rule the model's rules replace; the converge never does |
-| Later runs | `--check`, then `-e opnsense_converge_target_confirmed=<fw>` | only what differs, and root's password, always |
+| Later runs | `--check`, then `-e opnsense_converge_target_confirmed=<fw>` | only what differs, and root's password where its hash differs from the slot's (refused before the write on a box older than 26.1) |
 
 - The run refuses without the takeover flag while a `takeover` or `adopt` line stands: `N hand-made
   item(s) hold a row's MAC, address, name, prefix or NAT ... Run again with -e
@@ -104,8 +105,10 @@ box's own configuration history or backup, or a snapshot of the store
 - No report or removal of hand-made filter rules and aliases, and no removal of a
   hand-made item that clashes with no derived one (`foreign, left alone`).
 - No pruning of items the model stopped deriving, and no rollback.
-- No takeover of hand-made IPsec or trust items: a site keeping hand-made IPsec leaves both out
-  of `opnsense_converge_areas`, and the box's own stay.
+- No takeover of hand-made IPsec, trust or WireGuard items: a site keeping hand-made IPsec leaves both
+  out of `opnsense_converge_areas`, and the box's own stay. A hand-made WireGuard instance or peer of a
+  derived name, number or key stops the run (`--check` lists it); rename or remove it in the web
+  interface, or leave `wireguard` out of the areas.
 
 ## Who does what
 

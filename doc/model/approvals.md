@@ -258,7 +258,7 @@ While a broker is bound its type derives two slots, and each person one
 - `person/<login>/setup-code` (`slots.yml`, gate `mint`, not required): while
   the person has an open invitation, its one-time code and what it was made
   for, a `record` of `code`, `site`, `person`, `invite`, `bundle` (the hash of
-  the bundle's document) and `expires`. `fundament person` alone writes and
+  the bundle's document), `expires`, and `vpn` and `backup` (whether the bundle had them). `fundament person` alone writes and
   deletes it. No gate asks for it and no host's scope holds it, whatever a
   site role declares.
 
@@ -645,9 +645,12 @@ the tools' install document's (section 9):
    [above](#tls-from-the-site-ca), the listener from the `https` endpoint on
    `0.0.0.0`, `"log": "stderr"`, the limits, the administrators' group where
    set, `client_release` where the site pins `pledge`: `tag` and `sha256` as
-   `sha256:<hex>`, no url; on a site with a directory `directory_max_age_seconds`), the
+   `sha256:<hex>`, no url; `tls_crl` only where `reads_tls_crl` is true; on a site with a
+   directory `directory_max_age_seconds`), the
    check's `/etc/page/check.json`, `site.json`, `directory.json` (a local site)
-   and `site-ca.pub`, all root 0644.
+   and `site-ca.pub`, all root 0644. Where `reads_tls_crl` is true the role also signs the site
+   CA's list of revoked host certificates on the controller and installs it as
+   `/etc/page/tls-crl.pem` before the settings, which name it; the broker rereads it within a minute.
 6. The broker's key from `service/<broker>/signing-key` (`page-svc`, 0600,
    `secret_file`, no_log), its public half beside it and its certificate
    `broker-cert.pub`: principal and key id `broker`, 90 days, renewed under 60

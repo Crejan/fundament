@@ -99,7 +99,7 @@ rule means no host's deduplication can.
 
 A predicate is a model fact, never a probe of the host: `hardware_gpu`,
 `hardware_module` and `hardware_psu_sensors` read the host's hardware row,
-`backups` whether it runs backup entries, `diag` whether its blocks carry
+`backups` whether it runs backup entries or states a `snapshot_root`, `diag` whether its blocks carry
 diag verbs (`diag_nouns(site, host)`), `realm_member` whether it joins the
 directory ([inventory.md#realm-members](inventory.md#realm-members)), and:
 
@@ -349,8 +349,8 @@ The file is generated and untracked, and it is for installs only:
   and checks the parse only. Editable installs are exempt, so `uv sync`
   still bootstraps a fresh checkout.
 
-The test session generates the fixture sites' `roles.yml` at start
-(`tests/conftest.py`), so a bare `pytest` on a fresh checkout loads them.
+A source checkout needs no generated file for the tests: the package builds the product's role
+catalogue in memory; `make test` builds `roles.yml` first for the installed-package paths.
 
 Generating it
 keeps `load_site(site_dir)` the one entry with one argument

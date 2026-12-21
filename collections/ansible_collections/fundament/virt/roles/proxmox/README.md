@@ -22,7 +22,7 @@ the uplink's route takes over (`fundament.network.roaming_uplink`); `away`, that
 and its port no stanza.
 Handlers run in definition order: initramfs before `proxmox-boot-tool refresh`. Every function of an
 IOMMU group or none. The role never reboots and never upgrades. `fundament-guests-up` has not run
-on a host; `pvenode startall --force --vms` is from the manual. Interface pins are
+on a host; its call `pvenode startall --force 1 --vms "$containers"` is from the manual. Interface pins are
 `fundament.network.interface_pinning`. `/etc/resolv.conf` has one owner
 (`proxmox_resolver_owner`): where the host's resolver is its mesh client's, the role leaves it. On
 a cloud hub the file opens with the node's own Unbound where it provides the site's `dns`; the

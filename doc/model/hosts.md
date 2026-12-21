@@ -131,7 +131,7 @@ Load-bearing rules:
   interface themselves; `allowed` segments route to the peer, and a `{host,
   segment}` entry that host's one address there
   ([policy.md](policy.md#one-address-of-a-host)); `endpoint` is
-  the segment it is dialled on (`wireguard_peers(site, host, iface)`). On an
+  `{segment: S}` (the segment it is dialled on) or `{name: <public name>}`, exactly one (`wireguard_peers(site, host, iface)`). On an
   appliance `allowed` may name a segment another host gateways (a hub's
   bridge): a route, never a pass ([policy.md](policy.md#the-appliances-own-inbound-set)).
 - A tunnel interface (`wireguard`, `ipsec`; `TUNNEL_TYPES`) has no NIC and no

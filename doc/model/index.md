@@ -182,3 +182,6 @@ when present.
 | `jobs.yml`, `maintenance.yml`, `observability.yml` | jobs, update policy, alert routing and pack parameters | [operations.md](operations.md) |
 | `dns-records.yml` | declared and withdrawn public records | [edge.md#public-records](edge.md#public-records) |
 | `names.yml` | the name pools, the default pool, retired names with where each went | [../enroll.md#names](../enroll.md#names) |
+| `vulnerabilities.yml` | the acknowledged findings of the vulnerability scan, each with its reason and `until` | [operations.md](operations.md), [../operate/accept-vulnerability.md](../operate/accept-vulnerability.md) |
+| `acknowledged.yml` | the findings of `fundament check` the site accepts, each with its reason; never read by the load | [../operate/read-findings.md](../operate/read-findings.md#acknowledge-a-finding) |
+| `doc/` | the site's hand-written pages, which `fundament doc` copies; never read by the load | [../operate/site-pages.md](../operate/site-pages.md) |

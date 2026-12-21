@@ -189,7 +189,7 @@ A directory site's person has no password slot of use here; `ipa passwd LOGIN` o
 
 | Slot | Run | By hand |
 |---|---|---|
-| `service/SERVICE/oidc-client-secret`, own IdP | new value, converge the service's host and the IdP's in one run: `fundament converge --limit HOST,IDPHOST` | none; logins fail between the two |
+| `service/SERVICE/oidc-client-secret`, own IdP | new value, converge the service's host and the IdP's in one run: `fundament converge --limit HOST --limit IDPHOST` | none; logins fail between the two |
 | the same, external issuer (`stop`) | import, converge the service's host | make the new secret at the issuer first, remove the old one there last. A client made anew has a new id too: import `service/SERVICE/oidc-client-id` in the same run |
 | `site/portal/SEGMENT/oidc-client-secret` (own IdP) | new value, converge the IdP: `keycloak` sets the client's secret from it | enter it on the appliance's portal by hand (read the value; not described by the product: gap). With an external issuer the slot is a `stop` one: import the issuer's secret, and enter it on the appliance by hand; nothing in the product reads it |
 | `site/relying-party/NAME/client-secret` (own IdP only) | import, converge the IdP: `keycloak` sets the client's secret from it | the party issues it; tell the party |
@@ -207,7 +207,7 @@ A directory site's person has no password slot of use here; `ipa passwd LOGIN` o
 | `site/alerting/NAME/bot`, `site/alerting/NAME/token` | product | import, converge the alerting host: `alertmanager` writes them and restarts | issue the new one first, revoke the old one last |
 | `site/estate/NAME/notifier` | product | import, converge the booking host: `booking` replaces the file | as above |
 | a bot slot above that the chat server's converge writes (gate `mint`) | product, with a hand step in Zulip | the chat server writes an empty slot only; the reader's converge replaces its file | renew the bot's key in Zulip, `rm` the slot, converge the chat server, then the reader |
-| `site/estate/NAME/node-key` | product | new value, commit the half, converge the booking host, `fundament play cloud.build_cloud_node_image` | booked nodes and images from before keep the old half until they are rebuilt |
+| `site/estate/NAME/node-key` | product | new value, commit the half, converge the booking host, `fundament play cloud.build_cloud_node_image -e host=<builder> -e version=<n.n>` | booked nodes and images from before keep the old half until they are rebuilt |
 
 ## Backup repositories
 
@@ -301,17 +301,18 @@ host converges.
 ## The approval keys
 
 - **`site/ca/approvals`**, pinned: services and persons' machines trust its half, and there is no
-  overlap. `rm`, `init`, commit the half; `fundament converge --limit BROKER,SERVICEHOSTS`
+  overlap. `rm`, `init`, commit the half; `fundament converge --limit BROKER --limit SERVICEHOST1 --limit SERVICEHOST2`
   (the broker's and the persons' certificates are signed again, the services get the half). By
   hand: every person's machine gets the new half. Between the two nobody can approve, and approvals
   under way are lost.
 - **`service/BROKER/signing-key`**: new value, commit the half, converge the broker's host: the CA
   certifies the new half and the broker restarts. Nothing else pins it.
-- **A person's four keys** are in no store: the person makes new ones on the machine, the four
-  public lines replace the block `approval_keys` in `persons.yml`
-  ([../model/people.md#approval-keys](../model/people.md#approval-keys)), commit, converge the
-  broker's host: it signs the new certificates and drops the old ones. A lost machine is this, at
-  once.
+- **A person's four keys** are in no store: the person makes new ones on the machine with a new
+  invitation and enrolment (`fundament person invite`, then `enrol`:
+  [add-person.md#approval-keys](add-person.md#approval-keys)), which write the block `approval_keys`
+  in `persons.yml` ([../model/people.md#approval-keys](../model/people.md#approval-keys)); commit,
+  converge the broker's host: it signs the new certificates and drops the old ones. A lost machine
+  is this, at once.
 
 ## A site's own slot
 

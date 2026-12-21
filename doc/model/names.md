@@ -67,15 +67,17 @@ The two sides are separate derivations from the same declarations.
 
 | | Inside | Public zone |
 |---|---|---|
-| Query | `names(site)`; `live_names`, the same without the retired ones | `edge.public_records(site)` |
+| Query | `resolve.site_names(site)`; `query.live_names(site)`, the same without the retired ones; `query.names(site, host)`, one host's | `edge.public_records(site)` |
 | Needs | `base_domain`, zoned segments | a `public-dns` provider in `site.yml`, with its `zone` ([edge.md#providers](edge.md#providers)) |
 | Holds | attachment, plain, extra, published, redirect, realm and suffix names | published names and redirects of a proxy or service with an `exposure`, `public` extra names, estate endpoints, the rows of `dns-records.yml` |
 | Address | the model's address | the exposure's address, or the `public` segment's for an extra name; a cloud VM's name or an estate endpoint has no value: `dynamic`, filled by the driver |
-| Written by | the appliance's resolver overrides (`opnsense_converge`, area `host`, A records); a site role bound to `site_names` ([site-roles.md#values-from-the-model](site-roles.md#values-from-the-model)) | `fundament play cloud.sync_public_dns`; a dynamic record by `fundament play cloud.provision -e host=HOST` ([../cloud.md](../cloud.md)) |
+| Written by | the appliance's resolver overrides (`opnsense_converge`, area `host`, A records); `unbound_resolver` on a Linux host that provides the product's `dns`; a site role bound to `site_names` for a site's own resolver type ([site-roles.md#values-from-the-model](site-roles.md#values-from-the-model)) | `fundament play cloud.sync_public_dns`; a dynamic record by `fundament play cloud.provision -e host=HOST` ([../cloud.md](../cloud.md)) |
 
-The product ships no role that serves the site's names from a Linux host: a `dns` service
-that is not on an appliance gets its names from a site role. A host's own name in its
-`/etc/hosts` is written by `base` ([../linux.md#base](../linux.md#base)).
+The product's `dns` service on a managed Linux host gets its names from
+`fundament.network.unbound_resolver` (the live names, as the appliance answers them). A service of
+a site's own type flagged `resolver` gets none: its site role reads them through the `site_names`
+binding ([site-roles.md#values-from-the-model](site-roles.md#values-from-the-model)). A host's own
+name in its `/etc/hosts` is written by `base` ([../linux.md#base](../linux.md#base)).
 
 The public zone is reconciled additively. A record that leaves the model stays in the zone
 until `dns-records.yml` lists it under `remove`, and is deleted only where the provider
@@ -97,7 +99,7 @@ sets `deletes: true` ([edge.md#public-records](edge.md#public-records)).
 
 Names that change between two converges, such as a cloud provider's running instances, get
 a zone of their own: a `dns-zone` service, served by NSD on its host, filled by a source on
-a timer, and forwarded to by every `dns` provider. It is no part of `names(site)`:
+a timer, and forwarded to by every `dns` provider. It is no part of the names the resolvers answer (`live_names`):
 [../network.md#dynamic-zones](../network.md#dynamic-zones), sources
 [../cloud.md#zone-sources](../cloud.md#zone-sources).
 

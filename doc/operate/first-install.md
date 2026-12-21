@@ -10,9 +10,9 @@ nothing can install yet. Adding one host to a running site is [add-host.md](add-
 
 | What | Where | Done when |
 |---|---|---|
-| The site repository | a git repository on `main`, `site.yml` with `release` pinned to the installed major.minor ([../converge/index.md#the-release-pin](../converge/index.md#the-release-pin)) | `fundament check` exits 0 or only with findings the first run expects |
+| The site repository | a git repository on `main`, `site.yml` with `release` pinned to the installed release, three numbers and quoted, as `fundament --version` prints it ([../converge/index.md#the-release-pin](../converge/index.md#the-release-pin)) | `fundament check` exits 0 or only with findings the first run expects |
 | The first `policy.lock` | `fundament flows --baseline`, committed | `fundament flows` exits 0 |
-| A controller with the release | `fundament --version` names the pinned release; `ssh`, `ssh-agent`, `ssh-add`, `git`, `git-crypt` on `PATH` ([new-controller.md](new-controller.md)) | |
+| A controller with the release | `fundament --version` prints `release v<pinned>`; a source tree or an untagged or changed build prints `not a release: ...`, and a verb that opens the store or reaches a host refuses it ([../converge/index.md#the-release-pin](../converge/index.md#the-release-pin)); `ssh`, `ssh-agent`, `ssh-add`, `git`, `git-crypt` on `PATH` ([new-controller.md](new-controller.md)) | |
 | The store | `fundament secret init-store --remote <url>`, `fundament secret check` | `fundament secret status` answers `usable` |
 | The automation key | `fundament secret init site/automation-key`, then commit `public/site/automation-key.pub` | the half is tracked; every verb that reaches a host needs it (exit 3 without) |
 | The imported slots | `fundament secret slots`: every line `gate=stop required=yes` is a value the operator imports with `fundament secret put <ref> --from-file <file>` | a converge's secret gate names every missing one of its run and stops with exit 3 |
@@ -134,7 +134,7 @@ offers:
   ([../enroll.md#the-image-builder](../enroll.md#the-image-builder)). It installs Ubuntu only;
   `make install` puts it into the installed tool
   ([install-release.md](install-release.md#build-and-install)).
-- **The hypervisor.** The product has no unattended installer for a Proxmox hypervisor. The boot
+- **The hypervisor.** The product has no unattended installer for a bare-metal Proxmox hypervisor (a rented VM gets Proxmox from `proxmox_install` on the Debian the provider ships, [../virt.md#proxmox_install](../virt.md#proxmox_install)). The boot
   service's menu carries the Proxmox installer as an interactive entry, and `enroll.pxe_install`
   refuses a host whose `os` is not the medium's. The first hypervisor is installed by hand from
   the vendor's medium, with the automation key in root's key file.
@@ -448,6 +448,10 @@ Decided before the play (`ssh.trust`, then the probe in `converge.cli._probe`), 
 | A public half (from `fundament secret init` or an earlier gate) | `half`, planned; the probe decides | a container its node created after the half was committed presents its half: `half`, accepted. Any other host (a machine, a VM, a PXE install, a container that existed before the commit) presents its own key, neither half nor carried line: `refused`, exit 3, both fingerprints named. Check the fingerprint on the console, then `fundament converge --limit <host> --rekey <host>` |
 | A public half, the host not answering yet (a guest its node creates in this run) | `unprobed` | strict on the half; a container is born with its slot key and its tasks verify against the half, and the next run reads `half`; a VM presents its own key and fails at its first task |
 | A line carried from an earlier run, the half committed since | `carried-pre-delivery` | accepted; the converge installs the slot key |
+| No half, a line carried for this alias from earlier runs | `carried` | strict on the carried line |
+| No half, nothing carried by name, hashed lines in the carried file | `hashed-line-present` | first use, or a hashed line of the carried file that ssh enforces |
+| A play target | `slot` | its imported slot value only |
+| A host named by `--rekey` that presents neither its half nor its carried line | `rekey` | the key it presents is pinned for this run only, so the converge installs the slot key |
 
 A container reached through `pct` gets no trust word of its own: its node is the contacted host.
 So for a container guest, commit its half before its node's run creates it: the guest is born

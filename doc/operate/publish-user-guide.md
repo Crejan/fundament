@@ -126,7 +126,7 @@ services:
 | agent | `fundament doc --audience users --serve` | the guide served on localhost, built in the user's cache (`<site>-users-<digest>`) |
 | agent | `fundament doc --audience users --out DIR --build` | the static tree in `DIR/site` |
 | agent or administrator | `fundament doc --ssh-config PROFILE FILE` | `doc <site>: the ssh config of <profile> in FILE, mode 0600`, then how it is used; exit 2 and nothing written for a path of the site or a tree, an existing file, a profile without one |
-| operator | `fundament play edge.publish_docs -e host=<portal> -e docs_publish_site=<name> -e docs_publish_tree=<DIR>/site` | the tree under the `static-site` service's `sites` entry `<name>`, whose `auth` decides who reads it ([../edge.md](../edge.md)) |
+| operator | `fundament play edge.publish_docs -e host=<portal> -e docs_publish_site=<name> -e docs_publish_tree=<absolute DIR>/site` | the tree under the `static-site` service's `sites` entry `<name>`, whose `auth` decides who reads it ([../edge.md](../edge.md)) |
 
 Without `--out` the guide goes to `.cache/doc-users` of the working directory, beside the
 handbook's `.cache/doc`; keep both out of the site's tracked files. Publish the guide under a

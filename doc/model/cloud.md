@@ -30,7 +30,7 @@ says which purpose a VM needs.
 A `cloud_vm` host requires `placement`: provider, account, instance type,
 location (a region of the provider in the provider's own spelling, upper case and
 underscores included, or `auto`), image (a provider image name
-or a registry family), OS volume size. `auto` takes an image name only: a
+or a registry family), OS volume size, and optionally `spot` (an interruptible instance at the provider) and a `description` the provider shows. `auto` takes an image name only: a
 family is a volume in a location, which `auto` picks at the order.
 
 Instead of one instance type and one location a placement may state `candidates`: an
@@ -123,8 +123,8 @@ and are the README's.
 A segment of role `node-tunnel` carries the nodes' /32s, allocated at run
 time by the booking service, so the model holds one or two rows: the first
 host index is the anchor's, the next, where there is one, the active booking
-host's, the one management peer (optional, `node_tunnel`'s
-`management_peer` is then None; nothing reads it yet). A third row is refused
+host's, the one management peer (optional; `node_tunnel`'s
+`management_peer` is None without it, and the WireGuard binding then adds no management peer). A third row is refused
 (one management peer per anchor, the assumption the node-push contract and the
 reconciler state). The rows sit on WireGuard interfaces; the segment has no
 pool, and its prefix leaves at least one host address beyond the rows. These shape

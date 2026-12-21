@@ -8,7 +8,7 @@ Most flows a service needs the model derives; look at them first.
 ## Files
 
 - `policy.yml` `flows`: `name -> {from, to, action, log?, order?, description?, category?, at?,
-  ports?}`. `from` a source group, `{segment}`, `{host}`, `{host, segment}`, `{foreign}` or
+  ports?, note?}`. `from` a source group, `{segment}`, `{host}`, `{host, segment}`, `{class}`, `{foreign}` or
   `{portal}`; `to` `{service, hosts?, endpoints?, segments?}`, `{segment}`, `internet`,
   `{foreign}`, `{interface: {host, name}}`, `{multicast}` or `{fqdn}`; `action` `allow`, `deny`
   or `reject`. Fields: [../../model/README.md#policyyml](../../model/README.md#policyyml);

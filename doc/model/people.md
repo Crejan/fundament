@@ -37,7 +37,7 @@ credentials, and service and shared accounts become local users too
 
 ## Which backend a site has
 
-No command prints the backend; it follows from two files (`people.backend`):
+Only the start page of the handbook (`fundament doc`) prints the backend; it follows from two files (`people.backend`):
 
 | `services.yml`, `site.yml` | Backend |
 |---|---|
@@ -116,7 +116,8 @@ shared client by accident; the site decides which machines it lists. The name is
   role reads it unchanged and a converge of that host gates the shared slot. A value stored under
   the host's own ref is a leftover that `fundament secret check` names, with its removal.
 - Refused at load: a host on two clients, a host that is no host of the site, and a host that has
-  no client slot to give up (not converged, parked, or without the directory client). A host's
+  no client slot to give up (not converged, parked, or without the directory client), and a host
+  that also points its `ldap-client` slot in its own `secrets`. A host's
   class does not matter; nothing says which classes are user machines.
 - Which client a host presents is on its page in the generated docs ("Directory client
   certificate"); the secrets page lists each shared slot with the hosts that read it. A shared
@@ -215,8 +216,10 @@ On a hosted directory a group states no `gid` (the provider's number is the grou
 booking estate's group, whose `gid` is the booked nodes' alone and lies outside `id_range`.
 A membership therefore has exactly one home per site. Two groups with one
 gid are refused on both backends: on a directory site a gid is a pin, and
-two groups pinned to one number are as wrong as two local ones. The floor
-`entities.FIRST_ID` holds on a local site only, for uids and gids alike. A
+two groups pinned to one number are as wrong as two local ones. The uid
+floor `entities.FIRST_ID` holds on every backend. The gid floor holds wherever a group states a gid
+on a site without a directory; on a directory site the range does it, since `realm.id_range` starts
+at `entities.FIRST_ID` or above. A
 directory site's pin must lie in the range its directory allocates from,
 `realm.id_range: {first, last}`, a site value with no product default (the
 directory's own range); a pin below it collides with a distribution's
@@ -240,7 +243,7 @@ What a row says of the person:
   never proven). The keys are exact on both backends: the
   model's list is the whole attribute, set, never appended. A key is a
   whole `authorized_keys` line: type, base64 blob and an optional
-  printable comment (`load_identity._KEY`, matched whole); options before
+  printable comment (`load_identity.SSH_KEY`, matched whole); options before
   the type or a second line after the blob are refused.
 - **Login method.** `login` is `key`, `password`, `key+password` or `none`;
   it decides whether a local person has a password slot and whether the
@@ -397,11 +400,12 @@ rule per `access` entry with the class's hosts, `all` standing for every
 joined host. `access` names role groups only.
 
 `realm.hbac` (`enforced` or `allow-all`) is required on a directory site,
-with no default. The identity converge sets the directory's
-built-in allow-all rule to match; flipping to `enforced` runs a preflight
-first (every scoped rule exists and is enabled, every bound group has a
-member) and stops with the list instead of locking anyone out. The rule is
-disabled, never deleted, so re-enabling it stays the break-glass. Neither
+with no default. The converge only compares it with the directory's built-in
+allow-all rule and reports a difference; it never disables the rule. Enforcing is the
+play `fundament play identity.hbac_enforce -e host=<directory server>`, which first
+checks that every scoped rule exists and is enabled and that every bound group has a
+member, and stops with the list instead of locking anyone out. The rule is disabled,
+never deleted, so re-enabling it stays the break-glass. Neither
 value is a safe default: `enforced` would lock out every host no access rule
 names on a realm running allow-all today, and `allow-all` would make the
 unsafe state the unstated one. Authoritative membership binds
@@ -546,7 +550,7 @@ its slot refs:
   host that holds the account only because it serves persons sets none.
   Every other person on the host has the password field locked: key login
   stays, a password set by hand on the host is gone at the next converge.
-  This holds from the first converge with this release: a site whose
+  This holds at every converge: a site whose
   persons use a password set by hand on a host gives each such person a
   password login method (`password` or `key+password`) first, then hands
   over the stored value.
@@ -574,8 +578,8 @@ site, and the group with None elsewhere, where the directory or Google holds
 the memberships. One membership home per backend, as for persons.
 
 **Who gets a certificate** (`fundament_model.vpn`). A segment *takes certificates* when it
-names `members` and is gatewayed on an `ipsec` interface of an appliance, whoever configures
-that appliance's IPsec. A person's certificate is for segments: it carries the person's mail
+names `members` and is gatewayed on an `ipsec` interface of a host that terminates IPsec for it: an
+appliance, or a managed Linux host that provides an `ikev2` service, whoever configures its IPsec. A person's certificate is for segments: it carries the person's mail
 (else `<login>@<base domain>`; on a hosted directory the person's one address) and, for every segment that admits them, the identity
 `<login>@<segment>.vpn.<base domain>`. A segment admits an enabled person of `persons.yml` who
 is, now, in its members group or in a role that [holds](groups.md#what-a-role-holds) it:
@@ -624,9 +628,7 @@ checked at load through `Check.login`, always as a full match; anything
 else is a problem naming the field. The fields: a play target's
 `login.user` ([inventory.md](inventory.md)), a grant's `runas`
 ([Grants](#grants)), a share's `owner` and
-`group` ([storage.md#shares](storage.md#shares)), an edge
-`web-hosting` provider's `account`
-([edge.md#providers](edge.md#providers)), and the product's system
+`group` ([storage.md#shares](storage.md#shares)), and the product's system
 logins and groups ([System logins and groups](#system-logins-and-groups)).
 Reason: such a string reaches ssh, sudoers or `chown` as one word, and a
 free-text login reached the converge's `ProxyCommand`

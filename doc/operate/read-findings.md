@@ -11,7 +11,7 @@ host; this page says what it stops and where to look.
 | Finding | the site loads; the converge's pre-flight refuses the host a finding names, or nothing refuses (an advisory) | `fundament check` stdout `finding:` lines; `fundament doc` `findings.md` | `check` 1 |
 | Run refusal | one run, before the play or in phase 0 | stderr of `converge` or `play`, `report.txt` and `report.json` | 2, 3 or 4 ([failed-converge.md](failed-converge.md)) |
 
-`fundament check` prints three kinds of lines on stdout, then `check <site>: ok`, `N finding(s)`
+`fundament check` prints four kinds of lines on stdout, then `check <site>: ok`, `N finding(s)`
 (`N new, M acknowledged` where the site acknowledges lines, [below](#acknowledge-a-finding)) or
 `refused (N problem(s))` on stderr:
 
@@ -20,7 +20,7 @@ host; this page says what it stops and where to look.
   host gets no value for: a binding refuses it, a required option no level sets, a `role_only`
   param left out ([../model/inventory.md#refused-inputs](../model/inventory.md#refused-inputs)),
   and the advisories no converge refuses: a forward no flow admits, a tunnel source NAT
-  ([../model/index.md#loading](../model/index.md#loading), step 8), a policy kind in `check` or
+  ([../model/loading.md#the-stages](../model/loading.md#the-stages), step 8), a policy kind in `check` or
   `manual` mode with relations no row holds, an `implicit_off` name no flow carries
   ([../model/policy.md#policy-modes](../model/policy.md#policy-modes)). Also from `check` itself:
   `policy.lock` differing or missing, `policy.proposed.yml` out of date
@@ -29,6 +29,8 @@ host; this page says what it stops and where to look.
   ([../model/site-roles.md#check-before-merging](../model/site-roles.md#check-before-merging)).
   The converge refuses the run on it.
 - `release:` the pin differs from the installed release ([repin.md](repin.md)).
+- `layout:` the site's `Makefile` or its fixed pages differ from the release's layout
+  ([site-pages.md](site-pages.md)).
 
 A finding names its own repair where one exists; the automation key's, for example, names the
 `fundament secret` commands. An agent fixes what is in the site files and hands the rest to the
@@ -59,5 +61,5 @@ format and the rules: [../model/findings.md#acknowledged-findings](../model/find
 
 ## Concept page
 
-[../model/index.md#loading](../model/index.md#loading), step 8; the refusals of a run:
+[../model/loading.md#the-stages](../model/loading.md#the-stages), step 8; the refusals of a run:
 [../converge/index.md#exit-codes](../converge/index.md#exit-codes).

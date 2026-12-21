@@ -21,6 +21,11 @@ variables, so no site value replaces them.
 | `local_accounts` | `base`, predicate `local_accounts`, `identity` | [local_accounts](#local_accounts) |
 | `ldap_client` | `base`, predicate `ldap_client`, `identity` | [ldap_client](#ldap_client) |
 | `group_limits` | `base`, predicate `group_limits`, `os`, apt family | [group_limits](#group_limits) |
+| `udev_rules` | `base`, `os` | [inputs](#the-ported-host-roles) |
+| `ssh_server` | `base`, predicate `sshd_policy`, `harden`, after `admin_keys` | [inputs](#the-ported-host-roles) |
+| `ufw_base` | `base`, predicate `host_firewall`, `harden` | [inputs](#the-ported-host-roles) |
+| `monitored_job` | `base`, predicate `host_jobs`, `observe` | [inputs](#the-ported-host-roles) |
+| `performance`, `dkms_signing`, `dkms_module`, `app_updates` | `workstation` (`performance` and `app_updates` also `cloud-node`) | [inputs](#the-ported-host-roles) |
 | `unattended_updates` | `base`, phase `harden` | [unattended_updates](#unattended_updates) |
 | `fail2ban` | `base`, predicate `ssh_beyond_segment`, `harden` | [fail2ban](#fail2ban) |
 | `auditd` | `base`, predicate `kernel_audit`, `harden` | [auditd](#auditd) |
@@ -53,9 +58,10 @@ management path is final can ban the operator; `disk_encryption` last, since a
 failed probe stops an otherwise converged host and its one initramfs rebuild follows
 every earlier kernel or hook change. `sshd` opens `access`: a Debian sshd on `ssh.socket` moves
 to `ssh.service` before any role reloads it. `ssh_host_key` follows on a host whose half is
-committed, before every other role that touches sshd. A container gets `base`, `admin_keys`,
-`unattended_updates` and, where its sshd is reached from beyond its segments,
-`fail2ban`. Order with a directory: `base` -> `host_kit` -> `admin_keys` ->
+committed, before every other role that touches sshd. A container gets every row of `base` whose
+predicate holds for it: not `boot`, `auditd`, `disk_encryption` or `ufw_base` (the predicates
+`own_kernel`, `kernel_audit`, `encrypted_layout` and `host_firewall` exclude a container; its
+inbound firewall is written by its node). `fail2ban` follows the predicate `ssh_beyond_segment`. Order with a directory: `base` -> `host_kit` -> `admin_keys` ->
 `identity_client` -> `login_gate` -> storage's mounts -> `ticket_sync` -> `harden`.
 
 ## base
@@ -179,7 +185,9 @@ Inputs: all optional, by level (class, hardware row or host): `host_kit_prefix`,
 `host_kit_textfile_dir` (canonical paths), `host_kit_uv_mirror`,
 `host_kit_python_mirror` (https; a uv mirror reproduces upstream's layout
 `<base>/<version>/uv-<triple>.tar.gz`), `host_kit_uv_extra_args` (an argv, never a
-shell), `host_kit_keep_builds`, and the release pins `host_kit_uv_version`,
+shell), `host_kit_keep_builds`, `host_kit_require_tls_trust` (bool, default false: the self-test fails when the
+interpreter finds no trust anchors; the profile layer derives it for a host where a program speaks HTTPS),
+and the release pins `host_kit_uv_version`,
 `host_kit_uv_sha256` (triple -> digest), `host_kit_uv_upstream` and
 `host_kit_python_version`: params, so the vulnerability scan's binding reads them
 ([observability.md#vuln_scan](observability.md#vuln_scan)); they build paths, the URL and the
@@ -236,7 +244,7 @@ its inputs name. A lasting rollback changes the inputs.
 ### The library
 
 `python/host`, `fundament_host`: standard library only. Primitives `process`, `query`,
-`settings`, `log`, `syslogger`, `files`, `locks`, `metrics`; domain namespaces `zfs`,
+`settings`, `log`, `syslogger`, `files`, `locks`, `metrics`, `http`, `server`; domain namespaces `zfs`,
 `restic`, `backup`, `updates`, `disks`, `identity`; no primitive imports a domain.
 Names resolve lazily, so a login hook loads no TLS; hence `fundament-host-selftest`
 imports every module first. Fixed product names: `fundament_host.names`. API and
@@ -300,8 +308,10 @@ The flavours, per family, are product data: `catalogue/kernels.yml`, `generic`, 
 `realtime`, with their packages, the release pattern of a running kernel, and which meta packages
 are theirs. On Ubuntu `hwe` has packages for 22.04, 24.04 and 26.04, `lowlatency` for 22.04 and
 24.04 only (26.04 ships no such kernel); a host of a release a flavour does not name is refused at
-load. No IOMMU token derives yet: the CPU row names no vendor, so a hypervisor with passthrough
-states them with `cmdline.add` until `fundament.virt` hands them over.
+load. The IOMMU tokens (`intel_iommu=on` or `amd_iommu=on` by the CPU's vendor, and `iommu=pt`) are not
+part of the model's line: `fundament.virt.proxmox` adds them to the kernel command line of a node
+with passthrough, from the CPU the host reports ([virt.md](virt.md#proxmox)). A site needs no
+`cmdline.add` for them.
 
 ### How the line is written
 
@@ -629,7 +639,8 @@ mode, skips floor, excluded and inactive units, restarts `stack` as one through
 writes `fundament_updates_pending`, `fundament_security_updates_pending`,
 `fundament_reboot_required` and `fundament_last_package_transaction_timestamp`,
 cache-only and lock-free; `-1` is undetermined, never `0`; security by origin field only.
-No unit runs the collector yet: it is the `managed` class's collector contribution.
+The role runs no unit for the collector: the `managed` class contributes it to `node_exporter`'s slow
+collector tier.
 
 ## fail2ban
 
@@ -660,7 +671,7 @@ unit refuses a manual stop, so `systemctl restart` fails.
 Binds the root LUKS volume of an encrypted host to its TPM with clevis, keeps one slot
 that unseals, reports the state as a gauge.
 
-Installs `clevis`, `clevis-luks`, `clevis-tpm2` and the clevis package of the host's initramfs:
+Installs `clevis`, `clevis-luks`, `clevis-tpm2` (the Debian family; the RedHat family has none) and the clevis package of the host's initramfs:
 `clevis-initramfs`, and from Ubuntu 26.04, whose initramfs is dracut, `clevis-dracut`
 (`clevis-initramfs` would replace dracut with `initramfs-tools`). dracut brings its own
 `update-initramfs`, so the rebuild is the same command. Not run on 26.04: the
@@ -1080,7 +1091,7 @@ Traps:
 sshd in the form Debian's package installs: `ssh.service` enabled and running, `ssh.socket`
 disabled and stopped. One mechanism, the module `fundament.linux.sshd_service`, makes sshd load a
 changed configuration for every role: the handlers of `ssh_host_key`, `admin_keys`, `ldap_client`,
-`identity_client`, `ssh_server` and `ssh_host_cert`, and the inline steps of `login_gate` and
+`identity_client`, `ssh_server`, `ssh_host_cert` and `fundament.observability.pull_source`, and the inline steps of `login_gate` and
 `fundament.cloud.cloud_node_image`. A module and not a shared tasks file: ansible-core refuses
 `include_role` as a handler. The row `fundament.linux.sshd` (phase `access`, first) runs it with
 `reload: false`, so a host's first converge fixes the form even when no configuration changes.
@@ -1251,7 +1262,8 @@ host that listens with TLS and every client that must verify it. Turned on by th
 `tls-host` (per host: give the host the class; per class: a site class implies it), on every
 end of an `xprtsec` share, whose tlshd presents it ([storage.md#nfs_tls](storage.md#nfs_tls)),
 and on every provider of an approval service, whose unit takes the key by systemd
-`LoadCredential=` ([model/approvals.md#tls-from-the-site-ca](model/approvals.md#tls-from-the-site-ca)).
+`LoadCredential=` ([model/approvals.md#tls-from-the-site-ca](model/approvals.md#tls-from-the-site-ca)),
+and on an IKEv2 responder, whose server certificate it is.
 Predicate `host_tls`, binding `bind_host_tls`.
 
 | File | Owner, mode | What |
@@ -1299,10 +1311,11 @@ refresh that leaves one source unreached would pass for done. A failed update le
 directory new, so only the stamp, never the directory's age, says a refresh succeeded. Proxmox's
 enterprise archive (`https://enterprise.proxmox.com/`), which a fresh node has enabled and
 refuses, is a warning, not a failure. Changed where a list differs afterwards; a check run
-reports it unchanged and says it refreshed. No input. No role asks apt for the lists itself:
-the play's refresh serves them, and a role's own `update_cache` fails a fresh Proxmox node's first
-converge on the enterprise archive that `proxmox` has yet to disable (`boot` and `wireguard` ask
-none). The one exception is `base`, whose sources changed and whose lists are therefore stale: it
+reports it unchanged and says it refreshed. No input. No role that runs before
+`proxmox` asks apt for the lists itself: the play's refresh serves them, and a role's own
+`update_cache` fails a fresh Proxmox node's first converge on the enterprise archive that `proxmox`
+has yet to disable. Later roles may pass `cache_valid_time`, which the play's refresh already
+satisfies. The one exception is `base`, whose sources changed and whose lists are therefore stale: it
 refreshes through `apt_lists` with `max_age: 0`, which tolerates that archive.
 
 ## apt_source
@@ -1327,7 +1340,7 @@ anything changed; `apt_source_changed` is the caller's guard for its install. Th
 text (`uri`, in a dry run too) and written with `copy`, which compares it: `get_url` in check mode
 sends a HEAD only and reported a changed key, and so a cache refresh, on every converged host. Callers: `mesh_peer`,
 `proxmox` (pve and ceph; the free sources, or the enterprise ones where the host states a subscription),
-`grafana`, `loki`, `promtail`, `meshcentral`, `developer`, `gnome_desktop`. `base` keeps its own
+`proxmox_install`, `incus_host`, `step_ca`, `grafana`, `loki`, `promtail`, `meshcentral`, `developer`, `gnome_desktop`. `base` keeps its own
 path through the same module (`inspect`, `convert`): the distribution's sources are matched by
 archive pattern, since a mirror replaces the URI.
 
@@ -1345,8 +1358,8 @@ directory with its own handlers and guards those copies in check mode while the 
 Two roles on one host taking one archive share the copy and the unpack. With
 `release_archive_via_controller` the host never opens the `url`: the controller fetches it
 ([core.md#controller_release](core.md#controller_release)), only where the host lacks the
-pinned archive, and the host takes a copy. Callers: `approval_broker`, `backup` (through the
-controller), `player`.
+pinned archive, and the host takes a copy. Callers: `approval_broker`, `porter`, `player`, `place`,
+`vuln_scan`, and `backup` (through the controller).
 
 ## resolver_file
 
@@ -1468,7 +1481,7 @@ One row per input a site sets; the role default applies where a row is left unse
 | Jobs | `jobs.yml` | `monitored_job_jobs` derives from them (bound); the row runs where a host has a job |
 | `app_updates_enabled` (bool, default true) | class or host | Install the update timer |
 | `udev_rules_files` (map, default empty) | class or hardware row | Rule file name to its content; no file ships with the product |
-| `base_packages_extra` (list, default empty) | class | Packages beside `base`'s CLI set. `iftop`, `nethogs` and `dhcpdump` are Debian-family only, so a class with RHEL hosts leaves them out |
+| `base_packages_extra` (list, default empty) | class | Packages beside `base`'s CLI set; the product adds none. A package that exists in one family only is the site's to leave out of a class that has hosts of the other |
 | Slots `host/<host>/dkms-mok-key`, `dkms-mok-cert` (class `workstation`) | store, `shared_slots` to one site value; a class's `shared_slots` gives its hosts another, as [hosts without the directory client](model/secrets.md#pointers) take | The MOK private key and certificate, both PEM; gate stop, so a workstation's converge stops until they exist. Convert a DER certificate first: `openssl x509 -inform DER -in <file> -outform PEM` |
 | Slot `host/<host>/mok-enroll-password` (class `workstation`) | store | MokManager's one-time password, read by `mok_enroll`; generated per host unless `shared_slots` points it at one value |
 | `dkms_signing_enroll` (bool, default true) | hardware row | Import the key at enrolment |

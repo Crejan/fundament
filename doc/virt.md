@@ -30,11 +30,10 @@ Classes: `hypervisor` (a machine, and a cloud VM where it is the class of a clou
 (a machine or a cloud VM) both have `guests`. A rented host of class `cloud-hub` runs Proxmox VE 9 on
 Debian 13 like any node (installed by [proxmox_install](#proxmox_install)), with its own firewall (`fundament.cloud.cloud_hub_firewall`) and Proxmox's at
 `none`; `incus-host` is the option for a rented host that does not run Proxmox, with Incus from the
-Incus project's repository. A host is not both. Record:
+Incus project's repository. A host is not both. Record, the proposed ADR (status `proposed`):
 [adr/cloud-hub-container-host-is-proxmox-ve-9-on-debian-13.md](adr/cloud-hub-container-host-is-proxmox-ve-9-on-debian-13.md). The
-filters in `plugins/filter` build what the roles hand to `iptables`, `pct`, `qm` and `ufw`:
-`nat_reconcile`, `forward_reconcile`, `iptables_argv`, `pct_net`, `qm_net`, `lxc_idmap`, `ufw_rule`,
-`seed_interface`.
+filters in `plugins/filter` build what the roles hand to `iptables`, `pct`, `qm`, `ufw`, `pvesh` and `incus`;
+the five files there are `guest_args`, `nat_reconcile`, `forward_limit`, `mount_numbers` and `vzdump_plan`.
 
 A guest's inbound firewall is written from outside by its node's role and by nothing else, so the
 in-host firewall row does not run on a container. `pct` and `incus exec` serve only what must precede
@@ -50,7 +49,7 @@ vendor's key, the `pve-no-subscription` repository, `proxmox-default-kernel`, on
 `proxmox` follows it in the same phase.
 
 Order on the hub, by the profile table: the firewall `cloud_hub_firewall` stands in phase `access`, and
-this role is the first of phase `identity`, so no Proxmox package, and no Proxmox listener (`pveproxy`
+this role is in phase `identity`, the first after `access`, so no Proxmox package, and no Proxmox listener (`pveproxy`
 8006, `spiceproxy`, `rpcbind`), exists while the host's input policy is still ACCEPT. The role reads
 the policy as well and refuses to install while it is not DROP, for IPv6 too where the host has a
 global address (the hub firewall drops IPv6 as it does IPv4). It reads it again after the reboot, directly before `proxmox-ve`: the
@@ -181,7 +180,7 @@ Traps:
   blast radius. The idmap rule is commented out because the host's resolver answers `nobody`.
 - **`nfs-server` is masked by writing the link**; the systemd module fails on a node without the package.
 - **The role never reboots and never upgrades.** A node's reboot takes every guest down.
-- **`fundament-guests-up` has never run on a host;** `pvenode startall --force --vms` is from the manual.
+- **`fundament-guests-up` has never run on a host;** its call `pvenode startall --force 1 --vms "$containers"` is from the manual.
   Root runs it after each boot of a node with a `prompt` pool; `--vms` also starts that pool's VMs.
 
 ### A subscription
@@ -896,12 +895,14 @@ Role options a site may set; every other input is bound:
 | `proxmox_firewall_conntrack_allow_invalid` | bool | `false` | per host | `nf_conntrack_allow_invalid` in `host.fw` |
 | `proxmox_backup_job_nfs_options` | str | `vers=4.2` | class | The mount options of an NFS dump storage |
 | `proxmox_packages` | list | `python3`, `python3-proxmoxer` | class or host | The node's packages; a site lists its tools here (the product installs none of its own choosing) |
+| `proxmox_vfio_disable_vga` | bool | `false` | per host | vfio-pci's `disable_vga` for the passed-through devices, so the host's VGA arbitration never claims a display card passed through |
 | `proxmox_zfs_expire_snapshot` | int | `0`, never | class | Snapshot automount expiry, seconds |
 | `proxmox_bond_parameters` | dict | LACP, fast, miimon 100, layer3+4 | class | The set a bond without its own `mode` takes |
 | `proxmox_ceph_release` | str | `ceph-squid` | class | The Ceph repository directory for the node's release |
 | `lxc_container_storage` | str | `local-zfs` | class | Rootfs storage where a placement names none |
 | `lxc_container_disk` | int | `8` | class | Rootfs GiB where a chassis names none |
 | `lxc_container_template_storage` | str | `local` | class | The storage caching templates: `local`, or a dir storage of `virt.yml` |
+| `lxc_container_template_dir` | str | `/var/lib/vz/template/cache` | derived | The directory that storage keeps its templates in; bound from `lxc_container_template_storage` |
 | `proxmox_vm_storage` | str | `local-zfs` | class | Disk storage where a placement names none |
 | `proxmox_vm_cores` | int | `4` | class | vCPUs where a chassis names none |
 | `proxmox_vm_memory` | int | `16384` | class | MiB where a chassis names none |

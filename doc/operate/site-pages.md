@@ -96,7 +96,8 @@ product commit is a fact of two places, neither a page:
   prints `fundament <version> (release v<version>, built from <commit>)` where the tag `v<version>`
   points at that commit and the checkout held no changes, else `(not a release: <why>; built from
   <commit>)` with the why `no tag v<version>`, `tag v<version> is on another commit` or `changed
-  files`; `fundament check` prints the same line first on stderr. A release run from a source
+  files`; for an install of the published wheels it prints `(release v<version>, published wheels
+  sha256:<digits>, built from <commit>)`. `fundament check` prints the same line first on stderr. A release run from a source
   checkout says `(not a release: a source tree, no build commit)`.
 - **The site's repin commit** names the commit the site was adapted to and checked against, in
   its message: `repinned to <commit>` ([repin.md](repin.md)). `git log --grep 'repinned to'` in

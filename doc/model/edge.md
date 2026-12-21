@@ -19,7 +19,7 @@ one proxy (a service of a type flagged `proxy`: the product's
 `reverse-proxy`, or a site's own proxy type) or by the service itself
 (`self`). `edge.is_proxy` and `edge.proxies` read the flag; a `via` on a
 type without it is refused at load.
-Two rules are load-bearing and checked at load:
+Three rules are load-bearing and checked at load:
 
 - **`auth` is required, never defaulted.** `none` is admissible only on a
   type flagged `own_auth` (it authenticates its own users) or with a
@@ -142,7 +142,7 @@ issuer and the units.
 
 `site.yml` `providers` are external services the site uses, each `{type,
 ...}` with fields per type from the product vocabulary: `acme`,
-`web-hosting`, `public-dns`, `mesh`, `cloud`, `offsite-backup`
+`web-hosting`, `public-dns`, `mesh`, `cloud`, `offsite-backup`, `hosted-ldap`, `oidc-issuer`
 ([storage.md#backups](storage.md#backups)). A site with ACME names an
 `acme` provider and binds an `acme-issuer` service. The `cloud` provider:
 [cloud.md#the-provider-entry](cloud.md#the-provider-entry). Each provider type

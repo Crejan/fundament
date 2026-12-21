@@ -49,7 +49,7 @@ its `catalogue/` ([../model/catalogue.md#two-layers](../model/catalogue.md#two-l
   `<role>.<option>: value`, above every other level
   ([../model/roles.md#parameter-values](../model/roles.md#parameter-values)).
 - Every host of a class takes a value: the site's `catalogue/profiles.yml` `classes:
-  <class>: {<role>.<option>: value}`, for a product class too.
+  <class>: {params: {<role>.<option>: value}}`, for a product class too.
 - A kind of host is a product class plus more: a site class in `catalogue/classes.yml` that
   `implies` the product class and names the extra profiles.
 - A new class only where no class and no `implies` gives the set of profiles; it names product

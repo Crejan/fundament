@@ -4,7 +4,7 @@
 
 How a site directory becomes a loaded `Site`: the stages the loader runs, what
 each refuses, and what a site that loads still carries as findings. The entry is
-`load_site(site_dir, *, product=None)` in `loader.py`; a site that loads is a
+`load_site(site_dir, *, product=None, as_of=None)` in `loader.py`; a site that loads is a
 site every query can answer. Terms: [terms.md](terms.md).
 
 Two processes load a site in one converge: the runner, the `fundament
@@ -53,8 +53,8 @@ and carries it.
    tests only.
 2. **The layout check.** The site layout is closed, so a misspelt path is
    refused by name, never ignored. `loader.LAYOUT` lists every directory the
-   loader reads (the top level, `hosts/`, `attachments/`, `catalogue/`,
-   `catalogue/hardware/`) with the files and subdirectories each names; the
+   loader reads (the top level, `hosts/`, `attachments/`, `parts/`,
+   `catalogue/`, `catalogue/hardware/`) with the files and subdirectories each names; the
    top level's files are `loader.SITE_FILES`, the catalogue's
    `catalogue.CATALOGUE_FILES`, and the others hold one file per entity
    (`cloud.yml` and `people.yml` at the top, `profiles.yml` and `cpus.yml` in
@@ -151,7 +151,9 @@ Stage 7 reads the public halves the store writes under `public/`: the
 automation key's, each estate's node key, each cluster member's cluster key,
 each carrier's carrier key, each converged host's SSH host key, the command
 accounts' keys, the site CA's certificate, online signer certificate and SSH CA
-key, the approvals CA's key, the broker's signing key, and the realm CA's file. Every file is read under the same rules
+key, the VPN CA's certificate, each WireGuard interface's key
+(`public/host/<host>/wireguard-<iface>.pub`), the revoked host certificates
+(`public/site/ca/revoked.txt`), the approvals CA's key, the broker's signing key, and the realm CA's file. Every file is read under the same rules
 (`loader._public_text`: no link on any component, a regular file, the ceiling,
 ASCII; absent is `None`). A key's half is one whole SSH public key line, as the
 automation key's below; the site CA's and the online signer's certificate is one

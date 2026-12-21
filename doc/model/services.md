@@ -53,6 +53,8 @@ flowchart LR
 | `grants`, `command_accounts`, `accounts` | sudo rules on the providers, command accounts on them, accounts of the site ([people.md#grants](people.md#grants), [people.md#command-accounts](people.md#command-accounts), [people.md#accounts](people.md#accounts)) |
 | `entitlements` | entitlements whose effects the providers deliver ([groups.md#entitlements](groups.md#entitlements)) |
 | `deliveries` | what a people event does for a person in this service ([people.md#deliveries](people.md#deliveries)) |
+| `client_endpoints` | a directory type: the names of its endpoints a realm member reaches, which the `directory` flows admit ([policy.md](policy.md)) |
+| `leaver` | how a leaver's access at a type with users of its own is found and ended ([catalogue.md#the-leaver-block](catalogue.md#the-leaver-block)) |
 | `observability` | collectors, rule packs, dashboards, verbs, units, probes ([operations.md#observability](operations.md#observability)) |
 | `restore` | `{dump, guard?, load?, directory?}`: how a provider's state is dumped (to stdout; `directory: true`: into a directory the command is given) and loaded back, for a `{service}` backup source ([storage.md#backups](storage.md#backups)) |
 | `directory` | the user and group containers: a provider is the site's directory ([people.md#the-backend-is-derived](people.md#the-backend-is-derived)) |
@@ -71,7 +73,7 @@ Every block is active only while the type has a provider
 ### What a binding states
 
 `services.yml`: service name -> `{type, provided_by, segments?, endpoints?, exposure?,
-tls?, monitoring?, units?, params?, forwards?, backup?, publish?, secrets?}`:
+tls?, monitoring?, units?, params?, forwards?, backup?, publish?, secrets?, note?}`:
 
 - `type`: a type of the merged catalogue.
 - `provided_by`: the providers, below.
@@ -307,12 +309,13 @@ service and a provider.
 
 Where every name comes from and which zone holds it: [names.md](names.md).
 
-`names()` carries every DNS name with two flags from the host's extra
+`names()` carries every DNS name with three flags from the host's extra
 names:
 
 - `retired`: kept so nobody takes it, still unique, never answered.
 - `public`: the name sits at a `public` segment and is also a public
   record ([edge.md#public-records](edge.md#public-records)).
+- `vpn`: the public name a VPN client dials.
 
 Under each suffix a `dns` binding lists in its `suffixes` parameter a
 host's FQDN answers as `<label>.<suffix>` (never `<label>.<zone>.<suffix>`);

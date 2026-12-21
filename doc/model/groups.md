@@ -3,7 +3,7 @@
 *Explanation.*
 
 An identity group is a row of `identity.yml` `groups`: a name, a `tier`, and optionally
-`description`, `watch` and `gid`
+`description`, `watch`, `gid` and `holds` ([below](#what-a-role-holds))
 ([model/README.md#identityyml](../../model/README.md#identityyml)). This page gathers the
 group concept: the three tiers, how a person becomes a member, how a group reaches a host,
 the entitlements and what they bring, and what a group carries on a host. The detailed rules

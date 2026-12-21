@@ -89,7 +89,6 @@ under `/etc/fundament/cold-restore`.
 ## What the product does not offer
 
 - A restore step for ZFS snapshots, guest backups or the appliance's configuration.
-- The IdP's dump and load programs.
 - A restore of a whole lost pool: `setup_zfs_pool` creates a pool, and datasets come back one by
   one with `--as-dataset` and a swap by hand.
 - Moving a directory archive to its server, but for a part of a site

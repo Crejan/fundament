@@ -219,7 +219,7 @@ the product's own tree. Problems go to stdout and stderr raw: the escaping of
 - **No reboot.** `reboot` refuses a local connection. The role writes the
   distribution's flag (`fundament_host.updates.collect.REBOOT_FLAG`), which
   `fundament_reboot_required` reports on an apt host
-  ([../host/programs.md](../linux.md#ticket_sync)). On a dnf host nothing reads the
+  ([../linux.md#unattended_updates](../linux.md#unattended_updates)). On a dnf host nothing reads the
   flag a site role writes.
   Nothing checks for the module; it fails on the host.
 - **Every mode stated.** The snapshot keeps no mode and the stage holds 0600
@@ -333,7 +333,7 @@ site need not restate. Both are written by nothing else: no level sets them.
 
   | Binding | Keys | The query, and the product role on it |
   |---|---|---|
-  | `site_names` | `names` (map FQDN -> `owner`, `segment`, `address`, `address6`, `suffix`), `retired_names` (list), `name_suffixes` (list) | `query.live_names`: the appliance's Unbound overrides ([services.md#names](services.md#names)) |
+  | `site_names` | `names` (map FQDN -> `owner`, `segment`, `address`, `address6`, `suffix`), `retired_names` (list), `name_suffixes` (list) | `query.live_names`: the appliance's Unbound overrides and `unbound_resolver`'s names on a Linux host ([services.md#names](services.md#names)) |
   | `site_shares` | `shares` (map name -> `protocol`, `service`, `export`, `dataset`, `clients` prefixes, `owner`, `group`, `mode`, `sec`, `options` (the NFS exports words), `smb` (the SMB block)) | `bindings.share_rows`: `nfs_server`'s exports ([storage.md#shares](storage.md#shares)) |
   | `site_persons` | `persons` (map login -> `kind`, `uid`, `groups`, `keys`, `shell`, `home`), `accounts` (the service and shared accounts, same shape), `groups` (map group -> gid) | `people.local_users`: the local accounts; empty on a directory site ([people.md](people.md)) |
   | `site_publications` | `publications` (map canonical FQDN -> `proxy`, `service`, `names`, `aliases`, `path`, `upstreams`, `tls`, `auth`, `auth_groups`, `auth_allow` (the prefixes a `network` auth admits, segments and foreign rows, as the product's proxy allows them), `listen`, `hidden`, `default`, `port` (the publication's own, else the proxy's `https` endpoint's), `trusts_proxy`, `locations`, `rate_limit`, `root_redirect`) | `edge.publications` over every proxy service the host provides: what `nginx_reverse_proxy` renders ([edge.md#publications](edge.md#publications)) |
@@ -417,8 +417,9 @@ ansible-core 2.19.11 below a 2.21.5 command task, not with the role on a host; u
 - A runner's registration token, a value minted outside the model and good
   for an hour, is a `record` slot of the class with gate `stop`, put right
   before the converge that registers; accepted, nothing in the product mints
-  it. A `record` secret and `pubkeys_from_group` on a local account load and
-  reach a role; no product role has consumed them on a host yet.
+  it. A `record` secret on a local account loads and
+  reaches a role; no product role has consumed one on a host yet. `pubkeys_from_group` is
+  resolved to the account's keys, which `local_accounts` writes into the account's key file.
 - Task includes that stay inside `tasks/` and `handlers/`; YAML files within
   the reader's limits and the load's budget
   ([index.md#loading](index.md#loading)); text under `templates/` and `files/`

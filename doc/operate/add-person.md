@@ -72,7 +72,7 @@ group.
   site trusts), then the scrollback cleared. There is no first-login change: the stored value is the password,
   and a `passwd` on a host is undone by the next converge. SSH takes no password, so a
   `login: password` person logs in at a console or desktop. A person with `login: key` or
-  `none` has the password field locked on every host: the first converge with this release
+  `none` has the password field locked on every host: every converge
   removes a password set by hand on a host for such a person, so a site that relies on one
   gives the person `key+password` or `password` first.
 - **Operator, directory:** after a converge of the directory server (its gate generates
@@ -118,7 +118,7 @@ group.
   ([../network.md#a-certificate-from-a-request-in-a-file](../network.md#a-certificate-from-a-request-in-a-file)).
   Without a `ca` service the operator signs the request
   the person sends: `fundament play network.vpn_client_cert -e person=<login> -e csr=<file>
-  -e dest=<file>`. The directory's `issue_certificate` gives no VPN credential. Details:
+  -e dest=<absolute path of the certificate to write>`. The directory's `issue_certificate` gives no VPN credential. Details:
   [../network.md#vpn-client-certificates](../network.md#vpn-client-certificates); a site's first
   VPN has [checks by hand](../network.md#the-first-vpn-of-a-site).
 - **`identity.onboard` is the operator's** on either backend: it sets a first password from the
@@ -209,14 +209,14 @@ the model in the enrolment request, never as a line sent or typed by hand.
 
 | Who | Do | Expect |
 |---|---|---|
-| operator | at an `sftp-box` provider only: the person's sub-account at the provider ([below](#the-account-at-the-provider)), steps 1 and 2 | the name the provider gave it |
+| operator | at an `sftp-box` provider only: the person's sub-account at the provider ([below](#at-an-sftp-box-provider)), steps 1 and 2 | the name the provider gave it |
 | operator | `persons.yml`: `mac_backup: {}` on the person's row, with `account: <the name the provider gave>` at an `sftp-box` provider; `fundament check`; commit | a `finding:` line, `mac_backup states no key`, until the key is in (at an `sftp-box` also `states no account`, until the account is in the row), and one that names the pinned `pledge` release |
 | operator | before the invite: check that the pinned release reads `backup` and sends `backup_key`, as [the finding](../model/findings.md#finding-mac-backup-release) says; pin another where it does not, else acknowledge the line | `git merge-base` exits 0; the line is `acknowledged:` |
 | operator | `fundament person invite <login>` as in [Approval keys](#approval-keys), for a person who is set up already too | the invite's closing lines say the bundle names the backup target |
 | person | `pledge setup <file>`: it keeps the target and makes the bound key (their yes) | `<login>-<site>.enrolment`, which carries the key's public half; they send it back |
 | operator | `fundament person enrol <file>` as in [Approval keys](#approval-keys); with `--in-person`, the fifth fingerprint, `mac_backup.key`, against what `pledge keys list` on the Mac shows for the backup program's bound key | the row's `mac_backup.key` is written, the finding for the person is gone; commit |
 | person | in the backup app: it takes the target and the key from `pledge` and shows the repository password once; they keep it in their password manager | |
-| operator | at the provider, by hand ([below](#the-account-at-the-provider)); at an `sftp-box` provider the key's line, step 3 | the person's first backup logs in |
+| operator | at the provider, by hand ([below](#the-account-at-the-provider)); at an `sftp-box` provider the key's line, step 3 ([below](#at-an-sftp-box-provider)) | the person's first backup logs in |
 
 - **`invite` refuses with "the provider names its accounts itself":** the row has no `account`
   (an `sftp-box` provider). Make the sub-account at the provider first, then state its name in the

@@ -30,7 +30,7 @@ class NodeTunnel:
     endpoint: str  # the anchor's public name
     port: int
     destinations: tuple[str, ...]  # /32s the flows from the tunnel segment reach
-    # None where the tunnel holds the anchor's row alone; no consumer reads it yet
+    # None where the tunnel holds the anchor's row alone; the WireGuard binding then adds no peer
     management_peer: ManagementPeer | None
     keepalive: int
 

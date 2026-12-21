@@ -868,10 +868,12 @@ metrics server (a `prometheus` provider) to every scrape target
 internet (`egress-<segment>`, last). They are `allow` in `normal`, after the
 declared flows, carry their `origin`, and narrow their target to the
 providers, endpoints and segments they need. A declared flow named like a
-derived one is refused, and so is a declared `allow` whose effective rules
+derived one is refused. A declared `allow` whose effective rules
 (its source prefixes, destinations, protocols, ports and ICMP types, a
 group alias counted as its members) all lie within one derived flow's and
-that has the same effect: order class `normal` and no `log`. A command
+that has the same effect (order class `normal` and no `log`) is a twin: it loads
+and is a check finding naming the derived flow; an equal twin takes the derived
+flow's place, a narrower one renders beside it. A command
 account's caller flow is never such a twin: it admits a forced command,
 the declared flow a session. A narrower
 allow with `log: true` or another class loads and renders beside the

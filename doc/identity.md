@@ -41,7 +41,7 @@ Playbooks, under `playbooks/`, run by [`fundament play`](converge/index.md#funda
 | `recovery_window` | `directory`, `idp`, `person`, `window`, `recovery_group` | opens or closes a person's passkey recovery window |
 | `export_realm` | `host`, `dest` | read-only capture of the live realm to the controller |
 | `onboard` | `person`, `seed_groups` | hosted-ldap: the person's user at the workspace ([people](#people-on-a-hosted-directory)); directory: the person's entry in the directory ([directory_person](#directory_person)); the operator's alone |
-| `offboard` | `person` | ends what the person holds at the approval broker (a block), the hosted directory or the directory, the directory's CA, the IdP, the online signer and the dashboards, in that order; every holder is attempted, and the run fails naming each one not ended; `fundament person offboard` starts it and asks again ([offboard-person](operate/offboard-person.md#the-command)) |
+| `offboard` | `person` | ends what the person holds at the approval broker (a block), the hosted directory or the directory, the directory's CA, the IdP, the online signer, the responder's tunnels (the appliance or the Linux host) and the dashboards, in that order; every holder is attempted, and the run fails naming each one not ended; `fundament person offboard` starts it and asks again ([offboard-person](operate/offboard-person.md#the-command)) |
 | `ca_intermediate` | `days`, `renew_days` | mints or renews the online signer on the controller ([below](#the-online-signer-step_ca)) |
 | `person_status` | `person` | what the person still holds at every holder, one row each; reads only, in check mode (the read of the directory's CA keeps an admin ticket on its host while it lasts); `fundament person status` starts it ([offboard-person](operate/offboard-person.md#what-a-person-still-holds)) |
 | `ca_revoke` | `cert_serial` or `person` | revokes at the online signer, takes the list to the appliances and ends the person's live tunnels (`fundament ca revoke`) |
@@ -486,8 +486,9 @@ it to take effect. The gate's key
 |---|---|---|---|
 | `realm.ticket.max_life` | duration | yes | ticket lifetime, like `18h` |
 | `realm.ticket.max_renew` | duration | yes | renewable lifetime, like `7d` |
-| `realm.id_range` | `{first, last}` | yes | the ids the directory allocates; `first` at least 1000 |
-| `realm.hbac` | `enforced`, `allow-all` | no | what `allow_all` should be; absent reads as `allow-all`; reported, never applied by a converge |
+| `realm.id_range` | `{first, last}` | on a directory site | the ids the directory allocates; `first` at least 1000; refused on a site without a directory |
+| `realm.hbac` | `enforced`, `allow-all` | on a directory site | what `allow_all` should be, no default; reported, never applied by a converge (the play `identity.hbac_enforce` enforces) |
+| `realm.domain` | FQDN | no | the realm's domain, for members whose segment has no zone ([model/people.md#realms-domain](model/people.md#realms-domain)) |
 | `realm.reauth_after` | duration | no | the login gate's age; default `max_life` |
 | `realm.auth_types` | list | no | default `password`, `passkey` |
 | `realm.default_shell` | path | no | default `/bin/bash` |
@@ -503,6 +504,7 @@ it to take effect. The gate's key
 | `groups.<name>.tier` | `role`, `entitlement`, `builtin` | yes | a `builtin` is the directory's own: never created or described; [model/groups.md](model/groups.md) |
 | `groups.<name>.description` | str | no | plain text |
 | `groups.<name>.watch` | bool | no | the exporter reports membership |
+| `groups.<name>.holds` | groups | no | on a role group: the entitlement groups its holders hold ([model/groups.md#what-a-role-holds](model/groups.md#what-a-role-holds)) |
 | `groups.<name>.gid` | int | no | a directory's pin, inside `id_range`; refused on a hosted directory (the provider's number), except a booking estate's group, outside `id_range` |
 | `access.<class or all>` | groups | no | role groups that may log in there |
 | `grants.<name>` | `{description, group or account, commands, runas, options, hosts}` | no | a sudo rule; `hosts` are classes, default every host; a grant to an account the directory does not hold (a command account) is a local drop-in by `admin_keys` instead |
@@ -516,6 +518,9 @@ it to take effect. The gate's key
 | `accounts.<name>.pubkey` | key line | no | excludes `pubkeys_from_group` |
 | `accounts.<name>.pubkeys_from_group` | group | no | the key set is that group's |
 | `accounts.<name>.unattended` | bool | no | key only, no second factor |
+| `accounts.<name>.home` | absolute path | no | the account's home; refused on a `bind` account |
+| `accounts.<name>.uid` | int | no | at least `entities.FIRST_ID` |
+| `accounts.<name>.known_by` | group | no | on a `shared` account with `auth: password`: the group that knows the password |
 | `certificates.<name>.cn` | FQDN | yes | a server certificate, issued at converge |
 | `relying_parties.<name>` | `{protocol, client_id, ...}` | no | an external party, below |
 

@@ -34,7 +34,7 @@ commits what adopt wrote.
 
 | Command | Expect |
 |---|---|
-| `fundament check` | the new host loads. A `finding: <host>: the controller reaches no ssh endpoint on it ...` means no flow admits the controller ([../model/inventory.md#unreachable-hosts](../model/inventory.md#unreachable-hosts)); a refused input names the role and option ([../model/inventory.md#refused-inputs](../model/inventory.md#refused-inputs)). The lock finding `policy.lock: N rules added ...` is expected: the host's derived flows and the flows to its classes are new |
+| `fundament check` | the new host loads. A `finding: <host>: the controller reaches no ssh endpoint on it ...` means no flow admits the controller ([../model/inventory.md#unreachable-hosts](../model/inventory.md#unreachable-hosts)); a refused input names the role and option ([../model/inventory.md#refused-inputs](../model/inventory.md#refused-inputs)). The lock finding `policy.lock: N rules added ...` is expected: the host's derived flows and the flows to its classes are new. For a managed host with no committed `ssh-host-key.pub`, a finding names the command that writes it ([../model/findings.md#finding-host-key-half-missing](../model/findings.md#finding-host-key-half-missing)) |
 | `fundament flows` | `+` lines for the new host's rules and for providers whose sources widened; review, then `--apply` |
 | `fundament secret slots` | new `host/<host>/...` slots: `ssh-host-key` (`gate=generate`), `join-password` on a realm member, `disk-passphrase` for an encrypted class, `bmc-login` (`gate=stop`) with a BMC row |
 | `fundament doc` | `hosts/<host>.md`: roles in converge order, flows in and out |

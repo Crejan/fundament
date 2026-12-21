@@ -166,8 +166,7 @@ def check_people(site: Site, backend: str) -> list[str]:
     realm = site.identity.realm
     if directory and (realm is None or realm.hbac is None):
         problems.append("identity.yml realm: hbac is enforced or allow-all on a directory "
-                        "site; the identity converge sets the built-in rule to match (no "
-                        "default)")
+                        "site; identity.hbac_enforce enforces it (no default)")
     if directory and realm is not None and realm.hbac == "enforced":
         # With the built-in rule off, a member no rule names admits nobody (decision 41);
         # the converge preflight checks the live rules, this the model's.

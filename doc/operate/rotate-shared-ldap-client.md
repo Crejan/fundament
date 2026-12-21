@@ -36,8 +36,9 @@ On the controller, in the site directory, with NAME the client's name as `shared
 
    then `fundament secret put site/ldap-client/NAME --from-file /tmp/ldap-client-NAME.yml
    --replace` (it asks for the ref typed back) and delete the file.
-3. `fundament converge` limited to the hosts on NAME: `fundament secret slots` lists them under
-   `site/ldap-client/NAME` as "Shared by", and the host pages name the client. Where all of them
+3. `fundament converge` limited to the hosts on NAME: `fundament doc` writes the secrets page of the
+   handbook; it lists `site/ldap-client/NAME` with the hosts that read it in the column "Shared by", and
+   the host pages name the client. Where all of them
    run at once, one converge of the lot does it.
 4. Expect on each host `ldap_client` reported changed for the certificate and the key, one restart
    of `sssd.service`, and after it the role's online probe answering. A host not converged keeps

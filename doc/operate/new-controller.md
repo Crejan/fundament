@@ -271,7 +271,8 @@ the hand check below judges single commands and is not run under one.
 Two independent ways open it: a touch on this Mac, daily, and a passphrase typed, which works on
 any machine, so a dead or lost Mac never closes the store. No agent makes, sees or types either.
 Both wrappings are made by the operator in a Terminal of their own, in the controller account,
-with the store unlocked, and `age` installed (`brew install age`).
+with the store unlocked, and `age` and `age-plugin-se` installed in the operator's account
+(`brew install age age-plugin-se`); the script stops at its first step where either is missing.
 
 **Run it.** In the controller account (`sudo -u <controller> -H -i`), the script the account's
 set-up copied there; first `--dry-run`, which checks the store and every refusal and says what it
@@ -283,7 +284,9 @@ would do:
 ```
 
 `--key` names the store's default paths (the checkout, the settings file); without it the one
-settings file the account has is taken, and `--checkout` and `--settings` name other paths. The end
+settings file the account has is taken, and `--checkout` and `--settings` name other paths (both
+together without `--key`; one of them alone, or neither where the account has more than one settings
+file, is a usage error). The end
 prints the hand check's and a run's command with this account's values (with `--site`; without it
 the site directory is yours to add). Expect: age's passphrase prompt on the terminal (leave it empty), the ten
 words printed once, on the terminal and in no log, and a prompt to put them in custody

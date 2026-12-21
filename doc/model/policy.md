@@ -44,8 +44,9 @@ flows:
 | `at` | no | `[router]`, `[host]` or both (default); a portal source defaults to `[router]` ([Where a flow renders](#where-a-flow-renders)) |
 | `log` | no | log the rule's matches |
 | `description`, `category` | no | text; `fundament doc` draws one diagram per category |
+| `note` | no | free text for the reader of the file |
 
-A source group is a row of `policy.yml` `groups`: `{segments, hosts, groups}`, its members
+A source group is a row of `policy.yml` `groups`: `{segments, hosts, groups, note?}`, its members
 flattened. `any` (every address, both families) and `site` are reserved and refused as group
 names; `admin-sources` is a group name the product reads ([Admin sources](#admin-sources)).
 
@@ -80,7 +81,7 @@ deny or reject sorts before an allow ([Rules](#rules)).
   `implicit_flows`). Each is an `allow` in the order class `normal`, named by the model, with
   its kind ([Implicit flows](#implicit-flows)). A declared row may not carry an implicit
   flow's name.
-- **Kind.** What an implicit flow follows from, its `origin`: one of the 22
+- **Kind.** What an implicit flow follows from, its `origin`: one of
   `derived.KINDS` ([The kinds](#the-kinds)). The mode is set per kind.
 - **Relation.** One implicit flow seen as the fact it states, a source reaching a target,
   whether or not it renders: a check finding names one per relation, a manual one counts
@@ -163,7 +164,7 @@ the flow name and how the target is narrowed.
 |---|---|---|
 | `dhcp` | `dhcp-<segment>-<provider>` | a pool's clients to their DHCP server, with the broadcasts ([The DHCP flow](#the-dhcp-flow)) |
 | `pxe` | `pxe-<segment>-<provider>` | a pool's clients to their boot provider |
-| `dns` | `dns-<segment>-<provider>` | every segment to each `dns` provider serving on it ([services.md#resolvers-and-time-servers](services.md#resolvers-and-time-servers)) |
+| `dns` | `dns-<segment>-<provider>` | every segment to each provider serving on it of a service type flagged `resolver` ([services.md#resolvers-and-time-servers](services.md#resolvers-and-time-servers)) |
 | `ntp` | `ntp-<segment>-<provider>` | every segment to each `ntp` provider serving on it |
 | `gateway-echo` | `ping-<segment>-<appliance>` | a routed segment's clients to their appliance gateway, echo in both families ([The appliance's own inbound set](#the-appliances-own-inbound-set)) |
 | `scrape` | `scrape-<scraper>-<service>` | the provider of the product type `prometheus` to every scrape target |
@@ -173,7 +174,7 @@ the flow name and how the target is narrowed.
 | `oidc` | `oidc-<service>` | each host of a confidential OIDC client or of a service whose publication has `auth: oidc`, once, to the IdP's public front |
 | `approval` | `approval-<host>-<service>` | each host that runs a service for agents to the approval broker's `https` endpoint, except the broker's own host ([approvals.md](approvals.md#a-service-for-agents)) |
 | `dns-zone` | `dns-zone-<zone>-<resolver>` | every resolver host to each zone's host on its DNS endpoints ([../network.md#dynamic-zones](../network.md#dynamic-zones)) |
-| `ca` | `ca-<signer>-<segment or host>` | the vpn segments with `members` and every host with a host certificate to the signer's `https` endpoint ([../identity.md#the-online-signer-step_ca](../identity.md#the-online-signer-step_ca)) |
+| `ca` | `ca-<signer>-<segment or host>` | the segments that take VPN certificates (a vpn segment with `members` gatewayed on an `ipsec` interface), one flow per segment; and each managed Linux host that terminates IKEv2 itself, from its own address, to fetch the revocation list; all to the signer's `https` endpoint ([../identity.md#the-online-signer-step_ca](../identity.md#the-online-signer-step_ca)) |
 | `share` | `share-<share>` | a share's `clients` to the exporting service on its provider; shares with the same clients on one service are one flow, named after the first ([storage.md](storage.md)) |
 | `jump` | `jump-<parent>-<guest>`, `jump-<gateway>-<host>` | the parent's address on a segment both hold (`{host, segment}`) to the `ssh` endpoint of a guest the controller's path does not route; a gateway's address on a tunnel segment to the `ssh` endpoint of its WireGuard peer, where the controller sits in a pool the gateway ends ([virt.md#connection](virt.md#connection)) |
 | `syslog` | `syslog-<sink>-<class>` | the classes whose profiles run the syslog client (`{class}`) to the first `syslog` service with a provider, on the endpoint of its `transport` (`plain-tcp`: `plain`; `pull` derives none) |

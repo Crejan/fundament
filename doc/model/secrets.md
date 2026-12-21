@@ -117,6 +117,12 @@ derives; the finding lists it and the site acknowledges the line with that use. 
   host key (the `slots.yml` WHEN key `target`: the host has a `login`) and,
   with a `sudo-password` login, its become password, both imported
   ([inventory.md#host-keys](inventory.md#host-keys));
+- per carrier (a host whose site rows run for the play targets behind it) its identity
+  `host/<h>/carrier-key`, generated as an `ssh-key`; the operator installs its public half in each
+  target login's `authorized_keys` once ([inventory.md#host-keys](inventory.md#host-keys));
+- per OIDC gate its session cookie `service/<s>/cookie-secret`, generated, beside the client's secret;
+- per `mesh` provider its `site/provider/<name>/setup-key` (imported) and, optionally, the
+  management API token `site/provider/<name>/token`, in no host's scope;
 - per member of a `virt.yml` cluster its cluster key `host/<h>/cluster-key`
   (the `slots.yml` WHEN key `cluster_member`), generated as an
   `ssh-key` of `type: rsa` (4096 bits; an import takes any rsa key of 2048 or
@@ -292,11 +298,13 @@ the specification it comes from, are `catalogue/service-types.yml` and
   account using one). A secret-backed auth with no row for the kind is
   refused; `pubkey` or no auth derives no slot. A shared account's
   `known_by` names the group to tell when its password changes; the query
-  `people.known_by` exists, and nothing calls it
+  `people.known_by` exists, and nothing calls it; `person status` and offboarding read the field
+  and list the shared passwords the leaver's group knows
   ([people.md#accounts](people.md#accounts)).
-- Three mint rows set `replace: true`, so the play that mints them may
+- Four mint rows set `replace: true`, so the play that mints them may
   overwrite a present value: `person/<login>/certificate`,
-  `site/certificate/<name>` and `site/ca/intermediate`. Every other mint slot
+  `site/certificate/<name>`, `site/ca/intermediate` and the appliance's
+  `host/<host>/config-snapshot` (class `firewall`). Every other mint slot
   keeps `replace` false: its value changes only after the ref is deleted
   ([../secret-store/index.md#slots-and-gates](../secret-store/index.md#slots-and-gates)).
 - A command account has the caller's SSH key, generated; the account host

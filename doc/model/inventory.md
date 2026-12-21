@@ -126,7 +126,8 @@ does not say whether a value exists.
 
 `realm_member(site, host)` is true on a directory site for a host with a
 class flagged `realm`: the product's `directory-client`, implied by the
-workstation, bastion and file-server classes, not by the hypervisor class.
+workstation, bastion and file-server classes, not by the hypervisor class,
+and not for a host of a class that states `directory_client: none`.
 A parked host is none: no converge reaches it, so it derives no join slot
 and runs no identity row.
 It is derived from classes, never probed from a client's configuration. The
@@ -213,7 +214,7 @@ Variables, groups and `all_vars` are the README's; the load-bearing rules:
   refusal.
 - Every axis group (`kind_`, `class_`, `profile_`, `hw_`, `parent_`, `type_` (a service
   type's providers, what a lifecycle playbook targets),
-  `managed`, `parked`) is created even when empty, so a play targeting it
+  `managed`, `parked`, `planned`) is created even when empty, so a play targeting it
   matches nothing rather than failing on a missing group. Two names mapping
   to one group after character replacement are refused at load
   (`check_inventory`), and so is a host named like a fixed group
@@ -245,7 +246,7 @@ dotted ones are for the plugin, `NAME` already refuses a dot.
 - a host named in `FIXED_GROUPS` or `RESERVED_HOSTS`;
 - a projected `ansible_host` or jump address (`fundament_jump`, `fundament_behind`) that
   `inventory.address_refusal` refuses: not an IP address, or loopback,
-  unspecified, link-local or multicast. Devices and parked hosts are not
+  unspecified, link-local or multicast. Devices, parked and planned hosts are not
   projected and not checked.
 
 The address check is the backstop of the segment refusal at the source

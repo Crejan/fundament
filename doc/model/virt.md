@@ -139,9 +139,10 @@ Storages, images and clusters are site rows with stable keys
 
 One shape serves every directory mounted into a host: `{host, path, slot?,
 ro?, subdir?, shift?}`, under a dataset's `mounts` (on the pool's host or
-one of its container guests) and under a share's `binds` (the share's mount
-on the guest's parent, which must mount the share). The ACME issuer's store
-is a third source: a `share` certificate delivery derives a read-only mount
+one of its container guests), under a share's `binds` (the share's mount
+on the guest's parent, which must mount the share) and under a LUKS volume's
+`mounts` ([storage.md#volumes](storage.md#volumes)). The ACME issuer's store
+is a fourth source: a `share` certificate delivery derives a read-only mount
 row into its consumer
 ([edge.md#tls-and-certificate-delivery](edge.md#tls-and-certificate-delivery)).
 

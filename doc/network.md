@@ -25,6 +25,7 @@ phases, predicates and `after` reasons live in
 | `netbird_inventory` | playbook only | [The mesh's management](#the-meshs-management) |
 | `netbird_converge` | playbook only | [The converge](#the-converge) |
 | `dns_zone` | `base`, predicate `dns_zone_provider`, `service` | [Dynamic zones](#dynamic-zones) |
+| `ikev2_responder` | `base`, predicate `ikev2_responder`, `service` | [The IKEv2 responder of a Linux host](#the-ikev2-responder-of-a-linux-host) |
 | `unbound_resolver` | `base`, predicate `dns_resolver`, `service` | [The resolver of a Linux host](#the-resolver-of-a-linux-host) |
 | `unbound_stub_zones` | `base`, predicate `zone_resolver`, `service`, after `unbound_resolver` | [Dynamic zones](#dynamic-zones) |
 | `split_dns` | `base`, predicate `split_dns`, `service`, after `unbound_resolver` and `unbound_stub_zones` | [Which resolver the hosts of a cloud part ask](#which-resolver-the-hosts-of-a-cloud-part-ask) |
@@ -373,9 +374,14 @@ The same door is the way in to a host that is the site's IKEv2 responder
 ([below](#the-ikev2-responder-of-a-linux-host)): there a peer's handshake says nothing, since the
 controller's own segment may be a pool the host's responder ends. The role runs on such a host with no
 class of the site's, bound `_unit` `strongswan`, and the door is open while that unit is not `active`,
-a unit that was never installed or never started included, and closed while it runs. It is the door as
+a unit that was never installed or never started included, and closed while it runs (and no converge holds it, below). It is the door as
 above: the tagged `INPUT` rule, any source, the host's sshd on keys only, enforced every tick, which is
 a minute at most. Where the host also states a deciding peer, either lost opens it.
+
+A converge holds the door: the role places a marker (`wg_fallback_ssh_hold_file`, on `/run`) and the
+play's last task on the host removes it and takes the tick that shuts public SSH where the responder
+runs. While the marker is younger than `wg_fallback_ssh_hold_seconds` (7200) the watchdog opens and
+never shuts; a converge that died leaves the door open for that long.
 
 Traps:
 
@@ -1035,12 +1041,12 @@ code is `fundament_cli.enrolment`). The key never leaves the person's machine.
   No entry of 26.1 holds ML-KEM, so the appliance offers no hybrid exchange; MOBIKE is on and the
   server's certificate is sent always. Whether a Mac completes the exchange is the hand check below.
 
-Not verified here: no step-ca, appliance, directory, Google or Mac ran. The template
+Not verified on a real site: no appliance, directory, Google or Mac ran, and step-ca only in a throwaway signer. The template
 `enrol.tpl` reads the identities from `.Token.user.names`: `step ca token --set-file` puts its data
 under the token's claim `user`, which the template reads and step-ca (0.30.2, step-cli 0.31.0) was
 run on to show; a token without a name issues nothing, and `fundament-ca-sign` compares what was
-issued with what it asked before it answers. That the renewal works as written is the second hand
-check.
+issued with what it asked before it answers. That the renewal works as written is step 5 of the hand check
+([The first VPN of a site](#the-first-vpn-of-a-site)).
 
 ### A certificate from a request in a file
 
@@ -1312,7 +1318,7 @@ reaches the person's bundle as `vpn.key_exchange` (`hybrid` or `classical`), wri
 the site states that the pinned `pledge` reads it ([approvals.md](model/approvals.md)).
 The profile pledge writes names no proposal today; whether a Mac completes the exchange, with a
 profile made before and with one made after, is the hand check
-([The first VPN of a site](#the-first-vpn-of-a-site)), also for step 5 there: connected, the
+([The first VPN of a site](#the-first-vpn-of-a-site)), also for step 6 there: connected, the
 Linux host's `swanctl --list-sas` names the IKE and ESP algorithms the Mac used (a profile made
 before: `AES_CBC_256`, `PRF_HMAC_SHA2_256` and `MODP_2048`).
 
@@ -1347,8 +1353,8 @@ fails anywhere later is run again from the controller
 SSH on keys only is the host's own `sshd` policy; the door adds no account and no source rule,
 since the controller's public address is not a model value (the existing door is built so). The
 firewall's own state is the answer on every tick, so a role that removes the rule is survivable. The
-door is no way around the responder when it runs: closed, only the host's other admitted paths stay
-(the hub's tunnel). Not verified on a real host: the converge's own tick and the door through a
+door is no way around the responder when it runs: closed once the converge has taken its last tick
+and the marker is gone, only the host's other admitted paths stay (the hub's tunnel). Not verified on a real host: the converge's own tick and the door through a
 failed run; the order of the tasks is what is checked. The
 controller's way in while the responder runs is what a pool reaches on the host itself, above: run
 against a real ESP tunnel between two network namespaces and the role's own rules, not against
@@ -1479,7 +1485,7 @@ with a list the daemon would ignore fails the run, and so does a signer that doe
 | `mesh_peer_apt_url`, `mesh_peer_key_url` | class | url | the vendor's repository and key; the vendor's by default |
 | `ptp_shared_role`, `ptp_shared_port` | class, host | enum, str | the shared segment |
 | `dns-zone` service: `provided_by: {host}`, `segments`, `params.zone`, `source`, `account`, `interval`, `ttl`, `records` | `services.yml` | model | a zone a source fills, its server and its refresh |
-| or a service type with `resolver: true` and its site role | `catalogue/service-types.yml`, `collections/` | a resolver of the site's own engine on a managed host: the contract of a `dns` service holds, the product installs no Unbound; zone forwards through `site_zone_forwards` |
+| or a service type with `resolver: true` and its site role | `catalogue/service-types.yml`, `collections/` | model | a resolver of the site's own engine on a managed host: the contract of a `dns` service holds, the product installs no Unbound; zone forwards through `site_zone_forwards` |
 | `ptp_ports` | host | map | port -> `{role, time_stamping?}` |
 | `ptp_domain`, `ptp_priority1`, `ptp_priority2` | host | int | BMCA |
 | `wireguard` interface: `listen_port`, `mtu`, `peers`, its attachments | `hosts/<host>.yml`, `attachments/` | model | a tunnel, a VM or a container alike (the attachment is its own) |
