@@ -16,3 +16,8 @@ and chronyd then exits on the clock it may not set. So a container guest that se
 (`base_time_allow`) runs chrony with `-x`, added to the distribution's options file, and serves
 the node's clock; any other has no chrony, and base purges the one an earlier run installed,
 with the product's drop-ins.
+
+Where cloud-init is on the host, base places `/etc/cloud/cloud.cfg.d/zz-fundament-names.cfg` before
+it writes the names, so a boot does not put the provider's metadata name back; a file of the image
+sorting after it or the instance's user-data that still manages the name is a `WARNING:` naming
+the files. The locale file is written only where its `LANG` line differs from the model's.
