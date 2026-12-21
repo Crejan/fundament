@@ -101,7 +101,7 @@ def _hosted_grant_groups(site):
 
 def _hosted_ops(copy, holds: list[str]) -> None:
     def identity(data):
-        data["groups"]["ent-ops"] = {"tier": "entitlement", "gid": 20100}
+        data["groups"]["ent-ops"] = {"tier": "entitlement"}
         data["groups"]["engineers"]["holds"] = holds
         data["grants"]["ops"] = {"description": "x", "group": "ent-ops",
                                  "commands": ["/usr/bin/true"]}

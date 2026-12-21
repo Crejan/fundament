@@ -347,7 +347,7 @@ id_range: {first, last}, admin_email?}` (`users`, `groups`: `ou=Users` and `ou=G
 base domain's `dc` labels where none is stated; `admin_email`: the admin the people playbooks and the
 estate lookup act as, `admin@<base domain>` where none is stated, with the slot `provider/<name>/admin-key`; a person's one address there is
 `<given>.<family>@<base domain>`, set by `identity.onboard`, and `name_alias` of earlier releases is refused) (a hosted directory: `ldaps://` URI, user and group search
-bases, the provider's uids and gids from 1000 up; it makes the site's backend
+bases, the uids onboarding allocates from 1000 up (a group's number is the provider's); it makes the site's backend
 `hosted-ldap`, refused beside a directory service; one per site), `oidc-issuer` `{issuer,
 groups_api?, admin_email?, group_domain?}` (an external issuer in place of an `idp`
 service, refused beside one; `groups_api: google` with the admin the group lookup acts
@@ -946,11 +946,12 @@ matches `source-interface` on the host. `targets` maps `input` and
   gids from (a site value): required on a site with a directory, refused
   on one without; `first` is 1000 or above (below lie the distribution's
   system ids); a pinned group `gid` or person `uid` outside it is
-  refused.
+  refused. On a hosted directory it is the uids onboarding allocates and pins alone.
 - `groups`: name -> `{tier, description?, watch?, gid?, holds?}` (`role`,
   `entitlement`, `builtin`). `watch`: membership is a security decision,
   reported and alerted on. `gid`: required for a group local users are in,
-  a pin on a directory. `holds` (a `role`'s): the groups of tier
+  a pin on a directory, refused on a hosted-ldap site (the provider's number is
+  the group's) except for a booking estate's group, outside `id_range`. `holds` (a `role`'s): the groups of tier
   `entitlement` every holder of the role has
   ([doc/model/groups.md#what-a-role-holds](../doc/model/groups.md#what-a-role-holds)).
 - `access`: class -> the role groups that may log in on its hosts; `all`
@@ -1010,8 +1011,8 @@ matches `source-interface` on the host. `targets` maps `input` and
 The backend is derived, never declared: an active service of a type with
 a `directory` block (the product's `identity`) makes a directory site, a
 `hosted-ldap` provider in `site.yml` a hosted-ldap site (persons, groups and
-keys are the provider's: `groups` refused on persons, gids pins inside the
-provider's `id_range`, `realm` optional without `hbac`, `domain` or `id_range`,
+keys are the provider's: `groups` refused on persons, no group `gid` (the provider's
+number is the group's), `realm` optional without `hbac`, `domain` or `id_range`,
 no `keytab`), else the site has local users. `backend`, `realm`, `hbac` (one rule per access
 entry with the class's hosts), `watched_groups`, `grants_on(site, host)`.
 

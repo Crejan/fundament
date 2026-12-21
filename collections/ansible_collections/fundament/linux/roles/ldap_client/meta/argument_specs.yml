@@ -30,11 +30,13 @@ argument_specs:
       ldap_client_min_id:
         type: int
         required: true
-        description: The provider's first uid and gid; SSSD ignores ids outside. Bound.
-      ldap_client_max_id:
+        description: The provider's first uid, taken from the model's id range; SSSD ignores
+          lower ids, and sets no upper limit, since a group's number is the provider's. Bound.
+      ldap_client_uid_last:
         type: int
         required: true
-        description: The provider's last uid and gid. Bound.
+        description: The last uid the model's id range holds; the group report says a
+          group number at or below it may be a user's too. Only the report reads it. Bound.
       ldap_client_tls:
         type: dict
         required: true

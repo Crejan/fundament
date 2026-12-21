@@ -462,6 +462,17 @@ domain; keep it, with the line acknowledged, where the site means it to stay whe
 changes. A captive portal's origin that is the portal name over https with a port reads "state
 `port` instead". A part's load says nothing: its site does. Listed only.
 
+<a id="finding-unprivileged-directory-client"></a>
+### An unprivileged container that runs the hosted directory's client
+
+`hosted.unprivileged_client_findings`: on a hosted-ldap site, a container that is unprivileged
+and runs `ldap_client`. A group's number there is the provider's, far above any id a container
+maps, and a user namespace accepts only mapped ids in the calls that set a process's groups, so a
+login whose groups include one fails. Three ways out: make it a virtual machine or a privileged
+container (`unprivileged: false`), take its client away (its class says `directory_client: none`),
+or state a gid `idmap` row for it that covers the numbers. A container with a gid `idmap` row is
+not listed: the site chose what it maps. Listed only.
+
 ## What `fundament check` prints
 
 `fundament_cli.check.check`, one line each, by prefix:

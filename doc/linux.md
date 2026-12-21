@@ -748,7 +748,7 @@ address, so a renamed address would rename the login). After `admin_keys`, whose
 
 Inputs bound by `bind_ldap_client`: `ldap_client_uri`, `ldap_client_search_base` (the
 bases' common suffix), `ldap_client_user_base`, `ldap_client_group_base`,
-`ldap_client_min_id` and `_max_id` (the provider's `id_range`), `ldap_client_tls` (the
+`ldap_client_min_id` and `ldap_client_uid_last` (the provider's `id_range`: its `first` is SSSD's `min_id`, and `last` is read by the group report alone; no `max_id` is set), `ldap_client_tls` (the
 slot `host/<host>/ldap-client`, or the shared client's `site/ldap-client/<name>` the host is listed on), `ldap_client_access_groups` (`people.admitted`: the
 groups of the host's classes and `all`), `ldap_client_grants` (`grants_on`),
 `ldap_client_infopipe_readers` (the `infopipe_readers` of the host's service types: the
@@ -758,7 +758,7 @@ at `/home` or under it). Class or host: `ldap_client_offline_days` (default 30, 
 
 What it renders, in order:
 
-- Refuses another family than Debian, a URI that is not `ldaps://`, an id range below
+- Refuses another family than Debian, a URI that is not `ldaps://`, a first uid below
   1000 and a slot that is no PEM pair.
 - `sssd`, `sssd-ldap`, `sssd-tools`, `libpam-sss`, `libnss-sss`, `ldap-utils`; the certificate and key
   under `/etc/sssd/ldap`, readable by the user SSSD runs as.
@@ -766,7 +766,7 @@ What it renders, in order:
   checked by `sssctl config-check` before it lands: the LDAP id
   and auth providers over LDAPS with the client certificate, the server verified against
   the distribution's CA bundle, `rfc2307bis` with the matching rule in chain, the
-  provider's `sshPublicKey`, `min_id`/`max_id`, `auto_private_groups` (gid = uid),
+  provider's `sshPublicKey`, `min_id` (and no `max_id`: a group's number is the provider's), `auto_private_groups` (gid = uid),
   `override_homedir /home/%u`, cached credentials expiring after the offline days. Access
   is `simple` over the admitted groups, or `deny` without any. With InfoPipe readers also
   `sssd-dbus`, the readers as system users, the mail as an extra attribute, the `ifp`
@@ -787,10 +787,10 @@ What it renders, in order:
 - The group report, after the probe, reported and never fatal. For every group the host
   admits or a grant names, one line starting `ldap_client group:` says whether the host knows
   it (`getent group`; an unknown group admits no account here, and SSSD ignores a group whose
-  number lies outside `min_id` and `max_id` without a word), what the directory holds of it
+  number lies below `min_id` without a word), what the directory holds of it
   (`ldapsearch` with the client certificate and no simple bind, the way the provider's testing
   page reads: its `gidNumber`, or that it gave none or no entry) and where that number lies
-  against the range (below, inside, above). One more line says whether a search by the first
+  (below `min_id`: ignored; inside the uid range: taken, a user may hold it; above: admitted). One more line says whether a search by the first
   number found is answered, with one entry or none. The directory offline, no permission to read
   groups, or no `ldapsearch` yet in a dry run before the install is one line each. It runs in a
   dry run of an installed host and reads only. The numbers of a later run are the ones to
@@ -805,7 +805,9 @@ Traps:
 - The provider's client needs "verify user credentials", "read user information" and
   "read group information" for every unit it serves; a change there takes up to a day.
 - A group without a POSIX gid is skipped by SSSD: a grant's group needs one at the
-  provider. The provider's `homeDirectory` default is no per-user path, hence the override.
+  provider, which gives its groups a number itself; the model states none. In an unprivileged
+  container that number is not mapped and a login whose groups include it fails
+  ([../model/findings.md](model/findings.md#finding-unprivileged-directory-client)). The provider's `homeDirectory` default is no per-user path, hence the override.
 - `sshPublicKey` is set through the vendor's admin API, not the console.
 - Offline login works only for a user who signed in once while the directory answered.
 - Root never asks SSSD: a hung responder would outlast `LoginGraceTime`.

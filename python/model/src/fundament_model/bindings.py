@@ -4379,7 +4379,7 @@ def bind_ldap_client(site: Site, host: str) -> dict[str, Any]:
         "ldap_client_user_base": hosted.users,
         "ldap_client_group_base": hosted.groups,
         "ldap_client_min_id": hosted.id_range[0],
-        "ldap_client_max_id": hosted.id_range[1],
+        "ldap_client_uid_last": hosted.id_range[1],
         "ldap_client_tls": Lookup(f"host/{host}/ldap-client"),
         "ldap_client_access_groups": sorted(admitted(site, host)),
         "ldap_client_grants": [_directory_grant(site, g) for g in grants_on(site, host)],

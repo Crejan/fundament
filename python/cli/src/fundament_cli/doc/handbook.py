@@ -558,6 +558,8 @@ SOURCES: dict[str, tuple[Kind, ...]] = {
     "tls_crl_release_findings": (("The revoked host certificates and the pinned pledge",
                                   "tls-crl-release", None),),
     "redundant_findings": (("A stated value the base domain derives", "redundant-value", None),),
+    "unprivileged_client_findings": (("An unprivileged container that runs the hosted directory's "
+                                      "client", "unprivileged-directory-client", None),),
 }
 
 

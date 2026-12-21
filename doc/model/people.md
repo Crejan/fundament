@@ -68,7 +68,7 @@ per host, or one shared by a set of hosts ([../linux.md#ldap_client](../linux.md
 Kerberos, no HBAC and no sync job.
 
 - The provider entry states the `ldaps://` URI, the user and group search bases and
-  `id_range: {first, last}`, the ids the provider hands out (from `entities.FIRST_ID` up).
+  `id_range: {first, last}`, the uids onboarding allocates and pins (from `entities.FIRST_ID` up); a group's number is the provider's.
 - `persons.yml` may be empty. A person row the site keeps is a directory site's: `groups`
   refused, `uid` a pin inside the range. It is what gives its person a home and a scratch
   directory ([storage.md#homes](storage.md#homes)), a profile and its deliveries: a person
@@ -88,10 +88,13 @@ Kerberos, no HBAC and no sync job.
   has left included, so that logins are not public. The row key `alias` and the provider option
   `name_alias` of earlier releases are refused with what holds now. The address is what a sign-in
   reports, so it is what `person_addresses` maps back to the row.
-- `identity.yml` `groups` name the provider's groups by their LDAP `cn`, with `gid` as
-  the provider holds it (a pin inside the range); `access` and `grants` work as on a
-  directory site, enforced by SSSD's access provider and one sudoers drop-in. A group
-  without a POSIX gid at the provider is invisible to SSSD, so a grant's group needs one.
+- `identity.yml` `groups` name the provider's groups by their LDAP `cn` and state no `gid`:
+  the group's number is the provider's, which the hosts take as it is, and the load refuses a
+  `gid` there (the one exception is a booking estate's group, [groups.md](groups.md)). A
+  provider group without a POSIX number is invisible to SSSD, so a grant's group must have
+  one at the provider; the group report of `ldap_client` says what the directory gives each
+  admitted group ([../linux.md#ldap_client](../linux.md#ldap_client)). `access` and `grants`
+  work as on a directory site, enforced by SSSD's access provider and one sudoers drop-in.
 - `realm` is optional; its `hbac`, `domain` and `id_range` are refused, and so is a
   `keytab` account. `local_users` is empty, as on a directory site; `estate_persons` and
   `vpn_identities` give no persons (the provider answers).
@@ -208,6 +211,8 @@ decides what a row must and may say:
 | group `gid` in `identity.yml` | optional, pins, inside `realm.id_range`; unique | required for every group a person names; unique; from `entities.FIRST_ID` up |
 | `realm` in `identity.yml` | required, with `id_range` (`first` from `entities.FIRST_ID` up) and `hbac` | optional, without `id_range` |
 
+On a hosted directory a group states no `gid` (the provider's number is the group's), except a
+booking estate's group, whose `gid` is the booked nodes' alone and lies outside `id_range`.
 A membership therefore has exactly one home per site. Two groups with one
 gid are refused on both backends: on a directory site a gid is a pin, and
 two groups pinned to one number are as wrong as two local ones. The floor
@@ -218,7 +223,8 @@ directory's own range); a pin below it collides with a distribution's
 system group on every host, so the range itself starts at
 `entities.FIRST_ID` or above: one floor for both backends. A local site
 states no range: its floor is `entities.FIRST_ID` already. uids are unique
-across persons and accounts; the range check covers groups and persons.
+across persons and accounts; the range check covers a directory site's groups and
+persons, and a hosted directory's persons (its `id_range` is the uids onboarding allocates).
 On a local site no person's or account's uid equals a group's gid: a local
 user's private group takes its uid as gid.
 `local_users(site, host)` gives the persons a converged host's access
@@ -803,8 +809,8 @@ entry)`: a type's providers, a class's hosts.
 - On a local site, a `uid` for every service and shared account and a gid
   for their groups, uids kept off gids; `known_by` where a group knows a shared password.
 
-On a hosted-ldap site, a `hosted-ldap` provider in `site.yml`, the groups with the
-provider's gids, `access` and `grants`, and each converged host's `ldap-client` record.
+On a hosted-ldap site, a `hosted-ldap` provider in `site.yml`, the groups (without gids),
+`access` and `grants`, and each converged host's `ldap-client` record.
 
 `fundament.linux.local_accounts` renders local users, their groups and the
 host's grants on a local site ([../linux.md#local_accounts](../linux.md#local_accounts)).

@@ -21,7 +21,7 @@ def test_a_persons_login_on_a_host_does_not_follow_their_address():
              "ldap_client_uri": "ldaps://ldap.example.org", "ldap_client_search_base": "dc=x",
              "ldap_client_user_base": "ou=Users,dc=x", "ldap_client_group_base": "ou=Groups,dc=x",
              "ldap_client_cacert": "/etc/ssl/ca.pem", "ldap_client_min_id": 2000,
-             "ldap_client_max_id": 59999, "ldap_client_cache_timeout": 600,
+             "ldap_client_cache_timeout": 600,
              "ldap_client_offline_days": 30, "ldap_client_infopipe_readers": []}
     conf = template.render(**names)
     assert re.findall(r"(?m)^ldap_user_name = (\S+)$", conf) == ["posixUid"]

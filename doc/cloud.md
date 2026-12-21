@@ -458,9 +458,9 @@ and, on the site's directory, the lock. A booking host on which only the booking
 nobody, or reads every account as enabled where an earlier converge admitted the account without the lock:
 converge the host whole.
 
-A hosted directory holds the estate's group as one with the POSIX gid `identity.yml` pins, since SSSD skips
-a group without one and the nodes take the model's gid; a member needs a POSIX account and a key there,
-both of which onboarding writes. Who may use the CLI on the booking host is the host's access rules, as on
+A hosted directory holds the estate's group with the provider's number; the gid `identity.yml` states is
+the booked nodes' alone, outside the provider's `id_range`, and the model's number is not set at the
+provider. A member needs a POSIX account and a key there, both of which onboarding writes. Who may use the CLI on the booking host is the host's access rules, as on
 every backend.
 
 ## node_anchor

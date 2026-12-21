@@ -383,3 +383,27 @@ def offboard_inputs(site: Site, login: str) -> dict[str, Any]:
             "legacy_address": legacy_address(site, login), "revokes": revokes
             } | ({"holds": held} if held else {})
 
+
+def unprivileged_client_findings(site: Site) -> list[str]:
+    """Loads; reported by `fundament check`. On a hosted directory a group's number is the
+    provider's, far above any range a site would map into a container, and a user namespace
+    accepts only the mapped ids in the calls that set a process's groups: a login whose groups
+    include one fails in an unprivileged container that runs the client. A site that states a
+    gid `idmap` for the container has chosen what it maps."""
+    from .entitlements import unprivileged_container
+    from .guests import guest
+    from .people import hosted_client
+
+    out = []
+    for host in sorted(site.hosts):
+        if not hosted_client(site, host) or not unprivileged_container(site, host):
+            continue
+        if any(row[0].startswith("g") for row in guest(site, host).options["idmap"]):
+            continue
+        out.append(f"host {host}: the directory client runs in an unprivileged container, and "
+                   "the hosted directory's group numbers are the provider's, which the "
+                   "container's id map does not hold, so a login whose groups include one "
+                   "fails; make it a virtual machine or a privileged container (`unprivileged: "
+                   "false`), take its client away (its class says `directory_client: none`), "
+                   "or state a gid `idmap` for it that covers the numbers")
+    return out

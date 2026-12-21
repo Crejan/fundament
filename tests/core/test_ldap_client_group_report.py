@@ -134,7 +134,7 @@ class Run:
             "ansible_python_interpreter": sys.executable,
             "ldap_client_uri": "ldaps://ldap.example.org:636",
             "ldap_client_group_base": "ou=Groups,dc=example,dc=org",
-            "ldap_client_min_id": RANGE[0], "ldap_client_max_id": RANGE[1],
+            "ldap_client_min_id": RANGE[0], "ldap_client_uid_last": RANGE[1],
             "ldap_client_install": {"changed": install_changed}}}}))
         play = tmp / f"{name}-play.yml"
         play.write_text(yaml.safe_dump([{
@@ -178,18 +178,19 @@ def runs(tmp_path_factory) -> dict[str, Run]:
 def test_a_group_the_host_does_not_know_is_named_with_the_number_and_its_place(runs):
     line = runs["real"].line("unknown", "family")
     assert "unknown to the host: no account is admitted by it on this host" in line
-    assert "gidNumber 706618022, which lies above min_id and max_id (2000 to 59999)" in line
+    assert "gidNumber 706618022, which lies above min_id (2000) and above the uid range" in line
     assert "(login)" in line
 
 
 def test_a_number_below_the_range_is_said_to_lie_below(runs):
-    assert "gidNumber 500, which lies below min_id and max_id" in runs["real"].line("below", "low")
+    assert "gidNumber 500, which lies below min_id (2000): SSSD ignores the group" in runs[
+        "real"].line("below", "low")
 
 
 def test_a_group_the_host_knows_and_whose_number_is_inside_is_reported_as_known(runs):
     team = runs["real"].line("known", "team")
     assert "known to the host, gid 2001" in team
-    assert "gidNumber 2001, which lies inside min_id and max_id (2000 to 59999)" in team
+    assert "gidNumber 2001, which lies inside the uid range (2000 to 59999)" in team
     ops = runs["real"].line("known", "ops")
     assert "(sudo grant)" in ops and "known to the host, gid 2002" in ops
 

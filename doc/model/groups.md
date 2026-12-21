@@ -91,7 +91,10 @@ flowchart LR
   provider admits `people.admitted(site, host)`, the groups of the access entries for the
   host's classes, and denies all when there are none
   ([../linux.md#ldap_client](../linux.md#ldap_client)). A group without a POSIX gid at the
-  provider is invisible to SSSD. A `gid` is a pin inside the provider's `id_range`.
+  provider is invisible to SSSD. A group's number is the provider's: the site states no `gid`
+  for it and the load refuses one ([people.md](people.md#a-hosted-directory)); the booking
+  estate's group is the one exception, below. `id_range` is the uids onboarding allocates, and
+  `ldap_client` takes its `first` as SSSD's `min_id` and sets no upper limit.
 - **A host without the directory client**, on either kind: no group admits anybody there,
   and no person account or key file is the product's
   ([people.md#a-host-without-the-directory-client](people.md#a-host-without-the-directory-client)).
@@ -106,7 +109,9 @@ flowchart LR
   names needs a `gid`, at least `entities.FIRST_ID`.
 
 An estate's `group` needs a `gid` on every backend: it is the nodes' group
-([cloud.md#booking-estates](cloud.md#booking-estates)).
+([cloud.md#booking-estates](cloud.md#booking-estates)). On a hosted directory this is the
+only group that states one: the number is on the booked nodes alone, and lies outside
+`id_range`, so it cannot be a uid onboarding allocates.
 
 **The trap: an entitlement gives no account and no login.** `admitted` holds the groups of
 access entries, and those are role groups. A person is on a host through the access rule of

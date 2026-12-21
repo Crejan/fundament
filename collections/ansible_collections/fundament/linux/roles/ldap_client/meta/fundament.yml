@@ -6,7 +6,7 @@ bound:
   - ldap_client_user_base
   - ldap_client_group_base
   - ldap_client_min_id
-  - ldap_client_max_id
+  - ldap_client_uid_last
   - ldap_client_tls
   - ldap_client_access_groups
   - ldap_client_grants

@@ -8,14 +8,14 @@
       - ansible_facts['os_family'] == 'Debian'
       - ldap_client_uri is match(ldap_client_ldaps)
       - ldap_client_min_id | int >= 1000
-      - ldap_client_min_id | int < ldap_client_max_id | int
+      - ldap_client_min_id | int <= ldap_client_uid_last | int
       - ldap_client_tls.certificate is defined and 'BEGIN CERTIFICATE' in ldap_client_tls.certificate
       - ldap_client_tls.key is defined and 'PRIVATE KEY' in ldap_client_tls.key
       - ldap_client_offline_days | int >= 0
       - ldap_client_cache_timeout | int > 0
       - ldap_client_infopipe_readers | reject('match', ldap_client_login) | list | length == 0
     fail_msg: >-
-      ldap_client needs the Debian family, an ldaps:// URI, an id range from 1000 up, a
+      ldap_client needs the Debian family, an ldaps:// URI, a first uid of 1000 or above, a
       positive cache timeout, InfoPipe readers that are logins, and the
       host's slot ldap-client as a record {certificate, key} in PEM (imported from the
       provider's console: fundament secret put host/{{ inventory_hostname }}/ldap-client

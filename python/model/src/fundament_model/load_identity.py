@@ -650,10 +650,27 @@ def check_identity(site: Site, backend: str) -> list[str]:
                         "drops it")
     if backend == HOSTED_LDAP and hosted is not None:
         id_range = hosted.id_range
+    estate_groups = {e.group for e in site.cloud.estates.values()}
+    if backend == HOSTED_LDAP:
+        # The provider's number is the group's: the site states none, and the hosts take it as
+        # it is. A booking estate's group is the one use of a number the model chose, which the
+        # booked nodes carry alone; it must not be one the provider's uids and onboarding's lie in.
+        for g in groups.values():
+            if g.gid is None:
+                continue
+            if g.name not in estate_groups:
+                problems.append(f"identity group {g.name}: a hosted directory's group has the "
+                                "provider's number and the product states none; remove its gid")
+            elif id_range is not None and id_range[0] <= g.gid <= id_range[1]:
+                problems.append(f"identity group {g.name}: gid {g.gid} is the booked nodes' "
+                                f"number for the estate's group and lies inside the id range "
+                                f"{id_range[0]}-{id_range[1]}, where the uids are; take one "
+                                "outside")
     if remote and id_range is not None:
         first, last = id_range
-        pinned = [(f"identity group {g.name}: gid {g.gid}", g.gid) for g in groups.values()]
-        pinned += [(f"person {p.login}: uid {p.uid}", p.uid) for p in site.persons.values()]
+        pinned = [(f"person {p.login}: uid {p.uid}", p.uid) for p in site.persons.values()]
+        if backend == "directory":
+            pinned += [(f"identity group {g.name}: gid {g.gid}", g.gid) for g in groups.values()]
         for what, number in pinned:
             if number is not None and not first <= number <= last:
                 problems.append(f"{what} is outside the directory's id range "

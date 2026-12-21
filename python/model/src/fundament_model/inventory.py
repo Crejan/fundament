@@ -34,6 +34,7 @@ from .errors import ModelError
 from .firewalls import class_port_surplus, firewall_findings
 from .guests import CONTAINER_MANAGERS, connection, operator_run
 from .holds import unheld_entitlements
+from .hosted import unprivileged_client_findings
 from .load_storage import open_nfs_shares
 from .mac_backup import mac_backup_findings
 from .masquerade import tunnel_nat_surplus, tunnel_nat_unconfigured
@@ -562,7 +563,9 @@ def check_findings(site: Site) -> tuple[str, ...]:
     offers the hybrid (`approvals.key_exchange_release_findings`)
     and the one that is not stated to read the broker's list of revoked host certificates
     where the site has revoked one (`approvals.tls_crl_release_findings`)
-    and the stated values the base domain derives (`domain.redundant_findings`).
+    and the stated values the base domain derives (`domain.redundant_findings`)
+    and the unprivileged containers that run the hosted directory's client
+    (`hosted.unprivileged_client_findings`).
     One fact a role refuses several of its inputs for, or a binding refuses with a finding's
     own text, is one line. The sources are `FINDING_SOURCES`, in that order."""
     return tuple(dict.fromkeys(line for source in FINDING_SOURCES
@@ -618,4 +621,4 @@ FINDING_SOURCES = (unreachable_targets, refused_inputs, full_root, open_nfs_shar
                    unkeyed_appliances, planned_findings, mac_backup_findings,
                    offsite_findings, mac_backup_release_findings,
                    key_exchange_release_findings, tls_crl_release_findings,
-                   redundant_findings)
+                   redundant_findings, unprivileged_client_findings)

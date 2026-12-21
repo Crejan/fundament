@@ -28,7 +28,7 @@ message and the member. A list over 16 KiB of DER fails the run.
 
 Who administers the broker holds the entitlement `approval-broker-admin`; the host must resolve
 its group (`ent-approval-broker-admin` unless mapped) before the broker restarts. On a hosted
-directory the site makes it at the provider, with a POSIX gid.
+directory the site makes it at the provider; the provider's number for it is the group's.
 
 Inputs: all bound by `bind_approval_broker` (release, listeners, limits, the site file,
 directory.json or how the sync reads it, the converge's time, the public halves, the key's slot,

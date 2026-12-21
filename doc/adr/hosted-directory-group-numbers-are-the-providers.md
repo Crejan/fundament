@@ -2,7 +2,7 @@
 id: hosted-directory-group-numbers-are-the-providers
 title: On a hosted directory a group's POSIX number is the provider's, and the product sets none
 date: 2026-12-08
-status: proposed
+status: accepted
 ---
 
 # On a hosted directory a group's POSIX number is the provider's, and the product sets none
@@ -86,7 +86,9 @@ read.
 
 ## Decision
 
-Proposed, the operator's to make: option 3.
+Accepted by the operator on 2026-12-13: "(a), the product takes Google's numbers as they are, once
+B12's probe shows each group carries one above 20999; otherwise you come back." Option 3. The
+condition held for the one group read (below, "The reading").
 
 On a hosted directory a group's number is the provider's. The product states, sets and overrides
 none.
@@ -123,18 +125,29 @@ it also needs the group search filtered to the model's groups, and neither was t
 
 ### The reading
 
-The guest cannot show the real Secure LDAP, but the first converge of a host that runs
+Read on 2026-12-21, from a converge of a host that runs `ldap_client` against the provider (the
+trial tool built from commit 915b1757): the report listed one group, an admitting role group, and
+gave its `gidNumber` as a ten-digit number far above `max_id` and the site's whole `id_range`; the
+host did not know the group (the number lay outside the range then in force, so SSSD ignored it),
+and a search of the directory by that number was answered with one entry. So a group read there
+carries a number above the range and the provider answers a lookup by it. Only that one group was
+read: the others are shown by the group report of each later converge, which says where a number
+lies (below `min_id`: ignored; inside the uid range: taken; above: admitted). What stays for a
+person is the next converge's lines showing SSSD resolving a group by the provider's number, and
+one login by group.
+
+What shows it: the guest cannot show the real Secure LDAP, but the first converge of a host that runs
 `ldap_client` with a real client certificate ("read group information" on for its LDAP client at
 the provider) does: after the online probe the role reports one line per group the host admits
 or a grant names, each starting `ldap_client group:`, and one line for a search by the first
 number found. They give the host's `getent group` answer, the directory's `gidNumber` (read the
 way the provider's
 [testing page](https://knowledge.workspace.google.com/admin/apps/secure-ldap-connectivity-testing)
-reads, with the certificate and no `-x`), where the number lies against `min_id` and `max_id`,
+reads, with the certificate and no `-x`), where the number lies (below `min_id`, inside the uid range, above),
 and whether a lookup by number is answered: one entry, or none. The lines are grepped from the
-converge's output; nothing is run by hand. They were not seen against the provider.
+converge's output; nothing is run by hand.
 
-A number below `id_range`'s `first` would be ignored, and one inside `id_range` could be a uid's
-too: either sends the proposal back. A number above is the case the option rests on. What stays
-for a person is comparing a later converge's numbers with the first (do they stay), and `getent
-group <name>` with one login for what SSSD does with a number.
+A number below `id_range`'s `first` is ignored, and one inside `id_range` could be a uid's too:
+either sends the decision back to the operator. A number above is the case the option rests on.
+What stays for a person is comparing a later converge's numbers with the first (do they stay),
+and `getent group <name>` with one login for what SSSD does with a number.

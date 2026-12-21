@@ -423,7 +423,7 @@ def _catalogue_brings(site: Site, name: str) -> tuple[Effect, ...]:
                  if name in block), ())
 
 
-def _unprivileged_container(site: Site, host: str) -> bool:
+def unprivileged_container(site: Site, host: str) -> bool:
     from .guests import guest  # the guests read what this module's imports read
 
     h = site.hosts[host]
@@ -464,7 +464,7 @@ def entitlement_findings(site: Site) -> list[str]:
                            f"local user there is in its group {e.group}, so it admits nobody; "
                            f"give a person with an account on {host} the group in "
                            "persons.yml")
-            if e.effect.kind == "limits" and _unprivileged_container(site, host):
+            if e.effect.kind == "limits" and unprivileged_container(site, host):
                 out.append(f"host {host}: entitlement {e.entitlement} brings limits to an "
                            "unprivileged container, where no process may raise a hard limit "
                            "over the container's own; the limits grant nothing there")

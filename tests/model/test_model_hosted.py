@@ -4,13 +4,20 @@ site example-hosted."""
 from __future__ import annotations
 
 import re
+from dataclasses import replace
+from pathlib import Path
 
+import jinja2
 import pytest
 
 from fundament_model import ModelError, idp_clients, load_site
 from fundament_model.bindings import Lookup, bind_docs_portal, bind_ldap_client, bind_nfs_client
+from fundament_model.load_identity import check_identity
 from fundament_model.people import backend, grants_on, infrastructure, local_users
 from fundament_model.secret_slots import derive, run_slots
+
+ROLE = (Path(__file__).resolve().parents[2]
+        / "collections/ansible_collections/fundament/linux/roles/ldap_client")
 
 
 @pytest.fixture(scope="module")
@@ -69,14 +76,43 @@ def test_the_external_issuer_imports_secrets_and_gates_by_the_group_api(hosted):
 @pytest.mark.parametrize("old,new,problem", [
     ("uri: ldaps://ldap.example.org", "uri: ldap://ldap.example.org", "uri is ldaps://"),
     ("first: 10000", "first: 500", "id_range starts at 1000"),
-    ("engineers: {tier: role, gid: 20001}", "engineers: {tier: role, gid: 70001}",
-     "outside the directory's id range"),
 ])
 def test_bad_hosted_entries_are_refused(copy_hosted, old, new, problem):
-    rel = "identity.yml" if "gid" in old else "site.yml"
-    copy_hosted.replace(rel, old, new)
+    copy_hosted.replace("site.yml", old, new)
     with pytest.raises(ModelError, match=re.escape(problem)):
         copy_hosted.load()
+
+
+def test_hosted_group_gid_is_refused_outside_a_booking_estate(copy_hosted, sites_dir):
+    copy_hosted.replace("identity.yml", "engineers: {tier: role}",
+                        "engineers: {tier: role, gid: 20001}")
+    with pytest.raises(ModelError, match=r"identity group engineers: .*remove its gid"):
+        copy_hosted.load()
+    # The estate's group alone keeps one, outside the uid range; an estate is real data
+    # of the example site, grafted on the hosted site's identity.
+    site = load_site(sites_dir / "example-hosted")
+    estate = replace(load_site(sites_dir / "example").cloud.estates["lab"], group="engineers")
+    for gid, inside in ((70001, False), (10500, True)):
+        groups = {**site.identity.groups, "engineers": replace(site.identity.groups["engineers"],
+                                                               gid=gid)}
+        grafted = replace(site, identity=replace(site.identity, groups=groups),
+                          cloud=replace(site.cloud, estates={"lab": estate}))
+        found = [p for p in check_identity(grafted, "hosted-ldap") if "group engineers" in p]
+        assert bool(found) == inside
+        assert not inside or "inside the id range 10000-59999" in found[0]
+
+
+def test_ldap_client_admits_group_numbers_above_the_uid_range(hosted):
+    """The provider's group numbers lie far above the uid range: SSSD gets no upper limit."""
+    bound = bind_ldap_client(hosted, "desk1")
+    assert "ldap_client_max_id" not in bound
+    template = jinja2.Environment(undefined=jinja2.StrictUndefined).from_string(
+        (ROLE / "templates/sssd.conf.j2").read_text())
+    conf = template.render(**bound, ldap_client_domain="example.org",
+                           ldap_client_cacert="/etc/ssl/ca.pem", ldap_client_cache_timeout=600,
+                           ldap_client_offline_days=30)
+    assert re.findall(r"(?m)^min_id = (\d+)$", conf) == ["10000"]
+    assert not re.search(r"(?m)^max_id", conf)
 
 
 def test_persons_hold_no_groups(copy_hosted):
@@ -156,9 +192,9 @@ _DESK_ROOT = ("  desk-root: {description: x, group: %s, commands: [ALL],\n"
 
 @pytest.mark.parametrize("old,new,problem", [
     ("commands: [ALL]", "commands: [ALL, /usr/bin/apt]", "it stands alone"),
-    ("  admins-it: {tier: role, gid: 20002, watch: true}\n",
-     "  admins-it: {tier: role, gid: 20002, watch: true}\n"
-     "  keyholders: {tier: entitlement, gid: 20003}\n", None),
+    ("  admins-it: {tier: role, watch: true}\n",
+     "  admins-it: {tier: role, watch: true}\n"
+     "  keyholders: {tier: entitlement}\n", None),
 ])
 def test_bad_grants_are_refused(copy_hosted, old, new, problem):
     copy_hosted.replace("identity.yml", old, new)

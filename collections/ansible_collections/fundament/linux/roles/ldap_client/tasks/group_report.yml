@@ -1,7 +1,7 @@
 ---
 # A probe, not a gate: nothing here fails a run or changes the host. What SSSD ignores (a group
-# whose number lies outside min_id and max_id) admits nobody and says nothing, so the run reads
-# each admitted group on the host and in the directory and says what it found.
+# whose number lies below min_id) admits nobody and says nothing, so the run reads each admitted
+# group on the host and in the directory and says what it found.
 
 - name: Say what the real run reports of the admitted groups
   ansible.builtin.debug:
@@ -119,10 +119,13 @@
                      | default(_ldap_client_read.msg | default('no message')))
              if _ldap_client_read.rc | default(-1) != 0
              else 'the directory gives gidNumber ' ~ (_ldap_client_numbers | join(', ')) ~ ', which lies '
-                  ~ ('below' if _ldap_client_numbers | min < ldap_client_min_id | int
-                     else 'above' if _ldap_client_numbers | max > ldap_client_max_id | int
-                     else 'inside')
-                  ~ ' min_id and max_id (' ~ ldap_client_min_id ~ ' to ' ~ ldap_client_max_id ~ ')'
+                  ~ ('below min_id (' ~ ldap_client_min_id ~ '): SSSD ignores the group'
+                     if _ldap_client_numbers | min < ldap_client_min_id | int
+                     else 'inside the uid range (' ~ ldap_client_min_id ~ ' to '
+                          ~ ldap_client_uid_last ~ '): a user may hold the number, taken'
+                     if _ldap_client_numbers | min <= ldap_client_uid_last | int
+                     else 'above min_id (' ~ ldap_client_min_id ~ ') and above the uid range, '
+                          ~ 'admitted')
              if _ldap_client_numbers
              else 'the directory gives the group no gidNumber'
              if _ldap_client_read.stdout | default('') | regex_search('(?m)^dn: ')

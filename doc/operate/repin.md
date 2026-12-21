@@ -186,6 +186,22 @@ a certificate without identities in its own words.
 | operator, a certificate issued before this repin | `fundament ca list --site <site> <login>` shows one with no names; `fundament ca revoke --site <site> <serial>` revokes it (it cannot open a tunnel: no segment's identity matches it) |
 | operator, on a Mac controller | the product sets `OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES` for Ansible's runs: a worker that dies with "a worker was found in a dead state" in a task that makes HTTPS calls was the Objective-C runtime aborting a forked process. `no_proxy` is not set |
 
+### On a hosted directory a group's number is the provider's; the site states none
+
+The provider gives each group its POSIX number, and the hosts now take it as it is: the load
+refuses a `gid` on a group of a hosted-ldap site, `ldap_client` renders the first of the provider's
+`id_range` as SSSD's `min_id` and no `max_id`, and `id_range` means one thing, the uids onboarding
+allocates and pins. The group report of the next converge (the lines `ldap_client group:`) says
+where each admitted group's number lies: below `min_id` (SSSD ignores the group), inside the
+uid range (taken, a user may hold the number) or above (admitted).
+
+| Who | Step |
+|---|---|
+| site, `identity.yml` on a hosted directory | remove `gid` from every group; the load names each: `identity group <name>: a hosted directory's group has the provider's number and the product states none; remove its gid`. Keep it on a booking estate's group alone, outside `id_range` (the number is the booked nodes') |
+| site, the provider | nothing: a group made there has its number; a group deleted and made again has a new one, and the files it owned are to be re-owned |
+| site, a container that runs the directory client | `fundament check` lists an unprivileged one (`finding:` line, [../model/findings.md](../model/findings.md#finding-unprivileged-directory-client)): make it a virtual machine or privileged, take its client away, or state a gid `idmap` that covers the numbers. A virtual machine or privileged container is unaffected |
+| site, an account the provider holds that onboarding never wrote | it now resolves on the hosts under the provider's own uid, and logs in only if it is in an admitted group |
+
 ## 0.8.0
 
 ### A short-lived cloud VM is born with a key the controller made
@@ -723,7 +739,7 @@ of the one.
 | `persons.yml`, a local site | add the group to the `groups` of every person of such a profile, and of every other person who is to have it |
 | `services.yml`, the publication of `place` | may stop naming the administrators' group: the gate admits the entitlement's. Keep a group that is also a seat group or is to pass for another reason |
 | the directory | the converge of the directory server creates a derived group, empty: add the members there (`ipa group-add-member <group> --users=<login>`). It renames and removes none |
-| a hosted directory | make the group at the provider, with a POSIX gid, and its members, before the converge: the broker's host cannot start its unit with a group it cannot resolve |
+| a hosted directory | make the group at the provider, and its members, before the converge: the broker's host cannot start its unit with a group it cannot resolve |
 | the converge | the directory server and the IdP first, then the hosts of `place`, the remote console and the broker |
 
 Without members nobody administers the service through a group. On a local site `fundament check`
@@ -776,7 +792,7 @@ the nodes of such an estate carry the group's accounts. The model files stay as 
   so the next converge writes it and restarts SSSD.
 - The booking host: converge it whole. It gets `sssd-dbus`, InfoPipe for the account
   `fundament-booking`, and a service that reads the group.
-- At the provider: the estate's group with the POSIX gid `identity.yml` pins, its members
+- At the provider: the estate's group, its members
   onboarded (POSIX account and key), and the booking host's LDAP client allowed to read user
   and group information for them.
 - Offboard with the play. A suspension by hand at the provider leaves the person in the

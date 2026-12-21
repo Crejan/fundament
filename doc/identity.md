@@ -503,7 +503,7 @@ it to take effect. The gate's key
 | `groups.<name>.tier` | `role`, `entitlement`, `builtin` | yes | a `builtin` is the directory's own: never created or described; [model/groups.md](model/groups.md) |
 | `groups.<name>.description` | str | no | plain text |
 | `groups.<name>.watch` | bool | no | the exporter reports membership |
-| `groups.<name>.gid` | int | no | inside `id_range` |
+| `groups.<name>.gid` | int | no | a directory's pin, inside `id_range`; refused on a hosted directory (the provider's number), except a booking estate's group, outside `id_range` |
 | `access.<class or all>` | groups | no | role groups that may log in there |
 | `grants.<name>` | `{description, group or account, commands, runas, options, hosts}` | no | a sudo rule; `hosts` are classes, default every host; a grant to an account the directory does not hold (a command account) is a local drop-in by `admin_keys` instead |
 | `accounts.<name>.kind` | `bind`, `service`, `shared` | yes | |

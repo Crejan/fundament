@@ -1,7 +1,7 @@
-# The groups as the provider holds them: its gids are pins inside its id range.
+# The groups as the provider holds them: its numbers are the groups', the site states none.
 groups:
-  engineers: {tier: role, gid: 20001}
-  admins-it: {tier: role, gid: 20002, watch: true}
+  engineers: {tier: role}
+  admins-it: {tier: role, watch: true}
 access:
   all: [admins-it]
   workstation: [engineers]
