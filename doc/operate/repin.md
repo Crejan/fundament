@@ -75,6 +75,15 @@ writes the word nowhere changes nothing.
 | operator, with `fundament converge --check` first | a line `switch to preserve: the real run stops <units>` per host that still has the kit's units of such an entry; the real run moves the kit's ledger of each entry to `/var/lib/fundament/kit-ledgers/` and its freshness series are absent until preserve's first run |
 | operator, after the switch | `BackupCheckCompleted` is announced for these entries too: preserve writes `fundament_backup_check_<entry>.prom` |
 
+### The host kit has no `tasks/restart_stale.yml`
+
+The task file `fundament.linux.host_kit` offered a consumer (`tasks_from: restart_stale`, with
+`host_kit_unit`) is gone; no role of the product called it. A unit that carries the kit's live build
+(`Environment=FUNDAMENT_HOST_KIT_BUILD=`) changes with a new build and its role's handler restarts
+it, as the product's own units do. A site role cannot have called the file: `include_role` and
+`import_role` are refused in a site role ([../model/site-roles.md](../model/site-roles.md)). Nothing is
+required of a site.
+
 ### The kit's prune forgets only the snapshots of its own host
 
 `fundament-backup prune` of a restic entry now runs `restic forget --host <node name>`, so a

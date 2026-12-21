@@ -18,10 +18,7 @@ ROLES = sorted(p for p in PRODUCT.glob("*/roles/*") if p.is_dir())
 CONDITIONALS = {"when", "changed_when", "failed_when", "until", "that"}
 ENVIRONMENT = jinja2.Environment(extensions=["jinja2.ext.do", "jinja2.ext.loopcontrols"])
 # (role, name) -> why nothing in the role sets it.
-EXEMPT = {
-    ("host_kit", "host_kit_unit"): "the argument of tasks/restart_stale.yml, the including "
-                                   "task's to pass",
-}
+EXEMPT: dict[tuple[str, str], str] = {}
 
 
 class _Loader(yaml.SafeLoader):

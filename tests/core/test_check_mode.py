@@ -116,10 +116,6 @@ EXEMPT: dict[tuple[str, str], str] = {
         "cut ships with coreutils; failed_when false: a read that fails is named",
     ("linux.ca_trust", "Restart the units that read the store"):
         "it loops over the units service_facts found on the host",
-    ("linux.host_kit", "Restart {{ host_kit_unit }} when it runs on another build"):
-        "only a unit with a running process",
-    ("linux.host_kit", "Read the main pid of {{ host_kit_unit }}"):
-        "systemctl show answers 0 for a unit it does not know",
     ("linux.ticket_sync", "Stop and disable the timer"):
         "it runs only when the stat found the timer's unit on the host",
     ("network.split_dns", "Restart systemd-resolved on a changed drop-in"):

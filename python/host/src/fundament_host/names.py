@@ -5,7 +5,7 @@ One home: the role's templates and the observability sweeper are tested against 
 
 # Set by every unit (`Environment=FUNDAMENT_UNIT=%n`) so a lock holder names its unit.
 UNIT_ENV = "FUNDAMENT_UNIT"
-# Carried by a long-running unit; `restart_stale` compares it with the live build.
+# Carried by a long-running unit, so a new kit build changes the unit and its handler restarts it.
 BUILD_ENV = "FUNDAMENT_HOST_KIT_BUILD"
 # Temp files of `atomic_write`; the textfile collector's sweeper removes leftovers by it.
 TEMP_PREFIX = ".fundament-"

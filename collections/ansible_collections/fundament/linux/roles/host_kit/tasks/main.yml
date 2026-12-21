@@ -190,5 +190,4 @@
 # Last, so a run that failed on the way never marks the host done.
 - name: Record the live build and that this run converged the kit
   ansible.builtin.set_fact:
-    host_kit_build: "{{ host_kit_env_build_id }}"
     host_kit_converged: true

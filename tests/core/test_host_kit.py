@@ -47,7 +47,6 @@ def test_defaults_equal_the_argument_spec(argument_spec, defaults):
 
 
 def test_role_constants_match_the_library(role_vars, tasks):
-    assert role_vars["host_kit_build_env"] == names.BUILD_ENV
     assert role_vars["host_kit_metric_file"] == names.METRIC_PREFIX + "host_kit.prom"
     assert role_vars["host_kit_metric_file"] == selftest.BUILD_INFO.removesuffix("_build_info") \
         + ".prom"

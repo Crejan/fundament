@@ -226,10 +226,6 @@ The environment routine (`tasks/env.yml`, also for a named service environment u
 Layout: `<root>/{uv-<version>,python,cache,builds/<id>/{venv,wheels,done},current}`,
 `<textfile_dir>/fundament_host_kit.prom`.
 
-`tasks/restart_stale.yml` restarts a long-running consumer unit when
-`/proc/<pid>/environ`'s `FUNDAMENT_HOST_KIT_BUILD` is not the live build: a handler's
-restart is lost when a play aborts, so the process is compared, not the unit file.
-
 A consumer role: `after: [fundament.linux.host_kit]` on its row, never a meta
 dependency (`include_role` would run it on every include); takes the kit's resolved
 prefix and textfile directory as bound inputs; a unit runs

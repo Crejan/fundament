@@ -51,7 +51,7 @@ def tasks():
     loader = DataLoader()
     files = {name: loader.load_from_file(str(ROLE / "tasks" / f"{name}.yml"),
                                          trusted_as_template=True)
-             for name in ("main", "env", "restart_stale")}
+             for name in ("main", "env")}
 
     def find(file: str, prefix: str) -> dict:
         matches = [task for task in files[file] if str(task.get("name", "")).startswith(prefix)]

@@ -7,8 +7,7 @@ argument_specs:
       - Installs a checksummed uv, builds the core environment from a lock and the shipped
         wheel with a pinned managed interpreter, proves it with the self-test, switches
         C(current) to it and publishes the build-info metric. Consumers include
-        C(tasks/env.yml) for a service environment and C(tasks/restart_stale.yml) to hold a
-        daemon against the live build.
+        C(tasks/env.yml) for a service environment.
     options:
       host_kit_prefix:
         type: path
