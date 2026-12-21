@@ -21,3 +21,8 @@ Where cloud-init is on the host, base places `/etc/cloud/cloud.cfg.d/zz-fundamen
 it writes the names, so a boot does not put the provider's metadata name back; a file of the image
 sorting after it or the instance's user-data that still manages the name is a `WARNING:` naming
 the files. The locale file is written only where its `LANG` line differs from the model's.
+
+On Ubuntu base pins every package of its purge list out (`/etc/apt/preferences.d/fundament-purged`,
+priority -1) before its first install, then purges them. A package that Depends on one of them
+fails to install, by name; so the list never holds a package that a package of a product role
+Depends on (`whoopsie-preferences` is not on it).

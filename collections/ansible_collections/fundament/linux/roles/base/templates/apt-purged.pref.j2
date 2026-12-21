@@ -1,0 +1,8 @@
+# fundament base: the Ubuntu purge list, pinned out. A package that Depends on one of these
+# fails to install, by name.
+{% for package in base_remove_ubuntu %}
+
+Package: {{ package }}
+Pin: release *
+Pin-Priority: -1
+{% endfor %}

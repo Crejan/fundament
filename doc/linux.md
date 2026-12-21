@@ -94,6 +94,14 @@ Traps:
   every release. This lasts as long as Ubuntu ships `sudo.ws`. base's selection runs under
   every `--tags`, so a converge of some other role alone does not write its file under sudo-rs.
 - `postfix` is never on the purge list: the hypervisor's manager needs an MTA.
+- The purge list holds no package that a package installed by a product role Depends on
+  (`whoopsie-preferences` is not on it: the desktop's settings app Depends on it, so purging it
+  removed the desktop's metapackages at every converge from the second on). base pins every entry
+  out in `/etc/apt/preferences.d/fundament-purged` (priority -1) before its first install, so no
+  install, no unattended upgrade and no person brings one back. The cost: a package that Depends
+  on an entry fails to install, by name; it is not reinstalled silently. Where the product ever
+  needs such a package, the entry leaves the list
+  ([adr](adr/the-ubuntu-purge-list-removes-nothing-a-product-role-installs-and-pins-its-entries-out.md)).
 - Never `hostnamectl`: it hangs where `systemd-hostnamed` is masked. With an FQDN
   and `base_set_hostname`, `/etc/hostname` holds the FQDN; `hypervisor` sets
   `base_set_hostname: false`.

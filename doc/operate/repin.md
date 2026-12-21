@@ -335,6 +335,16 @@ it (`no CRL from https://<signer name>/1.0/crl?pem: URLError: [Errno -2] Name or
 | operator, once per node | converge the node (`fundament converge --limit <node>`): the task `Take systemd-resolved out of the way of the file` is `changed` once; no step by hand before it. The converge that follows starts the responder where the signer serves its list |
 | site | nothing: no model line changes |
 
+### The Ubuntu purge list no longer removes the desktop's metapackages
+
+On Ubuntu `base` no longer purges `whoopsie-preferences`, which the desktop's settings app
+Depends on: a GNOME workstation's second and every later converge removed the desktop's
+metapackages and `gnome_desktop` installed them again. `base` now pins every package of its purge
+list out (`/etc/apt/preferences.d/fundament-purged`), so no install brings one back. A workstation
+whose last run installed the desktop has its crash reporter, error tracker and firmware updater
+purged by the first converge of this release (one change in `base`) and keeps its desktop. Nothing
+is required of a site.
+
 ## 0.8.0
 
 ### A short-lived cloud VM is born with a key the controller made

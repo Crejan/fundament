@@ -1,6 +1,7 @@
 ---
-# Package prerequisites, in this order: the needrestart policy before the first package
-# task, the mirror's sources and their cache refresh, then the CLI set and the purge list.
+# Package prerequisites, in this order: the needrestart policy and the purge list's pins
+# before the first package task, the mirror's sources and their cache refresh, then the CLI
+# set and the purge list.
 
 - name: Create the needrestart policy directory
   ansible.builtin.file:
@@ -21,6 +22,17 @@
     group: root
     mode: "0644"
   when: ansible_facts['os_family'] == 'Debian'
+
+# Before any install: a package that Recommends an entry of the purge list would bring it back
+# in the same run, and an unattended upgrade or a person at the seat could too.
+- name: Pin the Ubuntu installer baggage out
+  ansible.builtin.template:
+    src: apt-purged.pref.j2
+    dest: "{{ base_remove_ubuntu_pin_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: ansible_facts['distribution'] == 'Ubuntu'
 
 - name: Refuse a dnf mirror this release cannot write
   ansible.builtin.assert:

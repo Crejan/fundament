@@ -6,15 +6,18 @@
 base_packages:
   Debian: [curl, wget, git, vim, tmux, screen, htop, net-tools, jq, rsync, lsof, tcpdump]
   RedHat: [wget, git, vim-enhanced, tmux, net-tools, jq, rsync, lsof, tcpdump]
-# Ubuntu installer baggage, both halves of every pair (baseline trap 3). Never postfix:
-# the hypervisor's manager depends on an MTA.
+# Ubuntu installer baggage: a package and the packages that exist only for it, never a
+# package that a package installed by a product role Depends on (the desktop's settings
+# app Depends on whoopsie-preferences, so purging it removes the desktop's metapackages
+# and the next role installs them again). Never postfix: the hypervisor's manager depends
+# on an MTA. base pins every entry out, so nothing installs one again.
 base_remove_ubuntu:
   - modemmanager
   - multipath-tools
   - apport
   - whoopsie
-  - whoopsie-preferences
   - fwupd
+base_remove_ubuntu_pin_file: /etc/apt/preferences.d/fundament-purged
 # needrestart lists and never restarts: a restart of sshd drops the run (baseline trap 1).
 base_needrestart_dir: /etc/needrestart/conf.d
 # With a site mirror base converts the distribution's own sources into one deb822 file:
