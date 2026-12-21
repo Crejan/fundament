@@ -892,11 +892,18 @@ def cmd_install_product(_: argparse.Namespace) -> None:
 def dial(host: str, port: int) -> socket.socket:
     """IPv4 only: the host has no IPv6 route out, and each refused AAAA costs a second."""
     last: OSError | None = None
-    for *_, addr in socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM):
+    # Three connections to one name at once (a vendor installer's parallel git fetches) were
+    # refused now and then: try again before the guest sees a 502.
+    for attempt in range(3):
         try:
-            return socket.create_connection(addr, timeout=30)
+            for *_, addr in socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM):
+                try:
+                    return socket.create_connection(addr, timeout=30)
+                except OSError as err:
+                    last = err
         except OSError as err:
             last = err
+        time.sleep(1 + attempt)
     raise last or OSError(f"no address for {host}")
 
 
@@ -941,7 +948,8 @@ class Proxy(BaseHTTPRequestHandler):
         self.note("ALLOW", f"CONNECT {self.path}")
         try:
             upstream = dial(host, int(port))
-        except OSError:
+        except OSError as err:
+            self.note("FAIL", f"CONNECT {self.path}: {err}")
             self.send_error(502)
             self.close_connection = True
             return
@@ -979,7 +987,8 @@ class Proxy(BaseHTTPRequestHandler):
                 body, headers | {"Connection": "close"},
             )
             resp = conn.getresponse()
-        except OSError:
+        except OSError as err:
+            self.note("FAIL", f"CONNECT {self.path}: {err}")
             self.send_error(502)
             self.close_connection = True
             return
