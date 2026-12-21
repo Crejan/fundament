@@ -93,6 +93,7 @@
   loop: "{{ node_exporter_collectors | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
+  register: node_exporter_collector_files
 
 - name: Say what the real run does with the runner
   ansible.builtin.debug:
@@ -108,13 +109,17 @@
   loop: [fast, slow]
   when: not (ansible_check_mode and node_exporter_timer_files is changed)
 
-# So metrics exist before the first timer.
+# So metrics exist before the first timer, and again where a collector or the runner is new: a
+# oneshot started on every run is a change on every run.
 - name: Prime the collector tiers once
   ansible.builtin.systemd_service:
     name: "node-exporter-collectors@{{ item }}.service"
     state: started
   loop: [fast, slow]
-  when: not (ansible_check_mode and node_exporter_runner_unit is changed)
+  when:
+    - not (ansible_check_mode and node_exporter_runner_unit is changed)
+    - node_exporter_runner_unit is changed or node_exporter_timer_files is changed
+      or node_exporter_collector_files is changed
 
 - name: Create the node_exporter account
   ansible.builtin.user:

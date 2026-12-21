@@ -311,7 +311,8 @@
   when: ansible_check_mode and ldap_client_sssd_conf is changed
 
 # A probe, not a gate: an unreachable directory leaves the host usable from the cache, and
-# the run says so instead of failing.
+# the run says so instead of failing. The report counts as a change by intent: it is the run's
+# warning in the recap, and it holds at every run until the directory answers.
 - name: Ask SSSD whether the directory is online
   ansible.builtin.command:
     argv: [sssctl, domain-status, "{{ ldap_client_domain }}", --online]

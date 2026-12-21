@@ -150,6 +150,9 @@
   when: not ansible_check_mode
 
 # Group membership decides whether an account can list its directory at all.
+# Ansible warns at each run that the account's home (the pull directory) is not writable by it and
+# it stages the module under the system default instead: the probe is right, the catalogue refuses
+# a wrapper with a templated word and a task's ansible_* var, the two ways to quiet it.
 - name: Prove each account can read its directory
   ansible.builtin.command:
     argv: [test, -r, "{{ item.value.dir }}", -a, -x, "{{ item.value.dir }}"]

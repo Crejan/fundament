@@ -48,6 +48,9 @@
     password: "{{ _keyfile }}"
     opts: luks,nofail
     state: present
+  # Ansible warns at every run that the module did not set no_log for `password`: the value is the
+  # key file's path, no secret. Only `no_log: true` silences it (false does not), and that censors
+  # the task's error message too, so the warning stays.
 
 - name: Ensure the data mountpoint exists
   ansible.builtin.file:

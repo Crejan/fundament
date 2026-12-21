@@ -133,10 +133,31 @@
     daemon_reload: true
   when: not (ansible_check_mode and (node_anchor_install is changed or node_anchor_unit is changed))
 
-# Unconditional: anything before this role may have restarted wg-quick, which drops every runtime
-# peer and cuts every booked node. It fails the run when a peer does not come back.
+# The replay runs at every converge: anything before this role may have restarted wg-quick, which
+# drops every runtime peer and cuts every booked node. It is a change only where the interface
+# lacked a peer of the persisted set, read before the restart.
+- name: Read the persisted booking peers
+  ansible.builtin.slurp:
+    src: "/etc/wireguard/{{ node_anchor_interface }}-booking-peers.json"
+  register: node_anchor_persisted
+  failed_when: false
+
+- name: Read the peers the interface carries
+  ansible.builtin.command:
+    argv: [wg, show, "{{ node_anchor_interface }}", peers]
+  register: node_anchor_live
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: not (ansible_check_mode and (node_anchor_install is changed or node_anchor_unit is changed))
+
+# It fails the run when a peer does not come back.
 - name: Replay the managed peers
   ansible.builtin.systemd_service:
     name: fundament-anchor-replay.service
     state: restarted
+  changed_when: >-
+    (node_anchor_persisted.content | default('W10=') | b64decode | from_json
+    | map(attribute='pubkey') | list)
+    is not subset(node_anchor_live.stdout_lines | default([]))
   when: not (ansible_check_mode and (node_anchor_install is changed or node_anchor_unit is changed))

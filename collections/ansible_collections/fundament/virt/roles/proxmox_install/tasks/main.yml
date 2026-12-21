@@ -53,11 +53,18 @@
   when: ansible_check_mode
 
 # The boot chain of a Secure Boot VM does not take Proxmox's kernel.
+# A BIOS-booted node has no efivars directory, and find warns about a path that is none.
+- name: Look for the EFI variables
+  ansible.builtin.stat:
+    path: /sys/firmware/efi/efivars
+  register: _proxmox_install_efivars
+
 - name: Look for the Secure Boot variable
   ansible.builtin.find:
     paths: /sys/firmware/efi/efivars
     patterns: 'SecureBoot-*'
   register: _proxmox_install_sb_file
+  when: _proxmox_install_efivars.stat.isdir | default(false)
 
 - name: Read whether Secure Boot is on
   ansible.builtin.command:
@@ -65,7 +72,7 @@
   register: _proxmox_install_sb
   changed_when: false
   check_mode: false
-  when: _proxmox_install_sb_file.files | length > 0
+  when: _proxmox_install_sb_file.files | default([]) | length > 0
 
 - name: Refuse a host with Secure Boot on
   ansible.builtin.assert:

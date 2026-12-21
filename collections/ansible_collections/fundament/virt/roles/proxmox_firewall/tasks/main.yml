@@ -536,21 +536,25 @@
   vars:
     _proxmox_firewall_on: "{{ _proxmox_firewall_want_dc }}"
 
+- name: Wait until pve-firewall has applied the switch
+  ansible.builtin.command:
+    argv: [pve-firewall, status]
+  register: _proxmox_firewall_status
+  until: "'pending changes' not in _proxmox_firewall_status.stdout"
+  retries: 12
+  delay: 5
+  changed_when: false
+  when: *proxmox_firewall_switching
+
+# A meta task takes no condition (Ansible ignores a `when` on it and warns), so it is outside the
+# blocks. On a run that switched nothing it only closes the controller's ssh master, which the
+# next task opens again: one reconnect.
+- name: Drop the connection the switch let through as established
+  ansible.builtin.meta: reset_connection
+
 - name: Probe the node, then stop the revert timer
   when: *proxmox_firewall_switching
   block:
-    - name: Wait until pve-firewall has applied the switch
-      ansible.builtin.command:
-        argv: [pve-firewall, status]
-      register: _proxmox_firewall_status
-      until: "'pending changes' not in _proxmox_firewall_status.stdout"
-      retries: 12
-      delay: 5
-      changed_when: false
-
-    - name: Drop the connection the switch let through as established
-      ansible.builtin.meta: reset_connection
-
     - name: Probe a fresh ssh connection from the controller
       ansible.builtin.wait_for_connection:
         connect_timeout: 10
