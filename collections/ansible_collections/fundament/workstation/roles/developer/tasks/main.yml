@@ -68,7 +68,65 @@
     state: present
   when: not (ansible_check_mode and apt_source_changed)
 
-# uv is the host kit's: the pinned release at /usr/local/bin/uv, on every host before this role.
+# uv is the host kit's, and a person types `uv`: a link at the system path to the kit's pinned
+# release. The path is claimed here and nowhere else (a vendor's installer owns it on a host that
+# does not carry this role). A regular file there goes only where it is the very file the kit
+# installs, by sha256: the copy the kit made at this path before it kept uv in its own prefix. Any
+# other file stays and stops the run.
+# A site that keeps the kit's uv at the system path itself has nothing to link.
+- name: Put the kit's uv on the system path
+  when: developer_uv_bin != '/usr/local/bin/uv'
+  block:
+    - name: Look at the kit's uv
+      ansible.builtin.stat:
+        path: "{{ developer_uv_bin }}"
+        checksum_algorithm: sha256
+      register: developer_uv_kit
+
+    - name: Look at uv on the system path
+      ansible.builtin.stat:
+        path: /usr/local/bin/uv
+        checksum_algorithm: sha256
+      register: developer_uv_path
+
+    - name: Refuse a host without the kit's uv
+      ansible.builtin.assert:
+        that: developer_uv_kit.stat.exists
+        fail_msg: "the host kit's uv is not at {{ developer_uv_bin }}; fundament.linux.host_kit runs before this role"
+      when: not ansible_check_mode
+
+    - name: Refuse a uv on the system path that is not the kit's
+      ansible.builtin.assert:
+        that: >-
+          not developer_uv_path.stat.exists or developer_uv_path.stat.islnk
+          or developer_uv_path.stat.checksum | default('') == developer_uv_kit.stat.checksum | default('x')
+        fail_msg: >-
+          /usr/local/bin/uv is a file the host kit did not install; this role links the kit's uv
+          ({{ developer_uv_bin }}) there and removes only the kit's own copy. Look at the file,
+          remove it, and converge again.
+      when: developer_uv_kit.stat.exists
+
+    - name: Remove the kit's former copy of uv from the system path
+      ansible.builtin.file:
+        path: /usr/local/bin/uv
+        state: absent
+      when:
+        - developer_uv_path.stat.exists
+        - not developer_uv_path.stat.islnk
+        - developer_uv_path.stat.checksum == developer_uv_kit.stat.checksum | default('x')
+
+    - name: Say what the real run does with uv
+      ansible.builtin.debug:
+        msg: "check mode: the kit's uv is not at {{ developer_uv_bin }} yet; the real run links it at /usr/local/bin/uv"
+      when: ansible_check_mode and not developer_uv_kit.stat.exists
+
+    - name: Link the kit's uv
+      ansible.builtin.file:
+        src: "{{ developer_uv_bin }}"
+        dest: /usr/local/bin/uv
+        state: link
+      when: developer_uv_kit.stat.exists
+
 # rustup is bootstrapped from the vendor's released rustup-init, pinned by version and sha256 for
 # the host's target triple, and only where it is not there yet: a converged host fetches nothing.
 # The toolchain's updates are app_updates'.

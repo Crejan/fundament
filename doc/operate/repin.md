@@ -54,6 +54,24 @@ to the new one. These notes are the changelog a site reads; nothing is generated
 
 ## 0.9.0
 
+### The host kit's uv lives in the kit's prefix
+
+`host_kit_uv_bin` now defaults to `/opt/fundament/bin/uv`, no longer `/usr/local/bin/uv`: the
+product claims no file in `/usr/local/bin` that a vendor's installer may claim (the chat server's
+installer writes its own uv there, and every converge after an install or an upgrade of it put the
+kit's back). No model line changes, and everything that runs uv takes the value bound. A site that
+sets `host_kit_uv_bin` itself sees nothing. A person's `uv` on a host that carries `developer`
+(a workstation, a cloud node) stays on PATH: the role links `/usr/local/bin/uv` to the kit's. A host
+that carries no `developer` has no `uv` on the system path from the kit any more.
+
+The copy an earlier release made at `/usr/local/bin/uv`: where `developer` runs, it is removed when
+its sha256 is the kit's current binary's and replaced by the link; any other regular file there
+stops that run, naming it (remove it after looking, then converge again). Where `developer` does
+not run, the copy stays, since the role cannot tell it from a vendor's. On a host that carries no
+chat server's uv it is the kit's old, unused copy; the one command that removes it is
+`rm /usr/local/bin/uv` on that host, after `/usr/local/bin/uv --version` shows `uv 0.13.5` there
+(a chat server's own is another version and stays).
+
 ### Engine preserve takes a zfs source and every retention rule
 
 An entry on `engine: preserve` ([../storage.md#preserve](../storage.md#preserve)) takes a `zfs`

@@ -196,7 +196,9 @@ A distribution upgrade cannot change what a program imports; an upgrade is built
 beside the live environment, proved, then switched to; every host publishes which
 build it runs.
 
-Inputs: all optional, by level (class, hardware row or host): `host_kit_prefix`, `host_kit_uv_bin`,
+Inputs: all optional, by level (class, hardware row or host): `host_kit_prefix`, `host_kit_uv_bin`
+(default `/opt/fundament/bin/uv`: inside the kit's prefix, so no vendor's installer claims it; a
+consumer takes it bound, and a person's `uv` on PATH is `developer`'s link to it),
 `host_kit_textfile_dir` (canonical paths), `host_kit_uv_mirror`,
 `host_kit_python_mirror` (https; a uv mirror reproduces upstream's layout
 `<base>/<version>/uv-<triple>.tar.gz`), `host_kit_uv_extra_args` (an argv, never a
@@ -219,7 +221,7 @@ for a source checkout and a broken wheel for an installed one.
 Order: run once per host (`host_kit_converged`); normalise the prefix into
 `host_kit_root` (two spellings of one directory would make the prune miss the live
 build by string); refuse what cannot be built; install uv (a probe, then one block:
-download, sha256, unpack as root, copy); build the core environment; publish the
+download, sha256, unpack as root, copy to `host_kit_uv_bin`, whose directory is created); build the core environment; publish the
 build-info metric through `current`; prune the uv cache.
 
 The environment routine (`tasks/env.yml`, also for a named service environment under
@@ -238,7 +240,7 @@ The environment routine (`tasks/env.yml`, also for a named service environment u
    newest `host_kit_keep_builds - 1` predecessors. Managed interpreters are never
    pruned, since predecessors link into them.
 
-Layout: `<root>/{uv-<version>,python,cache,builds/<id>/{venv,wheels,done},current}`,
+Layout: `<root>/{uv-<version>,bin/uv,python,cache,builds/<id>/{venv,wheels,done},current}`,
 `<textfile_dir>/fundament_host_kit.prom`.
 
 A consumer role: `after: [fundament.linux.host_kit]` on its row, never a meta

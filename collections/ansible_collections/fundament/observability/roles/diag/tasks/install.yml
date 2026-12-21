@@ -1,4 +1,12 @@
 ---
+# The program of both commands below: an absolute path with plain components.
+- name: Refuse a uv path the role cannot honour
+  ansible.builtin.assert:
+    that: diag_uv_bin is match(diag_canonical_path)
+    fail_msg: "diag_uv_bin must be a canonical absolute path; got {{ diag_uv_bin }}"
+  vars:
+    diag_canonical_path: '^(/(?![.]{1,2}(/|\Z))[A-Za-z0-9._+-]+)+\Z'
+
 # One announcement for both commands; the include's condition is theirs.
 - name: Say that the real run installs the diag package
   ansible.builtin.debug:
@@ -11,14 +19,14 @@
 
 - name: Create the venv on the kit's interpreter
   ansible.builtin.command:
-    argv: [/usr/local/bin/uv, venv, --clear, --python, "{{ diag_kit_prefix }}/current/venv/bin/python", /opt/diag-tools/venv]
+    argv: ["{{ diag_uv_bin }}", venv, --clear, --python, "{{ diag_kit_prefix }}/current/venv/bin/python", /opt/diag-tools/venv]
   environment:
     UV_CACHE_DIR: /opt/diag-tools/.uv-cache
     UV_PYTHON_DOWNLOADS: never
 
 - name: Install the wheel
   ansible.builtin.command:
-    argv: [/usr/local/bin/uv, pip, install, --no-deps, --no-index, --python, /opt/diag-tools/venv/bin/python, "/opt/diag-tools/{{ diag_wheel | basename }}"]
+    argv: ["{{ diag_uv_bin }}", pip, install, --no-deps, --no-index, --python, /opt/diag-tools/venv/bin/python, "/opt/diag-tools/{{ diag_wheel | basename }}"]
   environment:
     UV_CACHE_DIR: /opt/diag-tools/.uv-cache
 

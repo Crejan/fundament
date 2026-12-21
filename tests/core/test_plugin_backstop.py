@@ -53,7 +53,7 @@ def test_r_plugin_every_case_is_refused(key, value, reason):
 def test_what_the_projection_writes_passes():
     out = through({"h1": {"ansible_host": "192.0.2.10", "ansible_user": "root",
                           "ansible_become": True, "ansible_become_method": "sudo",
-                          "fundament_host": "h1", "host_kit_uv_bin": "/usr/local/bin/uv"}})
+                          "fundament_host": "h1", "host_kit_uv_bin": "/opt/fundament/bin/uv"}})
     assert len(out) == 6
 
 

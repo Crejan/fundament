@@ -203,7 +203,8 @@ profiles:
       # fundament.workstation: every machine people build on; RT sysctl on the plain kernel too.
       - {role: fundament.workstation.realtime_limits, phase: os, os: [debian, ubuntu]}
       - {role: fundament.workstation.rt_tools, phase: os, os: [debian, ubuntu]}
-      - {role: fundament.workstation.developer, phase: service, os: [debian, ubuntu]}
+      - {role: fundament.workstation.developer, phase: service, os: [debian, ubuntu], bind: developer,
+         after: [fundament.linux.host_kit], why: "the kit's uv is what it links"}
       - {role: fundament.workstation.user_proxy, phase: service, os: [debian, ubuntu],
          bind: user_proxy, after: [fundament.linux.host_kit],
          why: "the textfile directory is the kit's"}
@@ -395,7 +396,8 @@ profiles:
          after: [fundament.cloud.cloud_node_image], why: "the netplan pin precedes NetworkManager"}
       # The tools before DCV and the kiosk, as the desktop profile has them: two profiles that
       # order two roles oppositely leave a site with both kinds of host no order for its tier.
-      - {role: fundament.workstation.developer, phase: service, os: [ubuntu]}
+      - {role: fundament.workstation.developer, phase: service, os: [ubuntu], bind: developer,
+         after: [fundament.linux.host_kit], why: "the kit's uv is what it links"}
       - {role: fundament.workstation.workstation_tools, phase: service, os: [ubuntu]}
       - {role: fundament.workstation.dcv_server, phase: service, os: [ubuntu], bind: dcv_server,
          after: [fundament.workstation.gnome_desktop, fundament.linux.host_kit],

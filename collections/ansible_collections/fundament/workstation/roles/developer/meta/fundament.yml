@@ -1,0 +1,4 @@
+---
+# Options the profile row's binding (bind_developer) alone sets; no level may.
+bound:
+  - developer_uv_bin

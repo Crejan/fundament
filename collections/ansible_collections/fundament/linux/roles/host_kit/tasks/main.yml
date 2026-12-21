@@ -78,7 +78,8 @@
     - not ansible_check_mode
     - (host_kit_uv_probe.stdout | default('')).split(' ')[:2] != ['uv', host_kit_uv_version]
   block:
-    - name: Create the prefix and the uv tree
+    # The binary's own directory too: a path under the prefix has none before the first run.
+    - name: Create the prefix, the uv tree and the binary's directory
       ansible.builtin.file:
         path: "{{ item }}"
         state: directory
@@ -88,6 +89,7 @@
       loop:
         - "{{ host_kit_root }}"
         - "{{ host_kit_root }}/uv-{{ host_kit_uv_version }}"
+        - "{{ host_kit_uv_bin | dirname }}"
 
     - name: Download the uv release tarball
       ansible.builtin.get_url:
@@ -111,7 +113,7 @@
           - --strip-components=1
           - --no-same-owner
 
-    - name: Install the uv binary on the system path
+    - name: Install the uv binary at its path
       ansible.builtin.copy:
         src: "{{ host_kit_root }}/uv-{{ host_kit_uv_version }}/uv"
         dest: "{{ host_kit_uv_bin }}"

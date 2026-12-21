@@ -15,9 +15,10 @@ argument_specs:
         description: Install prefix on local storage; never a network mount.
       host_kit_uv_bin:
         type: path
-        default: /usr/local/bin/uv
-        description: Where the uv binary is installed; a system path, reachable under
-          C(ProtectHome=).
+        default: /opt/fundament/bin/uv
+        description: Where the uv binary is installed; inside the kit's prefix by default, so
+          no vendor's installer claims it, and reachable under C(ProtectHome=). Its directory is
+          created.
       host_kit_uv_mirror:
         type: str
         default: ""

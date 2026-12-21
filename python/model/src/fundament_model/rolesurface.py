@@ -127,6 +127,17 @@ EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
      '"{{ host_kit_textfile_dir }}/{{ host_kit_metric_file }}"]'):
         "a templated program: the kit's own entry point under host_kit_root, a canonical "
         "absolute path at load and in the role's guard",
+    # The kit's uv builds the diag package's environment, a program the model binds.
+    **{("fundament.observability.diag", "tasks/install.yml", "shell", task, digest, form):
+       "a templated program: diag_uv_bin is the kit's host_kit_uv_bin, a canonical absolute "
+       "path at load and in the role's guard"
+       for task, digest, form in (
+           ("Create the venv on the kit's interpreter", "a4418b6782d4ea66",
+            '["{{ diag_uv_bin }}", "venv", "--clear", "--python", "{{ diag_kit_prefix }}'
+            '/current/venv/bin/python", "/opt/diag-tools/venv"]'),
+           ("Install the wheel", "a41ccff7587c2c98",
+            '["{{ diag_uv_bin }}", "pip", "install", "--no-deps", "--no-index", "--python", '
+            '"/opt/diag-tools/venv/bin/python", "/opt/diag-tools/{{ diag_wheel | basename }}"]'))},
     # fundament.cloud: the literal list of tasks/user_layer.yml, one source for bake and update.
     **{(f"ansible_collections/fundament/cloud/playbooks/{book}.yml", "tasks/user_role.yml",
         "include", "Apply {{ cloud_node_role }}", "9d66379ea2141de2",

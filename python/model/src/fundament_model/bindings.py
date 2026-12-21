@@ -740,6 +740,12 @@ def bind_app_updates(site: Site, host: str) -> dict[str, Any]:
         site, host, f"{HOST_KIT}.host_kit_textfile_dir")}
 
 
+def bind_developer(site: Site, host: str) -> dict[str, Any]:
+    """The kit's uv, which the role links at the system path."""
+    require_host(site, host)
+    return {"developer_uv_bin": _level_value(site, host, f"{HOST_KIT}.host_kit_uv_bin")}
+
+
 def bind_dkms_signing(site: Site, host: str) -> dict[str, Any]:
     """The host's own MOK slots; a site points them at one key with shared_slots."""
     require_host(site, host)
@@ -4218,6 +4224,7 @@ def bind_diag(site: Site, host: str) -> dict[str, Any]:
     acct = _account_on(site, host, DIAG_AGENT)
     return {
         "diag_kit_prefix": _level_value(site, host, KIT_PREFIX),
+        "diag_uv_bin": _level_value(site, host, f"{HOST_KIT}.host_kit_uv_bin"),
         "diag_textfile_dir": _level_value(site, host, TEXTFILE_DIR),
         "diag_account": DIAG_AGENT,
         "diag_nouns": list(dict.fromkeys((*DIAG_CORE_NOUNS, *diag_nouns(site, host)))),

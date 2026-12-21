@@ -1,6 +1,7 @@
 ---
 bound:
 - diag_kit_prefix
+- diag_uv_bin
 - diag_textfile_dir
 - diag_account
 - diag_nouns

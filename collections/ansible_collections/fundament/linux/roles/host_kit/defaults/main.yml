@@ -1,7 +1,7 @@
 ---
 # Mechanism defaults only; meta/argument_specs.yml describes each input.
 host_kit_prefix: /opt/fundament
-host_kit_uv_bin: /usr/local/bin/uv
+host_kit_uv_bin: /opt/fundament/bin/uv
 host_kit_uv_mirror: ""
 host_kit_python_mirror: ""
 host_kit_uv_extra_args: []

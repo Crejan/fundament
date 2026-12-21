@@ -15,6 +15,10 @@ argument_specs:
         type: path
         description: The host kit's prefix; programs run on its interpreter. Bound.
         default: /opt/fundament
+      diag_uv_bin:
+        type: path
+        description: The kit's uv, which builds the package's environment. Bound.
+        required: true
       diag_textfile_dir:
         type: path
         description: The kit's textfile directory. Bound.
