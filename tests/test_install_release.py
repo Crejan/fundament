@@ -110,7 +110,8 @@ class Site:
         self.served.mkdir()
         handler = functools.partial(Quiet, directory=str(self.served))
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.01},
+                         daemon=True).start()
         self.source = f"http://127.0.0.1:{self.server.server_address[1]}"
         self.env = isolated(base / "home")
         self.env.update(UV_TOOL_DIR=str(base / "tools"),

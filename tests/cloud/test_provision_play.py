@@ -164,7 +164,8 @@ def world(tmp_path: Path, collections: Path):
         names=[{"name": n.split(".")[0], "public": True} for n in NAMES]))
     template = provision_inputs(load_site(site), HOST)["inputs"]["template_volume"]
     server = Provider(template)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01},
+                              daemon=True)
     thread.start()
 
     def drivers(d):

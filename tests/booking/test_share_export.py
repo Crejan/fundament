@@ -10,7 +10,13 @@ re-reads the exports the same way.
 from __future__ import annotations
 
 from booking_fakes import inline_threads
-from test_booking_lifecycle import UID, booking, job_of, run  # noqa: F401
+from test_booking_lifecycle import (  # noqa: F401
+    UID,
+    _fast_clone_polls,
+    booking,
+    job_of,
+    run,
+)
 
 from fundament_booking import handlers as handlers_mod
 from fundament_booking import service as service_mod

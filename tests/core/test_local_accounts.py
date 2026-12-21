@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from once_per_run import once_per_run
 
 from fundament_model import load_site
 from fundament_model.bindings import bind_local_accounts
@@ -162,9 +163,8 @@ class Run:
         return json.loads(self.hosts[host]["files"][RECORD])
 
 
-@pytest.fixture(scope="module")
-def runs(tmp_path_factory) -> dict[str, Run]:
-    tmp = tmp_path_factory.mktemp("accounts")
+def _runs(tmp: Path) -> dict[str, Run]:
+    tmp.mkdir()
     _role(tmp)
     (tmp / "state").mkdir()
     for host, state in HOSTS.items():
@@ -173,6 +173,11 @@ def runs(tmp_path_factory) -> dict[str, Run]:
     back = _site(tmp / "back" / "example-two", dave_left=False)
     return {"dry": Run(tmp, left, "dry", "--check"), "real": Run(tmp, left, "real"),
             "back": Run(tmp, back, "back")}
+
+
+@pytest.fixture(scope="module")
+def runs(tmp_path_factory) -> dict[str, Run]:
+    return once_per_run(tmp_path_factory, "local-accounts", _runs)
 
 
 def _untouched(runs: dict[str, Run], host: str, said: str) -> None:
