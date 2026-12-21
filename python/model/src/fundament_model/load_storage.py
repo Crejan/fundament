@@ -62,7 +62,7 @@ PRESERVE_ARCHES = ("x86_64", "aarch64")
 OFFSITE_LOGINS = ("admin_login", "account")
 OFFSITE_FIELDS = {
     "zfs-host": (("host", "admin_login", "dataset"),
-                 ("snapshot_ttl", "accounts", "telemetry_command", BLOCK)),
+                 ("port", "snapshot_ttl", "accounts", "telemetry_command", BLOCK)),
     "sftp-box": (("host",), ("port", "account", BLOCK)),
 }
 
@@ -409,6 +409,7 @@ def offsite_problems(site: Site) -> list[str]:
             problems.append(f"{where}: unknown key(s) {', '.join(unknown)} (a {kind} states "
                             f"{', '.join((*required, *optional))})")
         c = Check()
+        c.integer(spec, "port", where, default=None, low=1, high=65535)
         for key in OFFSITE_LOGINS:
             c.offsite_login(spec, key, where, default=None)
         problems += c.problems

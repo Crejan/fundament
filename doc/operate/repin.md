@@ -92,6 +92,21 @@ user-data. Nothing is required of a site otherwise.
 model's: a file cloud-init rewrote without the product's header line is no change any more. Nothing
 is required of a site.
 
+### An off-site provider states its ssh port once
+
+A `zfs-host` provider takes `port` (1 to 65535, 22 where left out) as an `sftp-box` always did, and
+the quota probe of a `zfs-host` now connects to it with `-p` and checks the host key against
+`/etc/fundament/backup/known_hosts`, the file the repositories pin, where it used the default
+`known_hosts` of root. `person_backups` no longer takes `port`: a person's Mac uses the provider's.
+A site whose provider answers on 22 and states no `port` in `person_backups` changes nothing, except
+that the quota probe needs the provider's line in a repository's `known_hosts` (`fundament check`
+names a repository without one).
+
+| Who | Step |
+|---|---|
+| site, `site.yml`, a provider that states `person_backups.port` | move it to the provider's `port`; the load refuses the block's own with `port is the provider's own`; a provider whose `person_backups` named another port than the hosts use is not one provider any more |
+| site, `site.yml`, a `zfs-host` provider whose ssh answers on another port | state `port` on the provider; its repositories' `known_hosts` line is the one `ssh-keyscan -p <port> <host>` prints |
+
 ### The first backup of a service entry runs after its service
 
 The seed backup of an entry whose repository holds nothing (the first backup, so that a reprovision

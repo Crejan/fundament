@@ -27,10 +27,11 @@ set -u
 
 METRICS_DIR="{{ backup_metrics_dir }}"
 OUT="${METRICS_DIR}/offsite_quota.prom"
-KEY="{{ zfs_backup_offsite_quota_key_dest }}"
+KEY="{{ backup_quota_key_file }}"
 TARGET="{{ backup_quota.target }}"
+PORT="{{ backup_quota.port }}"
 DATASET="{{ backup_quota.dataset }}"
-ROOT="{{ offsite_account_root }}"
+ROOT="{{ backup_quota.root }}"
 
 ACCOUNTS=({% for a in backup_quota.accounts %}"{{ a }}" {% endfor %})
 
@@ -52,7 +53,9 @@ TOTAL_AVAIL=""
 # "Permission denied", "Host key verification failed" and a connect timeout are
 # three different repairs that look identical from the alert. This runs under
 # systemd, so stderr lands in the unit's journal.
-if ! timeout 120 ssh -i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes \
+# The provider's host key is the one the repositories pin, at the provider's port.
+if ! timeout 120 ssh -p "$PORT" -i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes \
+        -o UserKnownHostsFile=/etc/fundament/backup/known_hosts -o StrictHostKeyChecking=yes \
         -o ConnectTimeout=20 "$TARGET" true > "$RAW" 2>"$ERR"; then
     echo "fundament-offsite-quota-exporter: ${TARGET} unreachable, keeping the previous sample: $(tr '\n' ' ' < "$ERR")" >&2
     OK=0

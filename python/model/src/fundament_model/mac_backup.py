@@ -26,10 +26,11 @@ SHARED = ("path", "host_key", "fresh_within_hours", "stale_after_hours")
 ZFS_ONLY = {
     "account": "is the person's own at an sftp-box, whose provider names its accounts: state it "
                "in the person's row, `mac_backup: {account}`",
-    "port": "is the provider's own `port` at an sftp-box (22 where it states none)",
     "quota": "is refused at an sftp-box: a box has no quota per account, so a value would be one "
              "nothing enforces",
 }
+# One port per provider: the Mac reaches the host the hosts reach, so a second place would drift.
+PORT_REASON = "is the provider's own `port` (22 where it states none); the block states none"
 MAX_HOURS = 8760  # a year
 DEFAULT_PORT = 22
 _PLACEHOLDER = re.compile(r"\{[^{}]*\}")
@@ -80,12 +81,15 @@ def block_problems(where: str, spec: dict[str, Any]) -> list[str]:
     if kind not in (ZFS_HOST, SFTP_BOX):
         c.add(f"{here}: only a zfs-host or an sftp-box provider holds an account per person")
         return c.problems
+    if isinstance(raw, dict) and "port" in raw:
+        c.add(f"{here}: port {PORT_REASON}")
+        raw = {k: v for k, v in raw.items() if k != "port"}
     if kind == SFTP_BOX and isinstance(raw, dict):
         for key in sorted(set(raw) & set(ZFS_ONLY)):
             c.add(f"{here}: {key} {ZFS_ONLY[key]}")
         raw = {k: v for k, v in raw.items() if k not in ZFS_ONLY}
     required, optional = (SHARED, ()) if kind == SFTP_BOX else (
-        ("account", *SHARED), ("port", "quota"))
+        ("account", *SHARED), ("quota",))
     if not c.mapping(raw, here, required, optional):
         return c.problems
     for key in ("account", "path"):
@@ -112,7 +116,6 @@ def block_problems(where: str, spec: dict[str, Any]) -> list[str]:
         if key is None or ssh_line(key).split()[0] not in APPROVAL_KEY_TYPES:
             c.add(f"{here}: host_key is a key line (a known_hosts line serves: its host field "
                   f"is dropped) of {' or '.join(APPROVAL_KEY_TYPES)}")
-    c.integer(raw, "port", here, default=None, low=1, high=65535)
     fresh = c.integer(raw, "fresh_within_hours", here, low=1, high=MAX_HOURS)
     stale = c.integer(raw, "stale_after_hours", here, low=1, high=MAX_HOURS)
     if fresh is not None and stale is not None and stale <= fresh:
@@ -183,9 +186,7 @@ def target(site: Site, person: Person) -> dict[str, Any] | None:
         return None
     key = ssh_public_key(block["host_key"])
     assert key is not None  # the load refused anything else
-    port = spec.get("port", DEFAULT_PORT) if spec["kind"] == SFTP_BOX \
-        else block.get("port", DEFAULT_PORT)
-    return {"host": spec["host"], "port": port,
+    return {"host": spec["host"], "port": spec.get("port", DEFAULT_PORT),
             "user": account, "path": path_of(block, person.login),
             "host_key": ssh_line(key), "fresh_within_hours": block["fresh_within_hours"],
             "stale_after_hours": block["stale_after_hours"]}

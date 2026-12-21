@@ -2676,7 +2676,7 @@ def _quota_probe(site: Site, host: str) -> dict[str, Any]:
     spec = site.info.providers[name]
     dataset = spec["dataset"]
     return {"key_ref": _probe_key(name), "target": f"{spec['admin_login']}@{spec['host']}",
-            "dataset": dataset, "root": dataset.split("/")[0],
+            "port": spec.get("port", 22), "dataset": dataset, "root": dataset.split("/")[0],
             "accounts": sorted(spec.get("accounts") or {})}
 
 

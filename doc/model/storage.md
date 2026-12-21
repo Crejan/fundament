@@ -305,7 +305,7 @@ provider names the account, so the person's row states it
 | `path` | the repository's path in the account: relative, `/`-separated, no empty segment, no `.` or `..`; `{login}` may stand in it |
 | `host_key` | the provider's host key, pinned and never scanned: one key line of type Ed25519 or ECDSA P-256 (a known_hosts line serves, its host field is dropped). Never one of the site's anchors' keys |
 | `fresh_within_hours`, `stale_after_hours` | the hours within which a Mac's last backup counts as fresh and after which it is stale, 1 to 8760, the second above the first. A laptop is closed for days: the numbers are the site's, the product has none |
-| `port` | `zfs-host` only: the SSH port, 22 where left out. At an `sftp-box` the provider's own `port` is the target's |
+| `port` | refused: the provider's own `port` is the target's (22 where it states none), so the Mac reaches the host the hosts reach |
 | `quota` | `zfs-host` only: the quota of one account, the default of a person's `quotas.offsite`, which a person's row or profile overrides |
 
 No repository row is made for a person, so the store holds nothing for it: the repository's
@@ -328,7 +328,7 @@ sub-account per person, `u12345-sub1`), so the block drops what depends on that:
   refused. A row without it is listed by `fundament check`, and `fundament person invite` refuses
   until it is there, never writing a bundle without the target. An account that is the provider's
   own `account` or another person's is refused.
-- `port` is the provider's own `port` (22 where it states none); the block states none.
+- `port` is the provider's own `port`, as at a `zfs-host`.
 - `quota` is refused in the block and as a person's or a profile's `quotas.offsite`: a box has
   no quota per account, so a value would be one nothing enforces, and no probe reads a box's use.
   The box's use is the provider's own view; one Mac that fills its repository fills the box for
