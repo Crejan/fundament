@@ -79,6 +79,12 @@ prints. A name a role dials that the machine cannot resolve (a hub's public name
 `reshape.sh` also places a file in `cloud.cfg.d` that has cloud-init manage `/etc/hosts`, as a provider's image does:
 a role that keeps cloud-init off the node's name must outrank it. A machine made before that line lacks it.
 
+The machine has two serial ports, as a board has: `vm/serial.log` is the first (the firmware's and grub's
+output), `vm/serial1.log` the second, the BMC console `ttyS1` that the boot role puts the kernel's console on. A
+boot that does not come back shows there. A desktop on this machine ends the next boot's network: the seed's
+`unreachable` route to the stand-in nameserver is a route NetworkManager's netplan renderer refuses
+(`netplan generate` fails), which ubuntu-desktop selects; a provider's data has no such route.
+
 Not shown by it: the provider's image and the rest of its cloud-init data, the public address, the real network,
 the volume's device name (`/dev/vdb`), speed. A killed `up` during the install leaves a half
 machine: `destroy`, start again. No process is killed by name: the pid is in `vm/qemu.pid`.

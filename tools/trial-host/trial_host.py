@@ -62,6 +62,10 @@ ALLOW = (
                                "the environment's uv.lock names, each pinned by its sha256"),
     ("support.reprisesoftware.com", "fundament.workstation.dcv_license_server: the RLM bundle, "
                                     "checksum pinned"),
+    ("api.snapcraft.io", "Ubuntu's snap store, which the `ubuntu-desktop` metapackage's firefox "
+                         "package asks in its preinst (fundament.workstation.gnome_desktop): the "
+                         "store's signed assertions pin every snap, as apt's Release files do"),
+    (".snapcraftcontent.com", "where the store sends a snap's download"),
     ("download.zulip.com", "fundament.edge.zulip: the installer tarball, pinned by its sha256; "
                            "what the installer fetches by itself is not on the list"),
     ("github.com", "fundament.linux.host_kit: the uv release, checksum pinned"),
@@ -413,6 +417,9 @@ def qemu_cmd(extra: list[str]) -> list[str]:
         "none",
         "-serial",
         f"file:{path('serial.log')}",
+        # A board's second port is the BMC's console (ttyS1): a role that sets it up has a device.
+        "-serial",
+        f"file:{path('serial1.log')}",
         "-monitor",
         f"unix:{path('monitor.sock')},server,nowait",
         "-pidfile",
@@ -486,6 +493,7 @@ def boot() -> None:
     if pid_alive():
         return
     path("serial.log").write_text("")
+    path("serial1.log").write_text("")
     started = time.monotonic()
     run(qemu_cmd([]), env=prog_env())
     write_ssh_config()
