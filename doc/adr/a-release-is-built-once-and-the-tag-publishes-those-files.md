@@ -2,12 +2,12 @@
 id: a-release-is-built-once-and-the-tag-publishes-those-files
 title: A release is built once and promoted; the tag publishes the files that were built and shown
 date: 2026-12-21
-status: proposed
+status: accepted
 ---
 
 # A release is built once and promoted; the tag publishes the files that were built and shown
 
-Draft by the builder for the mayor, who brings it to the operator.
+Accepted by the operator on 2026-12-21.
 
 ## Context
 
