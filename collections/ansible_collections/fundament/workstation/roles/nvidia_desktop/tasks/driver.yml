@@ -1,4 +1,31 @@
 ---
+# The installer is downloaded and checked first: a file the digest refuses leaves the host as it was,
+# with the distribution's driver still in place.
+- name: Create the driver's directory
+  ansible.builtin.file:
+    path: /opt/nvidia
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  register: nvidia_desktop_dir
+
+- name: Download the installer
+  ansible.builtin.get_url:
+    url: "{{ nvidia_desktop_url }}"
+    dest: /opt/nvidia/nvidia-installer.run
+    checksum: "sha256:{{ nvidia_desktop_expected_sha256 }}"
+    force: true
+    owner: root
+    group: root
+    mode: "0755"
+  when: not (ansible_check_mode and nvidia_desktop_dir is changed)
+
+- name: Say that the real run downloads the installer
+  ansible.builtin.debug:
+    msg: "check mode: /opt/nvidia is not there yet; the real run downloads the installer into it"
+  when: ansible_check_mode and nvidia_desktop_dir is changed
+
 - name: List the installed packages
   ansible.builtin.command:
     argv: [dpkg-query, -W, "-f=${binary:Package} ${db:Status-Abbrev}\\n"]
@@ -29,30 +56,6 @@
     state: present
     update_cache: true
     cache_valid_time: 3600
-
-- name: Create the driver's directory
-  ansible.builtin.file:
-    path: /opt/nvidia
-    state: directory
-    owner: root
-    group: root
-    mode: "0755"
-  register: nvidia_desktop_dir
-
-- name: Download the installer
-  ansible.builtin.get_url:
-    url: "{{ nvidia_desktop_url }}"
-    dest: /opt/nvidia/nvidia-installer.run
-    force: true
-    owner: root
-    group: root
-    mode: "0755"
-  when: not (ansible_check_mode and nvidia_desktop_dir is changed)
-
-- name: Say that the real run downloads the installer
-  ansible.builtin.debug:
-    msg: "check mode: /opt/nvidia is not there yet; the real run downloads the installer into it"
-  when: ansible_check_mode and nvidia_desktop_dir is changed
 
 - name: Install with the display manager down
   block:

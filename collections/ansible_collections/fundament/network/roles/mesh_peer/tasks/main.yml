@@ -11,6 +11,7 @@
     apt_source_suites: [stable]
     apt_source_components: [main]
     apt_source_key_url: "{{ mesh_peer_key_url }}"
+    apt_source_key_sha256: "{{ mesh_peer_key_sha256 }}"
 
 - name: Look for the client
   ansible.builtin.stat:

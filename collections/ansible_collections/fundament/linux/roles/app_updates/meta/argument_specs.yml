@@ -4,7 +4,7 @@ argument_specs:
   main:
     short_description: Weekly refresh of unpinned developer tools
     description:
-      - A timer that updates VS Code, uv and rustup's stable toolchain where each is
+      - A timer that updates VS Code and rustup's stable toolchain where each is
         present; nothing pinned is touched and no full package upgrade runs.
     options:
       app_updates_enabled:

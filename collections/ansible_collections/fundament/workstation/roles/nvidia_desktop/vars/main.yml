@@ -8,6 +8,15 @@ nvidia_desktop_url: >-
   {{ nvidia_desktop_driver_url or ('https://download.nvidia.com/XFree86/Linux-x86_64/'
      ~ nvidia_desktop_driver_version ~ '/NVIDIA-Linux-x86_64-' ~ nvidia_desktop_driver_version ~ '.run') }}
 
+# The sha256 of the installer of each driver version the role vouches for, one row, replaced at each
+# bump of nvidia_desktop_driver_version in defaults (with the pin below). Each is the one the vendor
+# states beside the file (download.nvidia.com/XFree86/Linux-x86_64/<version>/NVIDIA-Linux-x86_64-<version>.run.sha256sum)
+# and the one the file hashed to on 2026-12-21.
+nvidia_desktop_pinned_sha256:
+  "580.178.04": 5975a86ee45bffcb626f51ae33d1169b108186a2ea47ad651e72f13fa4b6d6f9
+nvidia_desktop_expected_sha256: >-
+  {{ nvidia_desktop_driver_sha256 or nvidia_desktop_pinned_sha256.get(nvidia_desktop_driver_version, '') }}
+
 # The pin of the shipped scripts (make vendor/nvidia-patch writes it; a test holds them to it).
 nvidia_desktop_upstream: "{{ lookup('ansible.builtin.file', 'nvidia-patch.lock.json') | from_json }}"
 nvidia_desktop_patch_scripts: {nvenc: patch.sh, fbc: patch-fbc.sh}

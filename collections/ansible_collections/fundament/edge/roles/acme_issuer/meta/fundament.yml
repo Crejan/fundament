@@ -12,3 +12,5 @@ bound:
   - acme_issuer_standalone
   - acme_issuer_push
   - acme_issuer_push_key_ref
+url:
+  - acme_issuer_client_repo

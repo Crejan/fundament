@@ -32,6 +32,8 @@ The vendor's `.run` file, the open module, DKMS, signed with `/root/dkms-mok`; t
 limit patches, each marked once per driver version; nvtop; `prime-select` on a laptop, else `nvidia-xconfig`
 into a temporary file copied over `xorg.conf` only on a difference.
 
+The installer is refused unless it has the sha256 the role pins for the driver version or that `nvidia_desktop_driver_sha256` states; the check is the download's, before the distribution's driver is purged.
+
 The source rebooted in this role; no role of the product does. While nouveau holds the GPU the role raises
 the reboot flag and ends, and the converge after the reboot installs. A new driver raises the flag too; the
 role returns to `graphical.target` itself. A driver change ends the console session: on a busy seat
@@ -432,6 +434,7 @@ spelled out.
 | `desktop_kiosk_lock_idle_seconds` (int, default 7200) | class | Idle lock; 0 without passwords |
 | `nvidia_desktop_seat_force` (bool, default false) | host, for one converge | Change the driver on a busy seat |
 | `nvidia_desktop_driver_version` (str) | class | Only a version both pinned patch scripts list; refused otherwise |
+| `nvidia_desktop_driver_sha256` (str, default empty), `nvidia_desktop_driver_url` (https url) | class | The installer's sha256 where the role pins none (another version) or the file at the URL is not the vendor's; the download is checked against it before the distribution's driver is purged |
 | `nvidia_desktop_prime`, `nvidia_desktop_customedid`, `_customedid_targets` | hardware row | A hybrid laptop; a bad dummy plug |
 | `realtime_tuning_port_glob` (str, default empty) | class | The low-latency ports under `/sys/class/net`, such as `fb*` |
 | `realtime_tuning_ring_size` (int, default 4096) | class | Ring of those ports |

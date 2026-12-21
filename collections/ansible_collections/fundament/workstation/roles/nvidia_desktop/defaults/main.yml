@@ -3,6 +3,7 @@
 # Floor 580.126.09: the first 580 whose open module builds on Ubuntu 6.8.0-147 and later.
 nvidia_desktop_driver_version: 580.178.04
 nvidia_desktop_driver_url: ""
+nvidia_desktop_driver_sha256: ""
 nvidia_desktop_seat_force: false
 nvidia_desktop_prime: false
 nvidia_desktop_customedid: false

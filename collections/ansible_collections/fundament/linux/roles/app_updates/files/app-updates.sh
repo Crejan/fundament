@@ -1,10 +1,10 @@
 #!/bin/bash
 # Weekly out-of-band update of unpinned developer software.
-# Updates ONLY three tools, each only if present on the host:
+# Updates ONLY two tools, each only if present on the host:
 #   1. VS Code  (apt package `code` from the Microsoft repo, targeted upgrade)
-#   2. uv       (astral.sh installer -> `uv self update`)
-#   3. rustup   (system-wide toolchain -> `rustup update stable`)
-# Nothing pinned is touched: no full `apt upgrade`, no driver/DCV/exporter bumps.
+#   2. rustup   (system-wide toolchain -> `rustup update stable`)
+# Nothing pinned is touched: no full `apt upgrade`, no driver/DCV/exporter bumps, and not uv,
+# which the host kit pins and puts back at every converge.
 # set -u but NOT set -e: one tool failing must not skip the others. Each block
 # handles its own errors and records a per-tool status for the summary metric.
 set -u
@@ -44,30 +44,7 @@ update_code() {
   fi
 }
 
-# --- 2. uv ------------------------------------------------------------------
-update_uv() {
-  if ! command -v uv >/dev/null 2>&1; then
-    log "uv: not installed, skipping"
-    return
-  fi
-  local old new
-  old=$(uv --version 2>/dev/null)
-  log "uv: current version ${old}"
-  if uv self update; then
-    new=$(uv --version 2>/dev/null)
-    if [ "$old" = "$new" ]; then
-      log "uv: already up to date (${new})"
-    else
-      log "uv: updated ${old} -> ${new}"
-    fi
-    RESULT[uv]=1
-  else
-    log "uv: self update failed"
-    RESULT[uv]=0
-  fi
-}
-
-# --- 3. rustup / stable toolchain ------------------------------------------
+# --- 2. rustup / stable toolchain ------------------------------------------
 update_rustup() {
   local rustup_bin=/usr/local/bin/rustup
   export RUSTUP_HOME=/usr/local/rustup
@@ -94,7 +71,6 @@ update_rustup() {
 }
 
 update_code
-update_uv
 update_rustup
 
 # --- Observability: node_exporter textfile metric ---------------------------
@@ -109,7 +85,7 @@ if [ -d "$TEXTFILE_DIR" ]; then
     echo "app_updates_last_run_timestamp_seconds ${now}"
     echo '# HELP app_updates_tool_success Result of the last per-tool update (1=ok, 0=failed).'
     echo '# TYPE app_updates_tool_success gauge'
-    for tool in code uv rustup; do
+    for tool in code rustup; do
       if [ -n "${RESULT[$tool]:-}" ]; then
         echo "app_updates_tool_success{tool=\"${tool}\"} ${RESULT[$tool]}"
       fi

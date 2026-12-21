@@ -13,3 +13,6 @@ bound:
 - step_ca_intermediate_days
 - step_ca_intermediate_renew_days
 - step_ca_kit_prefix
+url:
+- step_ca_apt_uri
+- step_ca_apt_key_url

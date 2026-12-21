@@ -13,3 +13,5 @@ bound:
   - opnsense_bootstrap_root_authorized_keys
   - opnsense_bootstrap_probe_host
   - opnsense_bootstrap_firmware_subscription
+url:
+  - opnsense_bootstrap_url

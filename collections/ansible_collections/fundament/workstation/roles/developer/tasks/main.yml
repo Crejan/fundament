@@ -68,47 +68,27 @@
     state: present
   when: not (ansible_check_mode and apt_source_changed)
 
-# The vendors' installers, once; their updates are app_updates'.
-# Fetched as text and written with copy, which compares the content in a dry run too;
-# get_url in check mode sends a HEAD only and reports a change on every converged host.
-- name: Download the uv installer
-  ansible.builtin.uri:
-    url: https://astral.sh/uv/install.sh
-    return_content: true
-  register: developer_uv_script
-  check_mode: false
+# uv is the host kit's: the pinned release at /usr/local/bin/uv, on every host before this role.
+# rustup is bootstrapped from the vendor's released rustup-init, pinned by version and sha256 for
+# the host's target triple, and only where it is not there yet: a converged host fetches nothing.
+# The toolchain's updates are app_updates'.
+- name: Look for rustup
+  ansible.builtin.stat:
+    path: /usr/local/cargo/bin/rustup
+  register: developer_rustup_installed
 
-- name: Write the uv installer
-  ansible.builtin.copy:
-    content: "{{ developer_uv_script.content }}"
-    dest: /usr/local/share/uv-install.sh
-    owner: root
-    group: root
-    mode: "0755"
-
-- name: Install uv
-  ansible.builtin.command:
-    argv: [/usr/local/share/uv-install.sh]
-    creates: /usr/local/bin/uv
-  environment:
-    INSTALLER_NO_MODIFY_PATH: "1"
-    UV_INSTALL_DIR: /usr/local/bin
-
-- name: Download the rustup installer
-  ansible.builtin.uri:
-    url: https://sh.rustup.rs
-    return_content: true
-  register: developer_rustup_script
-  check_mode: false
-
-- name: Write the rustup installer
-  ansible.builtin.copy:
-    content: "{{ developer_rustup_script.content }}"
-    dest: /usr/local/share/rustup-init.sh
+- name: Download rustup-init
+  ansible.builtin.get_url:
+    url: >-
+      https://static.rust-lang.org/rustup/archive/{{ developer_rustup_version }}/{{ developer_rustup_triple }}/rustup-init
+    dest: /usr/local/share/rustup-init
+    checksum: "sha256:{{ developer_rustup_sha256[developer_rustup_triple] }}"
+    force: true
     owner: root
     group: root
     mode: "0755"
   register: developer_rustup
+  when: not developer_rustup_installed.stat.exists
 
 - name: Say what the real run does with rustup
   ansible.builtin.debug:
@@ -117,7 +97,7 @@
 
 - name: Install rustup system-wide
   ansible.builtin.command:
-    argv: [/usr/local/share/rustup-init.sh, -y, --no-modify-path]
+    argv: [/usr/local/share/rustup-init, -y, --no-modify-path]
     creates: /usr/local/cargo/bin/rustup
   environment:
     RUSTUP_HOME: /usr/local/rustup

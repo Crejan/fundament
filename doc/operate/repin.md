@@ -153,6 +153,49 @@ archive and the release asset of its GitHub release both gave. What the installe
 | operator | once, before the first real run of a chat server: download `zulip-server-12.1.tar.gz` from `https://download.zulip.com/server/`, run `sha256sum zulip-server-12.1.tar.gz` and compare it with `320a3a4126a1bdd1166d0f716c38f396bf7c9dcba1febcaba26d39b15afff229` |
 | site, at a bump of `zulip_version` | `zulip_installer_sha256` with the new version's digest, from `sha256sum` of a download looked at |
 
+### The mesh client's apt key is pinned
+
+`mesh_peer` hands `apt_source` the sha256 of the vendor's repository key (`mesh_peer_key_sha256`),
+so a key other than the pinned one is refused before it is written; before, the key was taken as
+the URL served it. The value is first-use trust: taken from the role's URL on 2026-12-21
+(fingerprint EFE3 7DF0 47DF 7CCD F1FC 54FA 83F7 9AD0 2977 8355), which signs the repository's
+current `Release` and `InRelease`; the vendor states no fingerprint for its apt key (the one its
+documentation states belongs to the rpm repository). A key the vendor rotates makes every mesh
+peer's converge refuse until the input carries the new value or the product's next release moves the
+default.
+
+| Who | Step |
+|---|---|
+| operator | nothing, unless the site sets `mesh_peer_key_url` to a file that is not the vendor's byte for byte: then the sha256 of the text there as `mesh_peer_key_sha256` (a class or host `params` value), and when a release moves the product's default, that value is dropped again |
+
+### The GPU driver's installer is checked against a sha256
+
+`fundament.workstation.nvidia_desktop` downloads the vendor's `.run` installer against a sha256: the
+role pins the one of its default `nvidia_desktop_driver_version` (580.178.04), the one the vendor
+states beside the file. The download and its check now come before the purge of the distribution's
+driver, so a refused file leaves the seat as it was. A site that states another version, or a
+`nvidia_desktop_driver_url` that serves other bytes, states the digest as
+`nvidia_desktop_driver_sha256`; without one the role stops at its first task, before any change,
+naming the vendor's `.sha256sum` URL. `nvidia_desktop_driver_url` is checked as https at load, as
+every URL option is.
+
+| Who | Step |
+|---|---|
+| operator | nothing for the default driver |
+| site, a class or host with another `nvidia_desktop_driver_version` or a `nvidia_desktop_driver_url` to other bytes | `nvidia_desktop_driver_sha256`: the digest the vendor states in `https://download.nvidia.com/XFree86/Linux-x86_64/<version>/NVIDIA-Linux-x86_64-<version>.run.sha256sum` |
+| site, a `nvidia_desktop_driver_url` that starts with `http://` | an https URL: the load refuses the model otherwise |
+
+### More URL options are checked as https at load
+
+`step_ca_apt_uri`, `step_ca_apt_key_url`, `acme_issuer_client_repo` and `opnsense_bootstrap_url` are
+named as URL options, so the load refuses a value that is not an https URL of the form
+[model/roles.md](../model/roles.md#url-options) describes. Their defaults are the vendors' https
+URLs and pass.
+
+| Who | Step |
+|---|---|
+| site, a class or host that sets one of the four to an `http://` or other non-https value | an https URL |
+
 ### A spoke's tunnel comes up where its hub's name does not answer yet
 
 A tunnel peer dialled by name no longer has an `Endpoint` line in the tunnel's file: `wg-quick`

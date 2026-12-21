@@ -4,7 +4,7 @@ argument_specs:
   main:
     short_description: The developer toolchain
     description:
-      - build-essential, cmake, git, VS Code, uv and rustup, system-wide.
+      - build-essential, cmake, git, VS Code and rustup, system-wide (uv is the host kit's).
     options:
       developer_packages:
         type: list

@@ -175,6 +175,8 @@ def test_a_dry_run_of_a_mesh_peer(tmp_path, installed):
         "mesh_peer_management_url": "", "mesh_peer_routes": [], "mesh_peer_exit_node": False,
         "mesh_peer_dns": False, "mesh_peer_resolver_servers": [], "mesh_peer_resolver_search": [],
         "mesh_peer_config_path": str(tmp_path / "netbird.json"),
+        # The stand-in's uri returns the text "key", whatever the vendor serves.
+        "mesh_peer_key_sha256": hashlib.sha256(b"key").hexdigest(),
         # A fresh host's apt knows no netbird: a dry run writes no source.
         "stand_in_host": {"installed": [*libraries, "netbird"] if installed else libraries,
                           "offered": libraries},

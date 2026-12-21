@@ -475,7 +475,7 @@ repositories.
 Inputs, bound by `bind_mesh_peer`: `mesh_peer_management_url`, `_setup_key` (a lookup of
 `site/provider/<mesh>/setup-key`, in the peer's slot scope by the consumer relation,
 [model/secrets.md](model/secrets.md#the-slots-of-a-host)), `_hostname`, `_routes` (prefixes),
-`_exit_node`, `_dns`, `_resolver_servers`, `_resolver_search`; `_apt_url`, `_key_url`, `_config_path` by level.
+`_exit_node`, `_dns`, `_resolver_servers`, `_resolver_search`; `_apt_url`, `_key_url`, `_key_sha256`, `_config_path` by level.
 
 Traps: a client switched off restores its saved file on `down`; the product's writer rewrites it on
 its next run. A changed setup key re-enrols nothing: `netbird down`, then a converge.
@@ -1495,6 +1495,7 @@ with a list the daemon would ignore fails the run, and so does a signer that doe
 | `mesh` provider `prefix`, `prefix6` | `site.yml` `providers` | prefix | the range the mesh's peers are numbered from, the account's; the source `{mesh: <provider>}` stands for it; the converge refuses where the account's differs |
 | `mesh` provider `members` | `site.yml` `providers` | group name | the account's own group the policies and nameserver groups admit (the operator's devices); never made or written by the product |
 | `mesh_peer_apt_url`, `mesh_peer_key_url` | class | url | the vendor's repository and key; the vendor's by default |
+| `mesh_peer_key_sha256` | class | sha256 | the sha256 of the text at `mesh_peer_key_url`; the product pins the vendor's, a key at another URL that is not the vendor's byte for byte needs its own |
 | `ptp_shared_role`, `ptp_shared_port` | class, host | enum, str | the shared segment |
 | `dns-zone` service: `provided_by: {host}`, `segments`, `params.zone`, `source`, `account`, `interval`, `ttl`, `records` | `services.yml` | model | a zone a source fills, its server and its refresh |
 | or a service type with `resolver: true` and its site role | `catalogue/service-types.yml`, `collections/` | model | a resolver of the site's own engine on a managed host: the contract of a `dns` service holds, the product installs no Unbound; zone forwards through `site_zone_forwards` |

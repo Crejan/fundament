@@ -8,7 +8,7 @@ name, forwarding for the families of the segments the service `routes` (or both,
 the mesh's management; the mesh's prefix is a `foreign` row of policy.yml.
 
 Inputs: bound by `bind_mesh_peer` (`_management_url`, `_setup_key`, `_hostname`, `_routes`,
-`_exit_node`, `_dns`, `_resolver_servers`, `_resolver_search`); `_apt_url`, `_key_url`, `_config_path` by level.
+`_exit_node`, `_dns`, `_resolver_servers`, `_resolver_search`); `_apt_url`, `_key_url`, `_key_sha256`, `_config_path` by level.
 
 DNS has one owner. `mesh_peer_dns` is true only where the host's resolver is this mesh
 (`resolver: <provider>`, `query.resolver_owner` is `mesh`); then the client writes
@@ -23,7 +23,11 @@ mesh) on `down`. Where a product role writes the host's resolver file (the node 
 `mesh_peer_resolver_servers` and `_search` carry the same values, and the role writes the file
 again after the switch through `fundament.linux.resolver_file`, the template the node role uses.
 
-Traps: A changed setup key re-enrols nothing:
+Traps: The repository's key is refused unless its text has the sha256 the role pins (taken from
+the URL on 2026-12-21; it signs the repository's Release, but the vendor states no fingerprint
+for it): a key the vendor rotates needs the new `mesh_peer_key_sha256`, which a site can set. A site
+that points `mesh_peer_key_url` at a file that is not the vendor's byte for byte states that file's
+sha256, and drops its own value when a release moves the default. A changed setup key re-enrols nothing:
 `netbird down` and a converge. A client that does not answer `netbird status` fails the run; the key is
 used only where the client answers and is not connected. A dry run of a host without the client
 announces the install and the enrolment and asks nothing.

@@ -13,3 +13,13 @@ developer_git_config:
 # there and pinned here.
 developer_vscode_key_url: https://packages.microsoft.com/keys/microsoft.asc
 developer_vscode_key_sha256: 2fa9c05d591a1582a9aba276272478c262e95ad00acf60eaee1644d93941e3c6
+
+# The rustup bootstrap: the vendor's released rustup-init at a pinned version, one sha256 per target
+# triple, each the one the vendor states beside the file
+# (static.rust-lang.org/rustup/archive/<version>/<triple>/rustup-init.sha256). The product moves it
+# at a release; no site chooses its bootstrap, so there is no input.
+developer_rustup_version: "1.29.4"
+developer_rustup_sha256:
+  x86_64-unknown-linux-gnu: dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13
+  aarch64-unknown-linux-gnu: 62688ed6e38d7331725d3d7d6029811188350be85d74f07f6edf22929a8a9125
+developer_rustup_triple: "{{ ansible_facts['architecture'] }}-unknown-linux-gnu"

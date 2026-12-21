@@ -16,6 +16,15 @@ argument_specs:
         type: str
         default: ""
         description: The installer's URL; empty takes the vendor's for the version.
+      nvidia_desktop_driver_sha256:
+        type: str
+        default: ""
+        description: The sha256 of the installer of nvidia_desktop_driver_version, 64 lowercase hex
+          digits, as the vendor states it beside the file (its .run.sha256sum) or as `sha256sum`
+          prints it for a file that has been looked at. Empty takes the one the role pins for the
+          versions it vouches for (the default one); any other version, or a file at another URL
+          that is not the vendor's byte for byte, needs it, and the run stops before it changes
+          anything where there is none.
       nvidia_desktop_seat_force:
         type: bool
         default: false

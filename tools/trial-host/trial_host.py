@@ -62,6 +62,12 @@ ALLOW = (
                       "the key pinned by gnome_desktop_chrome_key_sha256"),
     ("packages.microsoft.com", "fundament.workstation.developer: the VS Code repository and its "
                                "key, the key pinned by developer_vscode_key_sha256"),
+    ("pkgs.netbird.io", "fundament.network.mesh_peer: the client's repository and its key, the key "
+                        "pinned by mesh_peer_key_sha256"),
+    ("static.rust-lang.org", "fundament.workstation.developer: the rustup-init binary, pinned by "
+                             "version and sha256; the stable toolchain rustup then fetches is "
+                             "checked against the channel manifest it reads from this host, not "
+                             "pinned"),
     ("files.pythonhosted.org", "fundament.linux.host_kit: `uv sync --locked` fetches the wheels "
                                "the environment's uv.lock names, each pinned by its sha256"),
     ("support.reprisesoftware.com", "fundament.workstation.dcv_license_server: the RLM bundle, "

@@ -8,3 +8,9 @@ mesh_peer_resolver_search: []
 mesh_peer_config_path: /var/lib/netbird/default.json
 mesh_peer_apt_url: https://pkgs.netbird.io/debian
 mesh_peer_key_url: https://pkgs.netbird.io/debian/public.key
+# The sha256 of the text at that URL: the run refuses any other key before it writes it. Taken
+# on 2026-12-21 from the URL itself (fingerprint EFE3 7DF0 47DF 7CCD F1FC 54FA 83F7 9AD0 2977
+# 8355), which signs the repository's current Release and InRelease; the vendor states no
+# fingerprint for its apt key (the one its docs state is the rpm key). A key the vendor rotates
+# needs the new value.
+mesh_peer_key_sha256: 6bd434c07e7c3a71211de79ca287e93b45deadedc4b74f1a2e83e11abe6e0bf5
