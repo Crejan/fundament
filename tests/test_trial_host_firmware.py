@@ -49,6 +49,7 @@ def test_a_uefi_machine_has_firmware_and_variable_store_of_its_own(tmp_path, mon
     # Only a machine that has a variable store is a UEFI machine: the flash is read-only code
     # and writable variables, both its own files.
     cmd = " ".join(first.firmware_args())
-    assert f"file={first.path('ovmf_code.fd')}" in cmd and f"file={first.path('ovmf_vars.fd')}" in cmd
+    assert f"file={first.path('ovmf_code.fd')}" in cmd
+    assert f"file={first.path('ovmf_vars.fd')}" in cmd
     second.path("ovmf_vars.fd").unlink()
     assert second.firmware_args() == ["-machine", "pc"]
