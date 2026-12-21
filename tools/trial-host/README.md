@@ -54,6 +54,11 @@ prints. A name a role dials that the machine cannot resolve (a hub's public name
   attached at every start. Ubuntu keeps its own defaults: netplan, systemd-networkd and systemd-resolved,
   its apt sources and kernel. On a BIOS machine a role that needs EFI variables (`mokutil`) stops: use `--uefi`.
 
+- A converge that reaches `ufw_base` shuts the forwarded ssh out: the port forward arrives from the emulated
+  gateway `10.0.2.2`, which no site's admin sources hold. The trial site states it (a foreign row of
+  `policy.yml` for `10.0.2.2/32` and one flow to the host's `sshd`, `fundament flows --apply` in the copy)
+  before a run that gets that far; a machine that has locked itself out is restored from a snapshot.
+
 - UEFI (`up --uefi`, Ubuntu only): OVMF from Debian's archive (package `ovmf`, fetched and unpacked like qemu),
   on a q35 board with SMM. The machine gets its own copy of the firmware code and of a variable store
   (`vm/ovmf_code.fd`, `vm/ovmf_vars.fd`), so what a guest enrols or queues stays in that machine; `snapshot`
