@@ -153,9 +153,11 @@
 # Ansible warns at each run that the account's home (the pull directory) is not writable by it and
 # it stages the module under the system default instead: the probe is right, the catalogue refuses
 # a wrapper with a templated word and a task's ansible_* var, the two ways to quiet it.
+# `ls -l` needs the read to list and the search to stat what it lists. Not `test -r -a -x`: on
+# Ubuntu 26.04 /usr/bin/test is uutils', which ignores the supplementary groups a read group gives.
 - name: Prove each account can read its directory
   ansible.builtin.command:
-    argv: [test, -r, "{{ item.value.dir }}", -a, -x, "{{ item.value.dir }}"]
+    argv: [ls, -l, --, "{{ item.value.dir }}"]
   become: true
   become_user: "{{ item.key }}"
   changed_when: false
