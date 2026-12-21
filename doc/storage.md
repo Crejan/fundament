@@ -497,9 +497,12 @@ finds the kit's last snapshot as its parent: shown on a trial machine with a rea
 preserve's first run after the switch uploaded only what had changed and its snapshot named the
 kit's as `parent`.
 
-A zfs source needs a preserve built after procession's fix for reading the output of a real `zfs`
-(the archive of procession `8569ce705457` fails there: its run cannot mount the snapshot, the
-list of snapshots reaches `mount` as one name).
+A zfs source needs a release of procession that contains `f21ffbc9` (its fix for reading the output
+of a real `zfs`; there is no tag yet). The archive of procession `8569ce705457` fails there: its run
+cannot mount the snapshot, the list of snapshots reaches `mount` as one name. Shown on a trial machine
+with a real ZFS 2.3.9: preserve built unpatched from `f21ffbc9` read the newest of several snapshots
+and of 40 (a listing of 1879 characters), ended an undeclared child dataset with exit 3 after it had
+backed up the declared one, and left a repository that `restic check --read-data` found clean.
 
 - **One source per dataset.** The kit listed a root's datasets at each run. preserve is given each
   by name, and the file lists the root and every dataset the model has beneath it (the model
