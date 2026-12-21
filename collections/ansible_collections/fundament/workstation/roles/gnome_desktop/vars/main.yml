@@ -12,3 +12,11 @@ gnome_desktop_display_manager: >-
 gnome_desktop_session_packages:
   gdm3: []
   lightdm: [gnome-session-flashback]
+
+# Google's Linux package signing key and the sha256 of the file served at that URL, which the run
+# checks before it writes the key. The file holds the primary key, fingerprint EB4C 1BFD 4F04 2F6D
+# DDCC EC91 7721 F63B D38B 4796 (stated on https://www.google.com/linuxrepositories/), and a new
+# signing subkey about once a year: a new subkey changes the file, not the fingerprint. The run
+# then stops with both hashes; the new text is compared with that fingerprint and pinned here.
+gnome_desktop_chrome_key_url: https://dl.google.com/linux/linux_signing_key.pub
+gnome_desktop_chrome_key_sha256: 54dea5f6c2a26091578cf52a999cebc6b64df478d37ad4dce96376b711e3b27c

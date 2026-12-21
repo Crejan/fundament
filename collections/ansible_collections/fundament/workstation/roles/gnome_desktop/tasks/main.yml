@@ -39,7 +39,8 @@
     apt_source_suites: [stable]
     apt_source_components: [main]
     apt_source_architectures: [amd64]
-    apt_source_key_url: https://dl.google.com/linux/linux_signing_key.pub
+    apt_source_key_url: "{{ gnome_desktop_chrome_key_url }}"
+    apt_source_key_sha256: "{{ gnome_desktop_chrome_key_sha256 }}"
   when: gnome_desktop_chrome
 
 - name: Say what the real run does after adding the repository

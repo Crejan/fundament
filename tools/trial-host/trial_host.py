@@ -58,6 +58,10 @@ ALLOW = (
     ("packages.smallstep.com", "fundament.identity.step_ca: the signer's repository and its key, "
                                "the key pinned by step_ca_apt_key_sha256"),
     ("pkgs.infra.smallstep.com", "where packages.smallstep.com redirects to: the same repository"),
+    ("dl.google.com", "fundament.workstation.gnome_desktop: the Chrome repository and its key, "
+                      "the key pinned by gnome_desktop_chrome_key_sha256"),
+    ("packages.microsoft.com", "fundament.workstation.developer: the VS Code repository and its "
+                               "key, the key pinned by developer_vscode_key_sha256"),
     ("files.pythonhosted.org", "fundament.linux.host_kit: `uv sync --locked` fetches the wheels "
                                "the environment's uv.lock names, each pinned by its sha256"),
     ("support.reprisesoftware.com", "fundament.workstation.dcv_license_server: the RLM bundle, "

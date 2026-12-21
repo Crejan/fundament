@@ -14,3 +14,8 @@ the seat helpers keep that in a drop-in of their own. GDM stays installed there 
 needs it), disabled. A session of a 26.04 seat is a file under `/usr/share/xsessions`;
 `gnome-flashback-metacity` is the one this role installs, and 24.04 has no such file unless a site
 installs the package.
+
+The Chrome repository's key is refused unless its text has the sha256 the role pins
+(`gnome_desktop_chrome_key_sha256`). Google adds a signing subkey to the file about once a year, so
+the pin moves then: the run stops with both hashes, and the new text is pinned after its primary
+fingerprint is compared with the vendor's page, never by switching the check off.

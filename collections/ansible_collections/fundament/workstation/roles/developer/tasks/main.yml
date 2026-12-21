@@ -54,7 +54,8 @@
     apt_source_suites: [stable]
     apt_source_components: [main]
     apt_source_architectures: [amd64, arm64, armhf]
-    apt_source_key_url: https://packages.microsoft.com/keys/microsoft.asc
+    apt_source_key_url: "{{ developer_vscode_key_url }}"
+    apt_source_key_sha256: "{{ developer_vscode_key_sha256 }}"
 
 - name: Say what the real run does after adding the repository
   ansible.builtin.debug:

@@ -3,3 +3,12 @@ meshcentral_lock_src: "{{ meshcentral_lock_dir or role_path ~ '/files' }}"
 meshcentral_node_major: "{{ meshcentral_node_series | regex_replace('^node_([0-9]+)[.]x$', '\\1') }}"
 # The product's change to the release, under files/.
 meshcentral_patch: meshcentral-google-groups.patch
+
+# NodeSource's repository signing key (one key for every series) and the sha256 of the file served
+# at that URL, which the run checks before it writes the key. Fingerprint 6F71 F525 2828 41EE DAF8
+# 51B4 2F59 B5F9 9B1B E0B4. NodeSource states no fingerprint in its install pages: taken on
+# 2026-12-21 from the URL itself, with the Release files of the node_22.x and node_24.x series
+# verified against it, not compared with one the vendor publishes. A rotated key stops the run with
+# both hashes; the new text is pinned here.
+meshcentral_nodesource_key_url: https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key
+meshcentral_nodesource_key_sha256: b42e0321dabdc24e892115da705cf061167eac12a317f23d329862d0aa0a271d

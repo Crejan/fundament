@@ -24,7 +24,8 @@
     apt_source_uris: ["https://deb.nodesource.com/{{ meshcentral_node_series }}"]
     apt_source_suites: [nodistro]
     apt_source_components: [main]
-    apt_source_key_url: https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key
+    apt_source_key_url: "{{ meshcentral_nodesource_key_url }}"
+    apt_source_key_sha256: "{{ meshcentral_nodesource_key_sha256 }}"
 
 - name: Say that the real run installs Node.js of the series
   ansible.builtin.debug:

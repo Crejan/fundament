@@ -1,0 +1,9 @@
+---
+# The Grafana repository's signing key (one repository, one key, in grafana, loki and promtail
+# alike) and the sha256 of the file served at that URL, which the run checks before it writes the
+# key. Fingerprint B53A E77B ADB6 30A6 8304 6005 963F A277 1045 8545, expires 2027-08-22. Grafana
+# states no fingerprint in its install pages: taken on 2026-12-21 from the URL itself, with the
+# repository's Release file verified against it, not compared with one the vendor publishes. A key
+# the vendor rotates stops the run with both hashes; the new text is pinned here.
+promtail_apt_key_url: https://apt.grafana.com/gpg.key
+promtail_apt_key_sha256: 3d4029689bc7e4444ec00abafa07f21e9c812b41f1123ab5bbe6f8c3e3f7ff8c

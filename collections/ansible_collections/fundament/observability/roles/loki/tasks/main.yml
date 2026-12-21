@@ -9,7 +9,8 @@
     apt_source_uris: [https://apt.grafana.com]
     apt_source_suites: [stable]
     apt_source_components: [main]
-    apt_source_key_url: https://apt.grafana.com/gpg.key
+    apt_source_key_url: "{{ loki_apt_key_url }}"
+    apt_source_key_sha256: "{{ loki_apt_key_sha256 }}"
 
 - name: Install loki
   ansible.builtin.apt:

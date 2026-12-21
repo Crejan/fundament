@@ -22,3 +22,7 @@ OIDC sign-in outside the admin group takes site administration from that account
 certificate files arrive from the edge collection's delivery; the role only links them under the
 names MeshCentral hardcodes. The inbound firewall is the host's flows, not this role's. Details:
 `doc/enroll.md`.
+
+The NodeSource repository's key is refused unless its text has the sha256 the role pins
+(`meshcentral_nodesource_key_sha256`). A rotated key stops the run with both hashes: the pin is
+updated after the new fingerprint is compared, never by switching the check off.
