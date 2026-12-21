@@ -6,7 +6,7 @@ storage, an encrypted volume and two guests, one of them behind a published port
 from __future__ import annotations
 
 from fundament_model import role_list
-from fundament_model.bindings import bind_cloud_hub_firewall
+from fundament_model.bindings import bind_cloud_hub_firewall, bind_proxmox, bind_unbound_resolver
 from fundament_model.resolve import host_addresses, site_addresses
 
 HUB = "anchor1"
@@ -121,3 +121,26 @@ def test_a_rented_vm_with_guests_states_its_way_out_as_an_interface_and_no_provi
     (row,) = bind_cloud_hub_firewall(site, HUB)["cloud_hub_firewall_guest_egress"]
     assert row == {"source": "198.51.100.224/28", "out_interface": "eth0"}
     assert not [a for a in host_addresses(site_addresses(site), HUB) if a.interface == "eth0"]
+
+
+def test_a_host_resolves_the_names_of_the_guests_on_its_own_bridge(copy):
+    """The hub's resolver file names its own Unbound first, and that Unbound holds the name of a
+    guest on the hub's bridge: the lookup of a program on the hub (the responder's fetch of the
+    signer's list) is answered there. What keeps a program from being asked past that file is
+    the resolver file's role, shown on a trial machine."""
+    _hub(copy)
+    copy.replace("segments.yml", "edge-bridge:\n  masquerade: true",
+                 "edge-bridge:\n  zone: edge\n  masquerade: true")
+    copy.replace("services.yml", "suffixes: [intra.example]",
+                 "suffixes: [intra.example], upstreams: [203.0.113.53]")
+    web = copy.data("hosts/web1.yml")
+    web["names"] = [{"name": "web1", "at": "edge-bridge"}]
+    copy.write("hosts/web1.yml", web)
+    site = copy.load()
+    address = next(a.address for a in host_addresses(site_addresses(site), "web1"))
+    held = {n["name"]: n["address"]
+            for n in bind_unbound_resolver(site, HUB)["unbound_resolver_names"]}
+    assert held[f"web1.edge.{site.info.base_domain}"] == address
+    node = bind_proxmox(site, HUB)
+    assert node["proxmox_resolver_owner"] == "product"
+    assert node["proxmox_dns_servers"][0] == "127.0.0.1"

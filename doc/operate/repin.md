@@ -213,6 +213,20 @@ uid range (taken, a user may hold the number) or above (admitted).
 | site, a container that runs the directory client | `fundament check` lists an unprivileged one (`finding:` line, [../model/findings.md](../model/findings.md#finding-unprivileged-directory-client)): make it a virtual machine or privileged, take its client away, or state a gid `idmap` that covers the numbers. A virtual machine or privileged container is unaffected |
 | site, an account the provider holds that onboarding never wrote | it now resolves on the hosts under the provider's own uid, and logs in only if it is in an admitted group |
 
+### A Proxmox node resolves the names of its own guests whatever a failed lookup did before
+
+On a node whose resolver file the product writes (a cloud hub among them) `getent` and every program
+could answer a guest's private name with NXDOMAIN while the node's own Unbound held it: the provider's
+Debian asks systemd-resolved, which had moved to a public server of the file after one failed lookup
+and stayed there. The role that writes the file now stops and masks systemd-resolved where it is
+installed. The responder's fetch of the signer's list by the signer's name is the first thing that showed
+it (`no CRL from https://<signer name>/1.0/crl?pem: URLError: [Errno -2] Name or service not known`).
+
+| Who | Step |
+|---|---|
+| operator, once per node | converge the node (`fundament converge --limit <node>`): the task `Take systemd-resolved out of the way of the file` is `changed` once; no step by hand before it. The converge that follows starts the responder where the signer serves its list |
+| site | nothing: no model line changes |
+
 ## 0.8.0
 
 ### A short-lived cloud VM is born with a key the controller made
