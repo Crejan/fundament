@@ -7,6 +7,7 @@ started by your own account; root by ssh, a blank second disk (the data volume).
     T=tools/trial-host/trial_host.py
     python3 $T up --hostname hub --data-size 100G   # make it (first time), start, wait for ssh
     python3 $T up --os ubuntu-26.04 --hostname chat # Ubuntu 26.04 or 24.04 from Ubuntu's own cloud image
+    python3 $T up --os ubuntu-24.04 --uefi          # a UEFI machine: Secure Boot on, the vendor keys
     python3 $T ssh [CMD ...]       # a shell on it, or one command
     python3 $T snapshot NAME       # stop, snapshot both disks, start (a name taken is replaced)
     python3 $T restore NAME        # stop, return both disks to NAME, start
@@ -51,7 +52,15 @@ prints. A name a role dials that the machine cannot resolve (a hub's public name
   the image lies at its name only after all three held (`verify_image`, and its test). The seed is a
   NoCloud ISO labelled `cidata` that bsdtar makes (the root key, the proxy, `eth0` named by the fixed MAC),
   attached at every start. Ubuntu keeps its own defaults: netplan, systemd-networkd and systemd-resolved,
-  its apt sources and kernel. A BIOS machine: a role that needs EFI variables (`mokutil`) stops here.
+  its apt sources and kernel. On a BIOS machine a role that needs EFI variables (`mokutil`) stops: use `--uefi`.
+
+- UEFI (`up --uefi`, Ubuntu only): OVMF from Debian's archive (package `ovmf`, fetched and unpacked like qemu),
+  on a q35 board with SMM. The machine gets its own copy of the firmware code and of a variable store
+  (`vm/ovmf_code.fd`, `vm/ovmf_vars.fd`), so what a guest enrols or queues stays in that machine; `snapshot`
+  and `restore` carry the variable store with the disks. `--secure-boot on` (default) starts from
+  `OVMF_VARS_4M.ms.fd`: Secure Boot enabled with the vendor keys, what Ubuntu's signed shim boots under;
+  `--secure-boot setup` from the empty `OVMF_VARS_4M.fd`. `mokutil` works; the enrolment at the console
+  (MokManager) needs a person and is not shown. BIOS stays the default; Debian's installer is preseeded for it.
 
 - qemu and bsdtar: Debian's archive (`apt-get download`, apt checks the signed Release files),
   unpacked without root. The system: Debian's netinst installer with a preseed; the ISO is

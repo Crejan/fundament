@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A throwaway Debian 13 or Ubuntu machine in the guest, to run a site's play on before a real host.
 
-    trial_host.py up [--os debian-13|ubuntu-26.04|ubuntu-24.04] | ssh [CMD ...] | stop |
+    trial_host.py up [--os debian-13|ubuntu-26.04|ubuntu-24.04] [--uefi] | ssh [CMD ...] | stop |
         snapshot NAME | restore NAME | destroy | status
 
 Stdlib only, like everything in tools/: it runs before any environment exists. The page is
@@ -78,6 +78,13 @@ UBUNTU = ("ubuntu-26.04", "ubuntu-24.04")
 UBUNTU_MIRROR = "https://cloud-images.ubuntu.com/releases"
 # The image's SHA256SUMS is signed by this key, which Debian's archive ships in `ubuntu-keyring`.
 UBUNTU_KEYRING = "usr/share/keyrings/ubuntu-cloudimage-keyring.gpg"
+# `up --uefi`: OVMF from Debian's archive (the package `ovmf`, which apt checks like qemu), copied
+# into the machine's own directory with a variable file of the state the machine starts in. `on`
+# is Secure Boot enabled with the vendor keys (what a provider's UEFI machine has, and what a
+# signed shim boots under); `setup` is the empty store, Secure Boot not yet enforcing.
+OVMF_DIR = "usr/share/OVMF"
+OVMF_CODE = "OVMF_CODE_4M.secboot.fd"
+OVMF_VARS = {"on": "OVMF_VARS_4M.ms.fd", "setup": "OVMF_VARS_4M.fd"}
 # Fixed, so that the seed's network data can name the interface (a provider's image does the same).
 MAC = "52:54:00:12:34:56"
 ROOT_SIZE_DEFAULT = "100G"
@@ -164,6 +171,28 @@ def ensure_programs() -> None:
     run(["apt-get", "download", "-q", *names], env=env, cwd=debs, stdout=subprocess.DEVNULL)
     for deb in sorted(debs.glob("*.deb")):
         run(["dpkg-deb", "-x", str(deb), str(PREFIX)])
+
+
+def ensure_ovmf() -> None:
+    """The firmware files, from the archive apt verifies, unpacked without root under HOME."""
+    if (PREFIX / OVMF_DIR / OVMF_CODE).exists():
+        return
+    say("fetching OVMF from Debian's archive (apt verifies its signed Release files)")
+    env = apt_env()
+    debs = HOME / "debs"
+    debs.mkdir(parents=True, exist_ok=True)
+    run(["apt-get", "update", "-q"], env=env, stdout=subprocess.DEVNULL)
+    run(["apt-get", "download", "-q", "ovmf"], env=env, cwd=debs, stdout=subprocess.DEVNULL)
+    for deb in sorted(debs.glob("ovmf_*.deb")):
+        run(["dpkg-deb", "-x", str(deb), str(PREFIX)])
+
+
+def make_firmware(secure_boot: str) -> None:
+    """The machine's own copies: the code, and the variable store it starts from. The variables
+    are written by the guest (a key enrolled, a MOK queued), so no machine shares them."""
+    ensure_ovmf()
+    shutil.copyfile(PREFIX / OVMF_DIR / OVMF_CODE, path("ovmf_code.fd"))
+    shutil.copyfile(PREFIX / OVMF_DIR / OVMF_VARS[secure_boot], path("ovmf_vars.fd"))
 
 
 def prog_env() -> dict:
@@ -333,6 +362,17 @@ def seed_args() -> list[str]:
             "-smbios", "type=1,serial=ds=nocloud"]
 
 
+def firmware_args() -> list[str]:
+    """A UEFI machine: the q35 board with SMM that the Secure Boot firmware needs, its code read
+    only and its variables writable, flash writes allowed only from the firmware itself."""
+    if not path("ovmf_vars.fd").exists():
+        return ["-machine", "pc"]
+    return ["-machine", "q35,smm=on",
+            "-global", "driver=cfi.pflash01,property=secure,value=on",
+            "-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={path('ovmf_code.fd')}",
+            "-drive", f"if=pflash,format=raw,unit=1,file={path('ovmf_vars.fd')}"]
+
+
 def qemu_cmd(extra: list[str]) -> list[str]:
     allow = path("allow.txt")
     allow.write_text("".join(f"{name}  # {why}\n" for name, why in ALLOW))
@@ -350,8 +390,7 @@ def qemu_cmd(extra: list[str]) -> list[str]:
         str(PREFIX / "usr/share/qemu"),
         "-L",
         str(PREFIX / "usr/share/seabios"),
-        "-machine",
-        "pc",
+        *firmware_args(),
         "-accel",
         "tcg,thread=multi,tb-size=2048",
         "-cpu",
@@ -498,6 +537,17 @@ def snapshot_disks(action: str, name: str) -> None:
             subprocess.run([tool("qemu-img"), "snapshot", "-d", name, str(path(disk))],
                            env=prog_env(), capture_output=True)
         run([tool("qemu-img"), "snapshot", flag, name, str(path(disk))], env=prog_env())
+    snapshot_variables(action, name)
+
+
+def snapshot_variables(action: str, name: str) -> None:
+    """The variable store holds what the guest enrolled: a disk returned alone would disagree."""
+    if path("ovmf_vars.fd").exists():
+        kept = path(f"ovmf_vars.{name}.fd")
+        if action == "snapshot":
+            shutil.copyfile(path("ovmf_vars.fd"), kept)
+        else:
+            shutil.copyfile(kept, path("ovmf_vars.fd"))
 
 
 def reshape() -> None:
@@ -521,13 +571,18 @@ def reshape_ubuntu() -> None:
 
 
 def cmd_up(args: argparse.Namespace) -> None:
+    if args.uefi and args.os not in UBUNTU:
+        raise SystemExit("trial-host: --uefi is for the Ubuntu machines (Debian's installer is "
+                         "preseeded for a BIOS machine)")
     ensure_programs()
     VM.mkdir(parents=True, exist_ok=True)
     if not path("root.qcow2").exists():
         save_state(hostname=args.hostname, data_size=args.data_size, root_size=args.root_size,
-                   os=args.os)
+                   os=args.os, uefi=args.uefi)
         try:
             if args.os in UBUNTU:
+                if args.uefi:
+                    make_firmware(args.secure_boot)
                 install_ubuntu()
                 boot()
                 reshape_ubuntu()
@@ -537,7 +592,8 @@ def cmd_up(args: argparse.Namespace) -> None:
                 reshape()
         except BaseException:
             stop()
-            path("root.qcow2").unlink(missing_ok=True)
+            for name in ("root.qcow2", "ovmf_code.fd", "ovmf_vars.fd"):
+                path(name).unlink(missing_ok=True)
             raise
         stop()
         snapshot_disks("snapshot", "fresh")
@@ -941,6 +997,12 @@ def main() -> None:
                     help="the second disk, the data volume a host has (when it is made)")
     up.add_argument("--os", default=OS_DEFAULT, choices=(OS_DEFAULT, *UBUNTU),
                     help="the system (when it is made)")
+    up.add_argument("--uefi", action="store_true",
+                    help="a UEFI machine (OVMF, a variable store of its own); BIOS is the default "
+                         "(when it is made)")
+    up.add_argument("--secure-boot", default="on", choices=tuple(OVMF_VARS),
+                    help="with --uefi: on is Secure Boot enabled with the vendor keys, setup the "
+                         "empty variable store (when it is made)")
     up.add_argument("--hostname", default="trial-host",
                     help="the name a provider would set on the machine (when it is made)")
     ssh = sub.add_parser("ssh", help="run a command on the machine, or a shell")
