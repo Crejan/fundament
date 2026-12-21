@@ -29,6 +29,8 @@ site's inventory needs it, never designed ahead.
   monorepo: `core`, `linux`, then one per domain. Every role has
   `meta/argument_specs.yml` and a README of a dozen lines (what it does, its
   inputs, its traps).
+- `invariants/` - the properties that always hold, one file each with its check; read them, and
+  propose a change as a question.
 - `doc/` - `model/` the site file reference, `converge/` the operator's guide,
   `secret-store/`, one page per collection (`core.md`, `linux.md`, `network.md`).
 - `doc/operate/` - the tasks of a site's administrator and of an agent working in a
