@@ -389,7 +389,11 @@ def firmware_args() -> list[str]:
 
 def qemu_cmd(extra: list[str]) -> list[str]:
     allow = path("allow.txt")
-    allow.write_text("".join(f"{name}  # {why}\n" for name, why in ALLOW))
+    # A state's own names (`allow-extra.txt` under HOME, one `name  # why` per line) outlast the
+    # restarts that rewrite allow.txt; the program's list is the product's, this file the trial's.
+    extra_names = HOME / "allow-extra.txt"
+    own = extra_names.read_text() if extra_names.exists() else ""
+    allow.write_text("".join(f"{name}  # {why}\n" for name, why in ALLOW) + own)
     me = Path(__file__).resolve()
     proxy = f"cmd:{sys.executable} {me} proxy-stdio {path('proxy.log')} {allow}"
     if "," in proxy or " " in str(HOME):

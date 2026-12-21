@@ -72,7 +72,10 @@ prints. A name a role dials that the machine cannot resolve (a hub's public name
   forward is a proxy this program runs per connection: the names in `ALLOW` of the program, each with
   the role that needs it, on ports 80 and 443, nothing else resolved; the machine's nameserver has no
   route. Decisions: `vm/proxy.log`. A name is added in the program, never to `vm/allow.txt` (rewritten
-  at each start), and only where a role names the URL and pins the artifact.
+  at each start), and only where a role names the URL and pins the artifact. One exception, for a
+  throwaway state only: a vendor installer's own fetches (which no role pins) are let through for that
+  state by `allow-extra.txt` under `TRIAL_HOST_HOME`, one `name  # what asked for it` per line, each only
+  after `vm/proxy.log` shows the installer asked; the list is what a site's fence for that host must allow.
 - Proxmox's `pveam` ignores the environment's proxy and reads it from `/etc/pve/datacenter.cfg`: a unit
   of the machine (`reshape.sh`) writes `http_proxy` there once Proxmox runs.
 
