@@ -115,7 +115,7 @@ class Store:
         """The ref a read of `ref` is served from: the owner of a pointing ref (a slot a
         `shared_slots` points elsewhere has no value of its own), any other ref itself. A write
         names the owner and never a pointer, so only the reading plugins call this."""
-        return self.view.shared.get(str(parse_ref(ref)), str(ref))
+        return str(self.view.shared.get(str(parse_ref(ref)), ref))
 
     def derived(self, ref: str) -> Slot:
         """The ref's slot; a ref no slot derives is refused, with no kind to name instead."""

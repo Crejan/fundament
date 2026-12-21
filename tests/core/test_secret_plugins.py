@@ -208,6 +208,7 @@ def test_a_ref_that_points_at_a_shared_slot_reads_the_value_of_its_owner(
         run_modules(plugin, monkeypatch)
         result = plugin.run(task_vars=VARS)
         assert result["changed"] and not result.get("failed"), result
+        assert type(result["ref"]) is str  # a Ref in a registered result makes ansible warn
         assert dest.exists() is not check_mode
     assert dest.read_bytes() == b"KEY-BYTES"
 
