@@ -23,5 +23,8 @@ A converge passes an established preserve repository it cannot look at, with a `
 One repository has one program that writes and prunes it: all its entries are preserve's, or none
 (refused at load). preserve's run of a zfs entry fails, naming it, for a dataset the model does not
 hold beneath a root, until the next converge.
+A repository restic wrote is switched by the converge: before the kit's restic, program or settings
+are touched, the kit's timers and runs of an entry that is preserve's now are stopped, its ledger
+moved to `backup_kit_ledger_dir` and its units removed; a rerun finds none and ends switched.
 preserve's archive is built on Debian 13: an older glibc fails the converge. restic goes from a host no entry needs it on, the kit's link and
 `backup.json` where every entry is preserve's.

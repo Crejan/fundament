@@ -136,6 +136,12 @@ EXEMPT: dict[tuple[str, str], str] = {
         "failed_when false: a missing restic reads as another version",
     ("storage.backup", "Stop the timers no entry accounts for"):
         "only timers found on the host",
+    ("storage.backup", "Stop the kit's timers"):
+        "only units found on the host, and never in check mode",
+    ("storage.backup", "Stop the kit's runs"):
+        "only units found on the host, and never in check mode",
+    ("storage.backup", "Stop the runs no entry accounts for"):
+        "only services found on the host",
     ("storage.backup", "Run the backup unit once now"):
         "only after a reprovision ran, never in check mode",
     ("storage.nfs_client", "Resolve the server of {{ nfs_client_item.key }}"):

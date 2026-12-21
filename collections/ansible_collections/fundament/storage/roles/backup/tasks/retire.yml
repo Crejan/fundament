@@ -26,6 +26,17 @@
     - item is search('[.]timer\\Z')
     - (item | basename) not in backup_keep_files
 
+# A run in flight of a unit that goes is stopped with it: a file removed under a running
+# service leaves it running, unseen by the next converge.
+- name: Stop the runs no entry accounts for
+  ansible.builtin.systemd:
+    name: "{{ item | basename }}"
+    state: stopped
+  loop: "{{ backup_on_host.files | map(attribute='path') | list }}"
+  when:
+    - item is search('[.]service\\Z')
+    - (item | basename) not in backup_keep_files
+
 - name: Remove the units and files no entry accounts for
   ansible.builtin.file:
     path: "{{ item }}"

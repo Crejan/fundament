@@ -1,0 +1,87 @@
+---
+# An entry on engine preserve keeps the unit names it had under the kit, so a unit that still
+# runs the kit's program is the repository's old writer. preserve takes and honours no restic
+# lock: nothing of the kit may run or fire once preserve's first run can start. The unit files
+# go last, because they are what the next converge finds if this one stops half way: timers
+# first, then the running services, the kit's ledger (preserve refuses it), the files.
+- name: Find the kit's services
+  ansible.builtin.find:
+    paths: "{{ _backup_unit_dir }}"
+    patterns: ['backup-*.service']
+    contains: '^ExecStart=/usr/local/sbin/fundament-backup '
+  register: _backup_kit_services
+
+- name: Find the kit's timers
+  ansible.builtin.find:
+    paths: "{{ _backup_unit_dir }}"
+    patterns: ['backup-*.timer']
+  register: _backup_kit_timers
+
+- name: Name the kit's units of preserve's entries
+  ansible.builtin.set_fact:
+    _backup_switch_units: >-
+      {{ backup_kit_unit_names
+         | intersect(_backup_kit_services.files | map(attribute='path') | map('basename')
+                     | map('regex_replace', '[.]service$', '') | list) }}
+    _backup_switch_timers: >-
+      {{ backup_kit_unit_names
+         | intersect(_backup_kit_services.files | map(attribute='path') | map('basename')
+                     | map('regex_replace', '[.]service$', '') | list)
+         | intersect(_backup_kit_timers.files | map(attribute='path') | map('basename')
+                     | map('regex_replace', '[.]timer$', '') | list) }}
+
+- name: Say what the real run does with the kit's units
+  ansible.builtin.debug:
+    msg: >-
+      switch to preserve: the real run stops {{ _backup_switch_units | join(', ') }} (timers
+      first, then a run in flight), moves the kit's ledgers to {{ backup_kit_ledger_dir }} and
+      removes the kit's units, before preserve's units exist
+  changed_when: true
+  when: ansible_check_mode and _backup_switch_units | length > 0
+
+- name: Switch the repository's writer to preserve
+  when: not ansible_check_mode and _backup_switch_units | length > 0
+  block:
+    - name: Stop the kit's timers
+      ansible.builtin.systemd:
+        name: "{{ item }}.timer"
+        state: stopped
+        enabled: false
+      loop: "{{ _backup_switch_timers }}"
+
+    # A run in flight gets SIGTERM and the unit's stop timeout; what it did not finish is
+    # backed up again by preserve's first run.
+    - name: Stop the kit's runs
+      ansible.builtin.systemd:
+        name: "{{ item }}.service"
+        state: stopped
+      loop: "{{ _backup_switch_units }}"
+
+    - name: Keep a place for the kit's ledgers
+      ansible.builtin.file:
+        path: "{{ backup_kit_ledger_dir }}"
+        state: directory
+        mode: '0700'
+
+    - name: Move the kit's ledgers away
+      ansible.builtin.command:
+        argv:
+          - mv
+          - --force
+          - "{{ backup_metrics_dir }}/fundament_backup_{{ item }}.prom"
+          - "{{ backup_kit_ledger_dir }}/{{ item }}.prom"
+        removes: "{{ backup_metrics_dir }}/fundament_backup_{{ item }}.prom"
+      loop: "{{ backup_preserve | list }}"
+      when: "'backup-' ~ item in _backup_switch_units"
+
+    - name: Remove the kit's units
+      ansible.builtin.file:
+        path: "{{ _backup_unit_dir }}/{{ item.0 }}.{{ item.1 }}"
+        state: absent
+      loop: "{{ _backup_switch_units | product(['timer', 'service']) | list }}"
+      loop_control:
+        label: "{{ item.0 }}.{{ item.1 }}"
+
+    - name: Let systemd forget the kit's units
+      ansible.builtin.systemd:
+        daemon_reload: true

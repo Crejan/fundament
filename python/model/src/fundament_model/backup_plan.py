@@ -293,6 +293,13 @@ def jobs(site: Site, host: str, metrics: str) -> dict[str, dict[str, Any]]:
     return out
 
 
+def kit_unit_names(site: Site, host: str) -> list[str]:
+    """Every unit name the kit may have given an entry that is preserve's now: the run and
+    each verb, declared or not, since the entry's blocks may have changed with the switch."""
+    return sorted(f"backup-{entry.name}{suffix}" for entry in backups_on(site, host)
+                  if is_preserve(entry) for suffix in ("", *(f"-{verb}" for verb in VERBS)))
+
+
 def units(site: Site, host: str) -> list[str]:
     """The services of the host's entries, for the failed-unit alert. No check: it reads what
     the load has not refused yet, and a non-writer's absent units simply never fail."""

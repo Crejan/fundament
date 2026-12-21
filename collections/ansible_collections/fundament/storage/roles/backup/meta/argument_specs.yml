@@ -23,6 +23,13 @@ argument_specs:
           Architecture to procession's Linux archive, {path, url, sha256}, one of path (on the
           controller) and url (fetched by the controller); empty without an entry on engine
           preserve. Bound.
+      backup_kit_unit_names:
+        type: list
+        required: true
+        description: >-
+          Every unit name the kit may have given an entry on engine preserve (the run and each
+          verb): the converge stops and removes those that still run the kit's program. Bound.
+        elements: str
       backup_jobs:
         type: list
         elements: dict
@@ -98,6 +105,12 @@ argument_specs:
         type: path
         required: true
         description: The restore target, on the root filesystem. Bound.
+      backup_kit_ledger_dir:
+        type: path
+        default: /var/lib/fundament/kit-ledgers
+        description: >-
+          Where the switch of a repository to preserve moves the kit's ledger of an entry, which
+          preserve refuses.
       backup_writer:
         type: bool
         default: true

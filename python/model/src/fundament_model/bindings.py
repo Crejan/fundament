@@ -2737,6 +2737,7 @@ def bind_backup(site: Site, host: str) -> dict[str, Any]:
         "backup_settings": settings,
         "backup_preserve": preserve,
         "backup_preserve_release": _preserve_release(site, host, sorted(preserve)),
+        "backup_kit_unit_names": backup_plan.kit_unit_names(site, host),
         "backup_jobs": list(jobs.values()),
         "backup_repositories": repos,
         "backup_known_hosts": known_hosts,

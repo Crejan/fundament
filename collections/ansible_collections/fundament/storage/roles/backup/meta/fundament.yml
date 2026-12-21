@@ -3,6 +3,7 @@ bound:
 - backup_settings
 - backup_preserve
 - backup_preserve_release
+- backup_kit_unit_names
 - backup_jobs
 - backup_repositories
 - backup_known_hosts

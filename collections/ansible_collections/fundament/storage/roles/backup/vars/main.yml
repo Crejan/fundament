@@ -4,3 +4,5 @@ _backup_kit: "{{ backup_settings.backups | length > 0 }}"
 _backup_restic: >-
   {{ backup_settings.backups.values() | selectattr('engine', 'equalto', 'restic') | list
      | length > 0 }}
+# The switch's tests point it elsewhere; the stale sweep and the units' writer use this one.
+_backup_unit_dir: /etc/systemd/system

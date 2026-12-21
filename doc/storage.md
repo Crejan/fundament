@@ -429,8 +429,8 @@ preserve's keys. Each unit names it:
   `dataset_timeout`, which preserve takes as `deadline` of the dataset's source.
 - By hand, on the host as root: `preserve snapshots <repository> --config <file>`, and
   `preserve restore <repository> <snapshot> <path> --to <dir> --config <file>`. There is no `mount`.
-- A ledger file `fundament-backup` wrote for the entry is refused by preserve: an entry that ran
-  before is not switched by this word alone.
+- A ledger file `fundament-backup` wrote for the entry is refused by preserve: the converge of the
+  switch moves it away ([below](#a-repository-restic-wrote)).
 
 #### A repository restic wrote
 
@@ -442,31 +442,49 @@ is, and nothing is uploaded again. What changes is the program that writes and p
   switch of the writer is one step per repository, not a gradual one: the kit's jobs for the
   repository stop and preserve writes and prunes from then on. A site does not run both on one
   repository to compare them.
-- **The model lines** are `engine: preserve` on every entry of the repository, on every host that
-  has one, and `preserve_release` for each architecture of those hosts. The converge of a host is
-  what switches it: it gives the entry's units (`backup-<entry>` and its prune, check and verify)
-  preserve's commands, in place of the kit's, and writes `/etc/fundament/backup/<entry>.toml`. It
-  does not read the repository, so it cannot tell a repository restic wrote from one it did not,
-  and it does not warn of the switch.
-- **Before the converge**, on each host as root, the kit's ledger of the entry is moved away (the
-  step is in [operate/repin.md](operate/repin.md#a-backup-entry-can-be-preserves)); preserve
-  refuses it.
+- **What the admin states** is `engine: preserve` on every entry of the repository, on every host
+  that has one, and `preserve_release` for each architecture of those hosts. Nothing else, and
+  the entries keep their names: the converge of a host is the switch of that host.
+- **Before the converge**, once per host as root, the two `find` commands of
+  [the excludes file](#a-backup_excludes-file) must print nothing, or each line they print be
+  put right. With `fundament converge --check` the switch is announced, `switch to preserve: the
+  real run stops ...`, and nothing is stopped.
+- **What the converge does** on a host, after it has installed preserve and written the entries'
+  files and before it touches restic, the kit's program or anything else of the kit: for each
+  entry of preserve that still has a unit running the kit's program (`backup-<entry>` and its
+  prune, check and verify, found by the command in the unit file, so a rerun finds nothing),
+  1. stops and disables the entry's timers, then stops its services: a run in flight gets
+     SIGTERM and the unit's stop timeout, and what it had not finished is backed up again by
+     preserve's first run;
+  2. moves the kit's ledger `fundament_backup_<entry>.prom` of the textfile directory to
+     `/var/lib/fundament/kit-ledgers/<entry>.prom` (`backup_kit_ledger_dir`), because preserve
+     refuses it; the entry's freshness series are absent until preserve's first run writes its own;
+  3. removes the kit's unit files and reloads systemd.
+
+  Only then does the role reprovision, write preserve's units and start their timers, and
+  `preserve run` is the first thing that writes the repository. A running unit of an entry that
+  has gone from the model is stopped with the stale sweep, so a renamed entry is switched too.
+- **A switch that fails** stops the converge at the step that failed. The unit files go last
+  because they are what the next converge finds: a failure in step 1 or 2 leaves the kit's units
+  in place, its timers already off, so that nothing writes until the next converge, which goes on
+  from the same place; a failure after step 3 (in the reprovision, say) leaves neither program
+  scheduled, and the next converge finds no unit of the kit, writes preserve's and ends switched.
+  A repository is never left with the kit's timers and preserve's together: preserve's units are
+  written after the kit's are gone, and a failed switch ends a converge before it.
+- **Look at after the switch**: `systemctl list-timers 'backup-*'` lists preserve's timers
+  only, `grep -l fundament-backup /etc/systemd/system/backup-*` finds no unit of an entry that is
+  preserve's, and after the first scheduled run (or `systemctl start backup-<entry>`) the
+  ledger's series are back and `preserve snapshots <repository> --config
+  /etc/fundament/backup/<entry>.toml` lists the kit's snapshots with preserve's beside them.
 - **During the switch** no job of the repository's entries runs on any host, and nobody runs
   `restic` on the repository by hand. The product does not order hosts: the converge of one host
   switches that host, so converge every host that has an entry of the repository in one go, and stop
   the `backup-<entry>*.timer` units of a host that has to wait. The one lock file of the repository
   is shared (a running kit job holds it, and preserve's run waits or ends with 75), which keeps a
   job that is running from being cut, not the timers from firing beside preserve.
-- **Not built in fundament:** the kit's restic engine going, so an entry that is not preserve's
-  stays on `fundament-backup` and restic whatever the site's repositories are, and an entry on a
-  `zpool_class` target stays the kit's (`zfs_send`): a host that has both keeps `fundament-backup`
-  for that alone, and preserve shares the entry's `lock_group` with it.
-- **The converge does not stop the kit's timers yet.** The model line above renders preserve's
-  units for the repository and none of the kit's, but the switch is the converge's part that stops
-  `backup-<entry>*.timer` units and starts preserve, and that part is not built: until it is, a
-  site does not state `engine: preserve` on an existing repository
-  ([operate/repin.md](operate/repin.md#a-backup-entry-can-be-preserves)). preserve takes and honours no
-  restic lock, so the kit's timers of a repository are off before preserve's first run.
+- **The kit stays** for an entry that is not preserve's, and for an entry on a `zpool_class`
+  target (`zfs_send`): a host that has both keeps `fundament-backup` for that alone, and preserve
+  shares the entry's `lock_group` with it.
 
 #### A zfs source
 
@@ -475,8 +493,13 @@ snapshot as the kit reads it: mounted read-only at `/mnt/restic-snap/<dataset>` 
 `mount_root` out, and preserve's default is the kit's), stored under that path with the host's own
 name and the tags `<dataset>` and `snap:<snapshot>`. The path, the host name and the tags are what
 restic recorded (read from the kit's code, `restic_engine.py`), so that the first run after a switch
-finds the kit's last snapshot as its parent. Not shown yet: that it does, with a real ZFS, which is
-the showing of the switch itself.
+finds the kit's last snapshot as its parent: shown on a trial machine with a real ZFS, where
+preserve's first run after the switch uploaded only what had changed and its snapshot named the
+kit's as `parent`.
+
+A zfs source needs a preserve built after procession's fix for reading the output of a real `zfs`
+(the archive of procession `8569ce705457` fails there: its run cannot mount the snapshot, the
+list of snapshots reaches `mount` as one name).
 
 - **One source per dataset.** The kit listed a root's datasets at each run. preserve is given each
   by name, and the file lists the root and every dataset the model has beneath it (the model
