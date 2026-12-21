@@ -58,8 +58,8 @@ def split_dns(site: Site, host: str) -> SplitDns | None:
     """What a cloud VM sends to a Linux resolver of the site: its own over loopback where it
     provides one and chose none, else those the model hands it. None where there is no such
     resolver, where the host's mesh client writes the resolver, on a Proxmox node (its
-    resolver file is a plain file that Proxmox rewrites, and Debian has no systemd-resolved to
-    route by: `node_resolvers` puts the same servers first in that file) and on the image
+    resolver file is a plain file the node role writes with systemd-resolved masked, so there is
+    nothing to route by: `node_resolvers` puts the same servers first in that file) and on the image
     builder of an estate: its disk is the booked nodes', which have no way to the resolver."""
     require_host(site, host)
     return None if _proxmox_node(site, host) else _split(site, host)

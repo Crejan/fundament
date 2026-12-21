@@ -1214,6 +1214,18 @@ the vendors' documentation; not run on a provider's image):
 - cloud-init writes the file only where `manage_resolv_conf` is set, which a stock image does not.
 - Proxmox rewrites it only when its API sets the node's DNS, which nothing here does.
 
+systemd-resolved is no writer of the file but stands between a program and it: the provider's Debian 13
+has `hosts: files myhostname resolve [!UNAVAIL=return] dns` in nsswitch, so `getent`, Python and every
+program ask resolved, and resolved treats a plain `/etc/resolv.conf` as its global servers and keeps one
+of them until it fails. A public name that the node's own Unbound cannot recurse (SERVFAIL, before the
+network is up or while a root server is unreachable) moves resolved to the next server, a public one, and
+it stays there: the private name of a guest on the hub's bridge then gets the public NXDOMAIN, while
+`dig @127.0.0.1` answers it. The role that writes the file therefore stops and masks
+systemd-resolved where the unit exists, and glibc asks the file's servers in order at every lookup.
+Measured on a trial machine, as the hub, with the resolved at `Current DNS Server: 9.9.9.9`
+(`getent` of a guest's name: exit 2; masked: the address). The hub's converge shows it as the task
+`fundament.linux.resolver_file : Take systemd-resolved out of the way of the file`, `changed` once.
+
 What only the first real run shows: whether the provider's image sets `manage_resolv_conf`, adds a
 cloud-init module that writes the file, or has a unit that links it back at boot. The second
 converge shows it: a file put back between two runs makes the resolver task report `changed`.

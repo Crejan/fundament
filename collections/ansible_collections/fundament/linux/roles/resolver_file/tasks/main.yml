@@ -8,3 +8,22 @@
     owner: root
     group: root
     mode: '0644'
+
+# A program asks glibc, glibc asks nss-resolve first where systemd-resolved is installed
+# (`resolve [!UNAVAIL=return]`), and resolved keeps one server of the file until it fails: a
+# failure of the site's own Unbound (SERVFAIL on a name it cannot recurse) leaves it on the next
+# server, which answers the site's private names with NXDOMAIN. Masked, nss-resolve is
+# unavailable and glibc reads the file in its order at every lookup.
+- name: Look for systemd-resolved
+  ansible.builtin.stat:
+    path: /usr/lib/systemd/system/systemd-resolved.service
+    get_checksum: false
+    get_mime: false
+  register: resolver_file_resolved
+
+- name: Take systemd-resolved out of the way of the file
+  ansible.builtin.systemd:
+    name: systemd-resolved
+    state: stopped
+    masked: true
+  when: resolver_file_resolved.stat.exists

@@ -186,6 +186,20 @@ a certificate without identities in its own words.
 | operator, a certificate issued before this repin | `fundament ca list --site <site> <login>` shows one with no names; `fundament ca revoke --site <site> <serial>` revokes it (it cannot open a tunnel: no segment's identity matches it) |
 | operator, on a Mac controller | the product sets `OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES` for Ansible's runs: a worker that dies with "a worker was found in a dead state" in a task that makes HTTPS calls was the Objective-C runtime aborting a forked process. `no_proxy` is not set |
 
+### A Proxmox node resolves the names of its own guests whatever a failed lookup did before
+
+On a node whose resolver file the product writes (a cloud hub among them) `getent` and every program
+could answer a guest's private name with NXDOMAIN while the node's own Unbound held it: the provider's
+Debian asks systemd-resolved, which had moved to a public server of the file after one failed lookup
+and stayed there. The role that writes the file now stops and masks systemd-resolved where it is
+installed. The responder's fetch of the signer's list by the signer's name is the first thing that showed
+it (`no CRL from https://<signer name>/1.0/crl?pem: URLError: [Errno -2] Name or service not known`).
+
+| Who | Step |
+|---|---|
+| operator, once per node | converge the node (`fundament converge --limit <node>`): the task `Take systemd-resolved out of the way of the file` is `changed` once; no step by hand before it. The converge that follows starts the responder where the signer serves its list |
+| site | nothing: no model line changes |
+
 ## 0.8.0
 
 ### A short-lived cloud VM is born with a key the controller made
