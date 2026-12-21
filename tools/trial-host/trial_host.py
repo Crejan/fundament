@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""A throwaway Debian 13 machine in the guest, to run a site's play on before a real host.
+"""A throwaway Debian 13 or Ubuntu machine in the guest, to run a site's play on before a real host.
 
-    trial_host.py up | ssh [CMD ...] | stop | snapshot NAME | restore NAME | destroy | status
+    trial_host.py up [--os debian-13|ubuntu-26.04|ubuntu-24.04] | ssh [CMD ...] | stop |
+        snapshot NAME | restore NAME | destroy | status
 
 Stdlib only, like everything in tools/: it runs before any environment exists. The page is
 README.md next to this file.
@@ -70,12 +71,22 @@ ALLOW = (
 PROXY_ADDR = "10.0.2.100:3128"
 MEMORY = "16G"
 CPUS = "4"
+# The systems `up --os` makes. Debian comes from the netinst installer; an Ubuntu release from
+# Ubuntu's own published cloud image, which is what a provider's Ubuntu image is made from.
+OS_DEFAULT = "debian-13"
+UBUNTU = ("ubuntu-26.04", "ubuntu-24.04")
+UBUNTU_MIRROR = "https://cloud-images.ubuntu.com/releases"
+# The image's SHA256SUMS is signed by this key, which Debian's archive ships in `ubuntu-keyring`.
+UBUNTU_KEYRING = "usr/share/keyrings/ubuntu-cloudimage-keyring.gpg"
+# Fixed, so that the seed's network data can name the interface (a provider's image does the same).
+MAC = "52:54:00:12:34:56"
 ROOT_SIZE_DEFAULT = "100G"
 DATA_SIZE_DEFAULT = "32G"
 SSH_PORT = int(os.environ.get("TRIAL_HOST_SSH_PORT", "2222"))
 # What a run dials: a documentation address, which the product accepts where it refuses a
-# loopback one; ssh-shim.sh turns it into the machine's forwarded port.
-TRIAL_ADDRESS = "192.0.2.10"
+# loopback one; ssh-shim.sh turns it into the machine's forwarded port. A host that `--at` does
+# not reach (a machine, not a cloud VM) is dialled at its model address: say it here.
+TRIAL_ADDRESS = os.environ.get("TRIAL_HOST_ADDRESS", "192.0.2.10")
 SITE = HOME / "site"
 STORE_REMOTE = HOME / "secrets-remote.git"
 SHIM = HOME / "shim"
@@ -203,6 +214,78 @@ def ensure_installer() -> tuple[Path, Path]:
     return kernel, initrd
 
 
+def verify_image(image: Path, sums: Path, sig: Path, keyring: Path) -> None:
+    """Accept an image only where the key signed its checksum file and the file matches it."""
+    if subprocess.run(["gpgv", "--keyring", str(keyring), str(sig), str(sums)],
+                      capture_output=True).returncode != 0:
+        raise SystemExit(f"trial-host: {sums.name} is not signed by the Ubuntu cloud image key")
+    line = next((x for x in sums.read_text().splitlines() if x.endswith(f" *{image.name}")), "")
+    if not line:
+        raise SystemExit(f"trial-host: {sums.name} has no line for {image.name}")
+    if subprocess.run(["sha256sum", "-c", "-"], input=line + "\n", text=True, cwd=image.parent,
+                      capture_output=True).returncode != 0:
+        raise SystemExit(f"trial-host: {image.name} does not match its signed digest")
+
+
+def ensure_ubuntu_image(release: str) -> Path:
+    """Ubuntu's cloud image of a release, kept only after the chain from Debian's archive held:
+    the key from `ubuntu-keyring` (apt checks Debian's signed Release files), the signature over
+    SHA256SUMS, the digest of the file."""
+    number = release.removeprefix("ubuntu-")
+    img = HOME / "img" / release
+    image = img / f"{release}-server-cloudimg-amd64.img"
+    if image.exists():
+        return image
+    keys = HOME / "keyring-ubuntu"
+    if not (keys / UBUNTU_KEYRING).exists():
+        say("fetching Ubuntu's image key from Debian's archive (package ubuntu-keyring)")
+        (HOME / "debs").mkdir(parents=True, exist_ok=True)
+        run(["apt-get", "download", "-q", "ubuntu-keyring"], env=apt_env(), cwd=HOME / "debs",
+            stdout=subprocess.DEVNULL)
+        for deb in (HOME / "debs").glob("ubuntu-keyring_*.deb"):
+            run(["dpkg-deb", "-x", str(deb), str(keys)])
+    # The release's number is the directory; a file is in `incoming` until it has been verified.
+    incoming = img / "incoming"
+    shutil.rmtree(incoming, ignore_errors=True)
+    incoming.mkdir(parents=True)
+    say(f"fetching Ubuntu {number}'s cloud image and checking its signed checksum")
+    for name in ("SHA256SUMS", "SHA256SUMS.gpg", image.name):
+        run(["curl", "-fsSL", "-o", str(incoming / name),
+             f"{UBUNTU_MIRROR}/{number}/release/{name}"])
+    verify_image(incoming / image.name, incoming / "SHA256SUMS", incoming / "SHA256SUMS.gpg",
+                 keys / UBUNTU_KEYRING)
+    shutil.move(incoming / image.name, image)
+    shutil.rmtree(incoming)
+    return image
+
+
+def make_seed() -> None:
+    """The NoCloud seed a provider's data stands for: an ISO labelled cidata, made by bsdtar."""
+    subs = {"HOSTNAME": state()["hostname"], "PROXY": PROXY_ADDR, "MAC": MAC,
+            "KEY": path("id_ed25519.pub").read_text().strip()}
+    with tempfile.TemporaryDirectory(prefix="trial-host-", dir=HOME) as tmp:
+        stage = Path(tmp)
+        for name in ("meta-data", "user-data", "network-config"):
+            text = string.Template((HERE / "seed" / name).read_text()).substitute(subs)
+            (stage / name).write_text(text)
+        run([tool("bsdtar"), "--format", "iso9660", "--options", "iso9660:volume-id=cidata",
+             "-cf", str(path("seed.iso")), "meta-data", "user-data", "network-config"],
+            env=prog_env(), cwd=stage)
+
+
+def install_ubuntu() -> None:
+    """Ubuntu's own image is the system disk, grown to the size asked; the data disk is blank."""
+    image = ensure_ubuntu_image(state()["os"])
+    ensure_key()
+    run([tool("qemu-img"), "convert", "-O", "qcow2", str(image), str(path("root.qcow2"))],
+        env=prog_env())
+    run([tool("qemu-img"), "resize", "-q", str(path("root.qcow2")), state()["root_size"]],
+        env=prog_env())
+    run([tool("qemu-img"), "create", "-q", "-f", "qcow2", str(path("data.qcow2")),
+         state()["data_size"]], env=prog_env())
+    make_seed()
+
+
 # --- the machine --------------------------------------------------------------------------
 
 
@@ -242,6 +325,14 @@ def write_ssh_config() -> None:
     )
 
 
+def seed_args() -> list[str]:
+    """An Ubuntu machine boots with its seed disk attached, and told where cloud-init finds data."""
+    if not path("seed.iso").exists():
+        return []
+    return ["-drive", f"file={path('seed.iso')},if=virtio,format=raw,readonly=on",
+            "-smbios", "type=1,serial=ds=nocloud"]
+
+
 def qemu_cmd(extra: list[str]) -> list[str]:
     allow = path("allow.txt")
     allow.write_text("".join(f"{name}  # {why}\n" for name, why in ALLOW))
@@ -276,7 +367,8 @@ def qemu_cmd(extra: list[str]) -> list[str]:
         "-netdev",
         netdev,
         "-device",
-        "virtio-net-pci,netdev=n0",
+        f"virtio-net-pci,netdev=n0,mac={MAC}",
+        *seed_args(),
         "-nodefaults",
         "-display",
         "none",
@@ -359,9 +451,13 @@ def boot() -> None:
     run(qemu_cmd([]), env=prog_env())
     write_ssh_config()
     while time.monotonic() - started < 1800:
-        probe = subprocess.run(
-            [*ssh_base(), "-o", "ConnectTimeout=5", "true"], capture_output=True, timeout=60
-        )
+        # QEMU accepts the forwarded connection before the guest listens: the banner can hang.
+        try:
+            probe = subprocess.run(
+                [*ssh_base(), "-o", "ConnectTimeout=5", "true"], capture_output=True, timeout=60
+            )
+        except subprocess.TimeoutExpired:
+            continue
         if probe.returncode == 0:
             seconds = round(time.monotonic() - started)
             save_state(last_boot_to_ssh_seconds=seconds)
@@ -417,22 +513,35 @@ def reshape() -> None:
     boot()
 
 
+def reshape_ubuntu() -> None:
+    """The first boot is done; the file a provider adds goes in and the boot is done again."""
+    run([*ssh_base(), "sh", "-s"], input=(HERE / "reshape-ubuntu.sh").read_text(), text=True)
+    stop()
+    boot()
+
+
 def cmd_up(args: argparse.Namespace) -> None:
     ensure_programs()
     VM.mkdir(parents=True, exist_ok=True)
     if not path("root.qcow2").exists():
-        save_state(hostname=args.hostname, data_size=args.data_size, root_size=args.root_size)
+        save_state(hostname=args.hostname, data_size=args.data_size, root_size=args.root_size,
+                   os=args.os)
         try:
-            install_system()
-            boot()
-            reshape()
+            if args.os in UBUNTU:
+                install_ubuntu()
+                boot()
+                reshape_ubuntu()
+            else:
+                install_system()
+                boot()
+                reshape()
         except BaseException:
             stop()
             path("root.qcow2").unlink(missing_ok=True)
             raise
         stop()
         snapshot_disks("snapshot", "fresh")
-        say("snapshot `fresh` taken: the system in the shape of Debian's cloud image")
+        say(f"snapshot `fresh` taken: the system in the shape of {args.os}'s cloud image")
     boot()
     say(f"ready: `{shlex.join([sys.argv[0], 'ssh'])}` or ssh -F {path('ssh_config')} trial-host")
 
@@ -830,6 +939,8 @@ def main() -> None:
     up.add_argument("--root-size", default=ROOT_SIZE_DEFAULT, help="the system disk (sparse)")
     up.add_argument("--data-size", default=DATA_SIZE_DEFAULT,
                     help="the second disk, the data volume a host has (when it is made)")
+    up.add_argument("--os", default=OS_DEFAULT, choices=(OS_DEFAULT, *UBUNTU),
+                    help="the system (when it is made)")
     up.add_argument("--hostname", default="trial-host",
                     help="the name a provider would set on the machine (when it is made)")
     ssh = sub.add_parser("ssh", help="run a command on the machine, or a shell")

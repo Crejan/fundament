@@ -1,0 +1,17 @@
+#cloud-config
+disable_root: false
+ssh_authorized_keys:
+  - $KEY
+write_files:
+  - path: /etc/apt/apt.conf.d/90trial-proxy
+    content: |
+      Acquire::http::Proxy "http://$PROXY/";
+      Acquire::https::Proxy "http://$PROXY/";
+  - path: /etc/environment
+    append: true
+    content: |
+      http_proxy=http://$PROXY/
+      https_proxy=http://$PROXY/
+      HTTP_PROXY=http://$PROXY/
+      HTTPS_PROXY=http://$PROXY/
+      no_proxy=localhost,127.0.0.1

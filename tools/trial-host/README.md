@@ -1,11 +1,12 @@
 # trial-host
 
-A throwaway Debian 13 machine in the guest, shaped like a provider's cloud image, to run a
+A throwaway Debian 13 or Ubuntu (26.04, 24.04) machine in the guest, shaped like a provider's cloud image, to run a
 site's play on before it runs on a real host. QEMU system emulation (the guest has no KVM),
 started by your own account; root by ssh, a blank second disk (the data volume).
 
     T=tools/trial-host/trial_host.py
     python3 $T up --hostname hub --data-size 100G   # make it (first time), start, wait for ssh
+    python3 $T up --os ubuntu-26.04 --hostname chat # Ubuntu 26.04 or 24.04 from Ubuntu's own cloud image
     python3 $T ssh [CMD ...]       # a shell on it, or one command
     python3 $T snapshot NAME       # stop, snapshot both disks, start (a name taken is replaced)
     python3 $T restore NAME        # stop, return both disks to NAME, start
@@ -13,7 +14,9 @@ started by your own account; root by ssh, a blank second disk (the data volume).
 
 `up` leaves the snapshot `fresh`; `restore fresh` is a new machine in the time of a boot. State
 lies under `~/.cache/gastown/trial-host/` (`TRIAL_HOST_HOME`), ssh on 127.0.0.1:2222
-(`TRIAL_HOST_SSH_PORT`), `vm/ssh_config` names it `trial-host`. One machine at a time: 16 GiB, 4 cpus.
+(`TRIAL_HOST_SSH_PORT`), `vm/ssh_config` names it `trial-host`. One machine per state directory: 16 GiB, 4 cpus.
+A second machine beside it needs its own `TRIAL_HOST_HOME` and `TRIAL_HOST_SSH_PORT` in the environment of every call
+(without them a call reaches the first machine), and its own store: a site's store key is its name and base domain.
 
 ## A site's run on it
 
@@ -29,7 +32,8 @@ lies under `~/.cache/gastown/trial-host/` (`TRIAL_HOST_HOME`), ssh on 127.0.0.1:
 runs `fundament --other-release CMD --site <it> ...` and commits what the run wrote into the site,
 the subject saying what wrote it. The store lies in the account's usual place, its remote under
 the state. Every repository written is refused outside the state directory. The product's `ssh` is
-a shim under the state (`shim/ssh`): the address `192.0.2.10` reaches the machine's port, nothing else changes.
+a shim under the state (`shim/ssh`): the address `192.0.2.10` reaches the machine's port, nothing else changes. A host `--at` does not reach
+(a machine, not a cloud VM) is dialled at its model address: `TRIAL_HOST_ADDRESS=<that address>` in the environment of the call.
 `install-product` sets uv's tool and bin directories under the state: never `make install`.
 
     python3 $T ssh "sh -s -- 'KEY-LINE'" < tools/trial-host/offsite-standin.sh   # an off-site sftp account at 10.99.0.2
@@ -39,6 +43,15 @@ the account chrooted): the trial site states host `10.99.0.2` and, for the repos
 prints. A name a role dials that the machine cannot resolve (a hub's public name) is a line in its `/etc/hosts`.
 
 ## What verifies it, and its way out
+
+- Ubuntu: Ubuntu's own cloud image (`cloud-images.ubuntu.com/releases/<number>/release/`), which is what a
+  provider's Ubuntu image is made from, so nothing of it is reshaped but the file `image-manages-hosts.cfg`.
+  The chain starts in Debian's archive: `ubuntu-keyring` (apt checks the signed Release files) holds the
+  key `ubuntu-cloudimage-keyring.gpg`, `gpgv` checks the signature over `SHA256SUMS`, `sha256sum` the file;
+  the image lies at its name only after all three held (`verify_image`, and its test). The seed is a
+  NoCloud ISO labelled `cidata` that bsdtar makes (the root key, the proxy, `eth0` named by the fixed MAC),
+  attached at every start. Ubuntu keeps its own defaults: netplan, systemd-networkd and systemd-resolved,
+  its apt sources and kernel. A BIOS machine: a role that needs EFI variables (`mokutil`) stops here.
 
 - qemu and bsdtar: Debian's archive (`apt-get download`, apt checks the signed Release files),
   unpacked without root. The system: Debian's netinst installer with a preseed; the ISO is

@@ -1,0 +1,11 @@
+version: 2
+ethernets:
+  eth0:
+    match: {macaddress: "$MAC"}
+    set-name: eth0
+    addresses: [10.0.2.15/24]
+    mtu: 1500
+    nameservers: {addresses: [192.0.2.53]}
+    routes:
+      - {to: default, via: 10.0.2.2, mtu: 1500}
+      - {to: 192.0.2.53/32, type: unreachable}

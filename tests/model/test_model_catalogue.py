@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import re
 from pathlib import Path
 
@@ -216,3 +217,15 @@ def test_the_release_pin_is_the_exact_release_quoted(site, copy, new, problem):
     copy.replace("site.yml", 'release: "0.9.0"\n', new)
     with pytest.raises(ModelError, match=re.escape(problem)):
         copy.load()
+
+
+def test_no_two_profiles_order_two_of_their_roles_oppositely():
+    # A tier's order is one for the hosts of the whole site: two profiles that disagree leave a
+    # site holding both kinds of host with no order for it ("no one order fits them all").
+    positions = {name: {row.role: i for i, row in enumerate(rows)}
+                 for name, rows in product_catalogue().profiles.items()}
+    clashes = [(a, b, x, y)
+               for a, b in itertools.combinations(positions, 2)
+               for x, y in itertools.combinations(sorted(positions[a].keys() & positions[b]), 2)
+               if (positions[a][x] < positions[a][y]) != (positions[b][x] < positions[b][y])]
+    assert clashes == []

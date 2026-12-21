@@ -386,13 +386,15 @@ profiles:
       - {role: fundament.workstation.seat_probe, phase: os, os: [ubuntu]}
       - {role: fundament.workstation.gnome_desktop, phase: os, os: [ubuntu],
          after: [fundament.cloud.cloud_node_image], why: "the netplan pin precedes NetworkManager"}
+      # The tools before DCV and the kiosk, as the desktop profile has them: two profiles that
+      # order two roles oppositely leave a site with both kinds of host no order for its tier.
+      - {role: fundament.workstation.developer, phase: service, os: [ubuntu]}
+      - {role: fundament.workstation.workstation_tools, phase: service, os: [ubuntu]}
       - {role: fundament.workstation.dcv_server, phase: service, os: [ubuntu], bind: dcv_server,
          after: [fundament.workstation.gnome_desktop, fundament.linux.host_kit],
          why: "gdm's files and the verifier's interpreter exist first"}
       - {role: fundament.workstation.desktop_kiosk, phase: service, os: [ubuntu],
          after: [fundament.workstation.gnome_desktop], why: "dconf comes with the desktop"}
-      - {role: fundament.workstation.developer, phase: service, os: [ubuntu]}
-      - {role: fundament.workstation.workstation_tools, phase: service, os: [ubuntu]}
   # fundament.workstation: a machine with a seat: the desktop, the GPU, DCV.
   desktop:
     description: "A seat: the seat probe, GNOME and KDE, the NVIDIA driver, workstation tools, DCV
