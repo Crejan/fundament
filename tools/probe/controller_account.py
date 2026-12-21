@@ -16,7 +16,7 @@ It checks (or, behind --create-account, creates) the standard account without an
 mode 0700, `sudo -u <account> -H true`, and shows the Touch ID line for sudo (written only with
 --enable-touch-id-sudo). Then, as the controller account: the release installed from its published
 wheels (install_release.py: the checksum the site pins, nothing built) or, with --trial, the
-commit built from a clone, `git-crypt` and `age` present, the settings directory. It ends by
+commit built from a clone of it, `git-crypt` and `age` present, the settings directory. It ends by
 printing what is left by hand. One log; no secret is asked for here except what sudo and macOS
 ask on the terminal. What runs as the controller gets the system's interpreter and a PATH of
 that account's own bin and the system's, nothing of the caller's.
@@ -52,6 +52,8 @@ TOOLS = ["git", "make", "uv", "git-crypt", "age", "ssh", "ssh-agent", "ssh-add"]
 BREW = {"git-crypt": "git-crypt", "age": "age", "uv": "uv", "make": "make"}
 HAND_DIR = Path(".local/share/fundament/hand")
 PRODUCT_DIR = Path(".local/share/fundament/product")
+BUNDLE = "product.bundle"
+BUNDLE_BRANCH = "trial"
 GUI_STEPS = (
     "System Settings, Users & Groups, Add User...: account type Standard (not Administrator), "
     "Full Name and Account name <controller>, a password you keep; leave Apple Account empty; "
@@ -167,6 +169,34 @@ def touch_id(hand: Hand, a) -> None:
         hand.expect(done.returncode == 0, f"the line is in {pam}")
 
 
+def hand_over_product(hand: Hand, a, scratch: Path) -> str | None:
+    """What the controller account clones for a trial. A directory is the operator's own checkout,
+    often under a home the controller must not enter: the commit goes in a bundle in the scratch
+    directory instead. The product is public, so the bundle holds no secret; it goes with the
+    scratch directory."""
+    repo = a.product_repo
+    if not (a.trial and repo and Path(repo).is_dir()):
+        return repo  # a URL, as before
+    bundle = scratch / BUNDLE
+    if not hand.would(f"hand over commit {a.trial} of {Path(repo).resolve()} as the git bundle "
+                      f"{bundle}, which the controller account clones; it reads nothing under "
+                      "your home"):
+        return str(bundle)
+    hand.expect(hand.run(["git", "-C", repo, "cat-file", "-e", f"{a.trial}^{{commit}}"]).returncode
+                == 0, f"{a.trial} is a commit of {repo}")
+    stage = scratch / "stage.git"
+    # A bare commit hash is no ref a bundle can hold: it is pushed to a branch of a private
+    # repository first, with no hook of the checkout run.
+    for argv in (["git", "init", "-q", "--bare", str(stage)],
+                 ["git", "-C", repo, "push", "-q", "--no-verify", str(stage),
+                  f"{a.trial}:refs/heads/{BUNDLE_BRANCH}"],
+                 ["git", "-C", str(stage), "bundle", "create", str(bundle), BUNDLE_BRANCH]):
+        hand.expect(hand.run(argv).returncode == 0, "the bundle of the product commit")
+    shutil.rmtree(stage)
+    os.chmod(bundle, 0o644)
+    return str(bundle)
+
+
 def controller_half(hand: Hand, a, home: Path) -> str | None:
     """The controller account's half, run by sudo from a copy of these scripts it can read."""
     hand.begin("the controller's half", "the release, git-crypt and age, the settings directory")
@@ -184,9 +214,9 @@ def controller_half(hand: Hand, a, home: Path) -> str | None:
             "--controller", a.controller, "--home", str(home), "--system-path", a.system_path]
     argv += (["--trial", a.trial] if a.trial else
              ["--release", a.release, "--checksum", a.checksum, "--source", a.source])
-    if a.product_repo:
-        local = Path(a.product_repo)
-        argv += ["--product-repo", str(local.resolve()) if local.is_dir() else a.product_repo]
+    source = hand_over_product(hand, a, scratch)
+    if source:
+        argv += ["--product-repo", source]
     if a.dry_run:
         argv.append("--dry-run")
     hand.say("sudo asks for your password here, on the terminal, if it asks at all")
@@ -233,6 +263,9 @@ def without_account(hand: Hand, a) -> None:
     hand.would(f"as {a.controller}: check that {', '.join(TOOLS)} are on the PATH")
     if a.trial:
         source = a.product_repo or "the repository --product-repo names (a run needs that option)"
+        if a.product_repo and Path(a.product_repo).is_dir():
+            source = (f"the git bundle of commit {a.trial} made from "
+                      f"{Path(a.product_repo).resolve()}")
         hand.would(f"as {a.controller}: clone {source} into {home / PRODUCT_DIR}, check out "
                    f"{a.trial}, make install")
     else:
@@ -267,15 +300,6 @@ def installed_commit(hand: Hand, fundament: str) -> str | None:
     return match.group(1) if match else None
 
 
-def read_from(repo: str) -> list[str]:
-    """git refuses to serve a repository that another account owns. This allows it for the one
-    transfer and writes no config; git documents upload-pack as safe on an untrusted directory."""
-    if not Path(repo).is_dir():
-        return []
-    allow = " ".join(f"-c safe.directory={shlex.quote(path)}" for path in (repo, f"{repo}/.git"))
-    return [f"--upload-pack=git {allow} upload-pack"]
-
-
 def release_install(hand: Hand, a, fundament: str) -> None:
     """The published release, unless the tool already says it is that one."""
     line = hand.out([fundament, "--version"]) if Path(fundament).exists() else ""
@@ -298,23 +322,24 @@ def trial_install(hand: Hand, a, home: Path, fundament: str) -> None:
     if not a.product_repo:
         raise Stop("the trial commit is not installed and --product-repo is not given",
                    "run the same command again, adding --product-repo and the URL or path of a "
-                   "product repository this account can read (`git remote get-url origin` in "
-                   "your product checkout prints its URL)")
+                   "product repository: a URL this account can read (`git remote get-url "
+                   "origin` in your product checkout prints it) or the path of your own "
+                   "checkout, which is handed over as a bundle")
     checkout = home / PRODUCT_DIR
     if hand.would(f"clone or fetch {a.product_repo} into {checkout}, check out {a.trial}, "
                   "make install"):
         if (checkout / ".git").is_dir():
-            origin = hand.out(["git", "-C", str(checkout), "remote", "get-url", "origin"])
-            hand.expect(hand.run(["git", "-C", str(checkout), "fetch", *read_from(origin),
-                                  "origin"]).returncode == 0, "git fetch")
+            # From the source this run names: the origin of an earlier run may be a bundle
+            # that is gone with its scratch directory.
+            hand.expect(hand.run(["git", "-C", str(checkout), "fetch", "--tags", a.product_repo,
+                                  "+refs/heads/*:refs/remotes/origin/*"]).returncode == 0,
+                        "git fetch")
         else:
             checkout.parent.mkdir(parents=True, exist_ok=True)
-            # --no-local: no hard link to a file the other account owns and can change.
-            clone = ["git", "clone", "--no-local", *read_from(a.product_repo), a.product_repo,
-                     str(checkout)]
+            clone = ["git", "clone", a.product_repo, str(checkout)]
             hand.expect(hand.run(clone).returncode == 0, "git clone of the product",
-                        hint="the account needs read access to the repository: a path or a "
-                        "URL it can read")
+                        hint="the account needs read access to the repository: a URL it can "
+                        "read")
         hand.expect(hand.run(["git", "-C", str(checkout), "checkout", "--detach",
                               a.trial]).returncode == 0, f"checkout of {a.trial}")
         hand.expect(not hand.out(["git", "-C", str(checkout), "status", "--porcelain"]),
@@ -393,8 +418,9 @@ def main() -> int:
                         "release's SHA256SUMS")
     parser.add_argument("--source", help="the site's release_source, the address a release tag's "
                         "files are under")
-    parser.add_argument("--product-repo", help="for --trial: a URL or path the controller "
-                        "account can clone")
+    parser.add_argument("--product-repo", help="for --trial: a URL the controller account "
+                        "can clone, or the path of a local checkout, handed over to it as a git "
+                        "bundle of the commit (it reads nothing under your home)")
     parser.add_argument("--create-account", action="store_true",
                         help="make the account with sysadminctl where it does not exist")
     parser.add_argument("--enable-touch-id-sudo", action="store_true",

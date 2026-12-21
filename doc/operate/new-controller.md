@@ -64,7 +64,10 @@ python3 tools/probe/controller_account.py --controller <controller> --release <r
 
 A trial run of a state that is no release builds it instead, from a clone of the product:
 `--trial <commit> --product-repo <url or path of the product's repository>` in place of the three
-release options.
+release options. A path is your own checkout, which sits in a home the controller account cannot
+enter: the script hands the commit over as a git bundle in its scratch directory (public product,
+no secret, removed with the directory) and the controller account clones from that; a URL it
+clones as it is.
 
 `--dry-run` checks everything and says what it would change (`would: ...`); where the account does
 not exist yet it says how it would be made, names the later steps it cannot check without it, and

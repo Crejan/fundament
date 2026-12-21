@@ -132,6 +132,18 @@ def test_the_account_is_set_up_and_the_log_ends_in_a_result(mac):
     assert removed and not Path(removed[0].split()[-1]).exists()  # the readable copy is gone
 
 
+def test_a_trial_installs_while_the_operators_home_is_closed_to_the_controller(mac):
+    """The controller half is given a source outside the caller's checkout, which may sit in a
+    home it cannot enter; the commit it installs is the trial's."""
+    repo, commit = product_repo(mac)
+    assert mac.run(ACCOUNT, *account_args(mac))[0] == 0, mac.last_log()
+    ran = [c for c in (mac.state / "sudo-calls").read_text().splitlines() if "-u ctl" in c]
+    given = next(c.split("--product-repo ")[1].split()[0] for c in ran if "--product-repo" in c)
+    assert repo not in Path(given).parents and Path(given) != repo
+    assert f"git clone {given} " in mac.last_log()
+    assert commit in (mac.uv_bin / "fundament").read_text()
+
+
 def test_a_second_run_finds_the_release_installed(mac):
     args = account_args(mac)
     assert mac.run(ACCOUNT, *args)[0] == 0
@@ -145,7 +157,7 @@ def test_a_dry_run_changes_nothing(mac):
     log = mac.last_log()
     assert code == 0, log
     assert last_line(log) == "RESULT: PASS"
-    assert "would:" in log
+    assert "would:" in log and "would: hand over commit" in log
     assert stat.S_IMODE(mac.home.stat().st_mode) == 0o755
     assert not (mac.uv_bin / "fundament").exists()
     assert not (mac.home / ".local").exists()
