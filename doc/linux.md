@@ -103,6 +103,13 @@ Traps:
   `base_hosts_loopback` false (`hypervisor`) the address is the model's: a cluster
   node's name on a loopback line breaks the cluster stack's lookup. No address
   derives: a `Refusal`, never a fallback to `127.0.1.1`.
+- Where cloud-init is on the host, base places `/etc/cloud/cloud.cfg.d/zz-fundament-names.cfg`
+  (`preserve_hostname: true`, `manage_etc_hosts: false`) before it writes the name, so a boot
+  does not put the provider's metadata name back. cloud-init merges `cloud.cfg`, then that
+  directory in the order of the names, then the instance's user-data and vendor-data over all of
+  it: the file has the last name, and a file of the image that sorts after it or an instance
+  setting that still manages the name is reported as a `WARNING:` naming the files (the module
+  `cloud_init_names` reads cloud-init's own merge), never edited. A dry run does not read it.
 - An LXC guest's name is its node's: `pct` rewrites `/etc/hostname` and its
   section of `/etc/hosts` from the guest's config at every start (`base_fqdn` and that
   hostname: a realm member's or directory server's realm name, else the FQDN), so with

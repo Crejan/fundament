@@ -194,30 +194,3 @@
     monitored_job_kit_prefix: "{{ backup_kit_prefix }}"
     monitored_job_textfile_dir: "{{ backup_metrics_dir }}"
   when: backup_jobs | length > 0
-
-# An initialised instance whose repository holds nothing yet: back up now, or hours exist in
-# which a reprovision legitimately bootstraps empty over data still good elsewhere.
-- name: Seed an empty repository
-  ansible.builtin.include_tasks: seed.yml
-  loop: "{{ backup_reprovisioned.results | default([]) }}"
-  loop_control:
-    loop_var: backup_seed
-    label: "{{ backup_seed.item }}"
-  vars:
-    backup_seed_entry: "{{ backup_seed.item }}"
-  when:
-    - backup_writer
-    - "'seed' in (backup_seed.stdout | default(''))"
-
-# A reader (backup_writer false) seeds nothing: preserve reports `seed` false for it.
-- name: Seed an empty repository of preserve's
-  ansible.builtin.include_tasks: seed.yml
-  loop: "{{ backup_preserve_reprovisioned.results }}"
-  loop_control:
-    loop_var: backup_seed
-    label: "{{ backup_seed.item.key }}"
-  vars:
-    backup_seed_entry: "{{ backup_seed.item.key }}"
-  when:
-    - backup_seed is not skipped
-    - (backup_seed.stdout | from_json).dumps | selectattr('seed') | list | length > 0

@@ -36,6 +36,74 @@
       realm: {reenrol: true} to unenrol and join under the model's name
   when: *base_rename_when
 
+# cloud-init renames the host from the provider's metadata and rewrites /etc/hosts at a boot
+# where it is told to, so the model's name would hold only until the next one. It merges cloud.cfg,
+# then the files of cloud.cfg.d in the order of their names (a later one wins, `*.cfg` only), then
+# the instance's cloud-config (user-data, vendor-data), which wins over all of it. The product's
+# file therefore takes the last name of the directory and is placed before the names are written;
+# a file of the image or an instance setting that still wins is reported, never edited.
+- name: Look for cloud-init's configuration directory
+  ansible.builtin.stat:
+    path: /etc/cloud/cloud.cfg.d
+  register: base_cloud_dir
+  when: not base_names_by_node
+
+- name: Keep cloud-init from renaming the host and managing /etc/hosts
+  ansible.builtin.copy:
+    src: cloud-init-names.cfg
+    dest: "/etc/cloud/cloud.cfg.d/{{ base_cloud_names_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when:
+    - not base_names_by_node
+    - base_cloud_dir.stat.exists
+
+# A file of the earlier release of this role, under its former name.
+- name: Remove the file the product placed under its former name
+  ansible.builtin.file:
+    path: /etc/cloud/cloud.cfg.d/99-fundament-names.cfg
+    state: absent
+  when:
+    - not base_names_by_node
+    - base_cloud_dir.stat.exists
+
+# What the next boot reads, by cloud-init's own code. A dry run has not placed the file yet and
+# would read the host without it.
+- name: Read what cloud-init's merged configuration makes of the name and the hosts file
+  fundament.linux.cloud_init_names:
+  register: base_cloud_effective
+  when:
+    - not ansible_check_mode
+    - not base_names_by_node
+    - base_cloud_dir.stat.exists
+
+- name: Name the files of the directory that sort after the product's
+  ansible.builtin.find:
+    paths: /etc/cloud/cloud.cfg.d
+    patterns: '*.cfg'
+  register: base_cloud_files
+  when:
+    - base_cloud_effective is not skipped
+    - not (base_cloud_effective.keeps_hostname | bool) or (base_cloud_effective.manages_hosts | bool)
+
+- name: Report a cloud-init configuration that still manages the name
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: cloud-init's merged configuration would {{ 'rewrite /etc/hosts' if
+      base_cloud_effective.manages_hosts else 'rename the host' }} at the next boot, although
+      /etc/cloud/cloud.cfg.d/{{ base_cloud_names_file }} forbids it: a file of the directory that
+      sorts after it, or the instance's user-data or vendor-data, sets it. Until the next converge
+      the host then has the provider's name. Files that sort after it: {{
+      base_cloud_later | join(', ') | default('none', true) }}
+  vars:
+    base_cloud_later: >-
+      {{ base_cloud_files.files | map(attribute='path') | map('basename')
+         | select('gt', base_cloud_names_file) | list }}
+  when:
+    - base_cloud_effective is not skipped
+    - not (base_cloud_effective.keeps_hostname | bool) or (base_cloud_effective.manages_hosts | bool)
+
 # The file directly, never hostnamectl: it hangs for 25 s where systemd-hostnamed is
 # masked (baseline trap 5). Not on a class whose node name is the short installer name
 # (trap 6), and not without an FQDN.
@@ -129,13 +197,23 @@
     mode: "0644"
   when: ansible_facts['os_family'] == 'Debian'
 
+# The file is the product's whole (any other line of an installer goes), but a value already equal
+# is no change: cloud-init may write the file again (its locale module runs at the first boot of
+# every new instance) without the header line, and the header alone is no reason to report one.
+- name: Read the locale file
+  ansible.builtin.slurp:
+    src: "{{ base_locale_dest }}"
+  register: base_locale_current
+  failed_when: false
+
 - name: Write the locale
   ansible.builtin.template:
     src: locale.j2
-    dest: >-
-      {{ base_locale_file_debian_13
-         if ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_major_version'] | int >= 13
-         else base_locale_file[ansible_facts['os_family']] }}
+    dest: "{{ base_locale_dest }}"
     owner: root
     group: root
     mode: "0644"
+  when: >-
+    base_locale_current.content is not defined
+    or (base_locale_current.content | b64decode).splitlines()
+       | map('trim') | reject('match', '^(#.*)?$') | list != ['LANG=' ~ base_locale]

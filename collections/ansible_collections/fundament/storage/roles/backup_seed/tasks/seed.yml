@@ -9,21 +9,21 @@
     argv: [/usr/local/sbin/fundament-backup, snapshots, "{{ backup_seed_entry }}"]
   register: backup_seed_kit_listed
   changed_when: false
-  when: backup_seed_entry not in backup_preserve
+  when: backup_seed_entry not in backup_seed_preserve
 
 - name: List preserve's repository after the seed
   ansible.builtin.command:
     argv:
       - /usr/local/bin/preserve
       - snapshots
-      - "{{ backup_preserve[backup_seed_entry].target[0].name }}"
+      - "{{ backup_seed_preserve[backup_seed_entry] }}"
       - --config
       - "/etc/fundament/backup/{{ backup_seed_entry }}.toml"
       - --lock-wait
-      - "{{ backup_read_lock_wait }}"
+      - "{{ backup_seed_read_lock_wait }}"
   register: backup_seed_preserve_listed
   changed_when: false
-  when: backup_seed_entry in backup_preserve
+  when: backup_seed_entry in backup_seed_preserve
 
 # Either prints a line per snapshot and nothing for an empty repository.
 - name: Prove the seed landed

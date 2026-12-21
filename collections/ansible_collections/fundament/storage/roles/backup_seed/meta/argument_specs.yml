@@ -1,0 +1,27 @@
+---
+argument_specs:
+  main:
+    short_description: The first backup of an entry whose repository holds nothing yet
+    description:
+    - Asks each entry of a service whether its repository holds nothing of it (the program's own
+      verb C(reprovision), which changes nothing once backup has run) and starts the entry's unit
+      once where it does, then proves a snapshot exists. Runs after the roles of the services whose
+      dumps it reads.
+    options:
+      backup_seed_reprovision:
+        type: list
+        elements: str
+        required: true
+        description: Entries of a service the kit runs. Bound.
+      backup_seed_preserve:
+        type: dict
+        required: true
+        description: Entry on engine preserve to the name of its repository. Bound.
+      backup_seed_writer:
+        type: bool
+        required: true
+        description: Whether the host writes the repositories of the kit's entries (backup_writer). Bound.
+      backup_seed_read_lock_wait:
+        type: int
+        required: true
+        description: Seconds preserve waits for a repository's lock (backups.yml read_lock_wait). Bound.

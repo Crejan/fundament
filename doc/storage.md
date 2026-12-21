@@ -21,6 +21,7 @@ site's file server is a container, another's the pool host.
 | `nfs_tls` | `nfs_tls` (the host serves or mounts an `xprtsec` share), `storage`, before both, after `host_tls` | [nfs_tls](#nfs_tls) |
 | `restore_host` | `cold_restore` (the host an entry names as its cold-restore host), `storage` | [Cold restore](#cold-restore) |
 | `backup` | `backups` (an entry names the host, or it states a `snapshot_root`), `storage` | [backup](#backup) |
+| `backup_seed` | `backups`, `observe`, after the service roles whose dumps it reads | [backup](#backup) |
 | `nfs_scratch` | `nfs_scratch` (the pool's host of a scratch dataset, or its share's server), `service` | [nfs_scratch](#nfs_scratch) |
 | `homes` | `homes` (the pool's host of a home dataset, or its share's server), `service`, before the containers | [homes](#homes) |
 | `pack` | no row: run by the playbook `pack_part.yml` alone | [pack](#pack) |
@@ -244,6 +245,14 @@ kit's service entries, sets up sanoid and the status collector for ZFS sources, 
 with a `telemetry_command`, sweeps what no entry accounts for, and hands the jobs to
 `fundament.linux.monitored_job`. The units are in `operations.monitored_units`, so the failed-unit
 alert sees them.
+
+An entry whose repository holds nothing of it gets its first backup from the role `backup_seed`, not
+from `backup`: it runs in phase `observe`, after every role of the service phase, because the dump of a
+service entry runs the service. `backup` stays before them, so that a fresh service restores first;
+it makes the repository and the guard, and a converge that stopped before the service was installed
+leaves both behind. `backup_seed` asks the entry again with `fundament-backup reprovision` (or
+`preserve reprovision`), which prints `seed` for an initialised instance on an empty repository and changes
+nothing, so a first converge seeds, and so does a rerun after a stop. A dry run asks nothing.
 
 A host has only what its entries need. restic is for an entry of the kit's restic engine:
 zfs_send and preserve run without it, and where none is left the role removes

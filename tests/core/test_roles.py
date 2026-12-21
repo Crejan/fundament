@@ -127,13 +127,12 @@ def test_the_enterprise_source_is_off_before_anything_refreshes_the_lists():
 def test_a_boot_never_takes_the_nodes_hosts_line_back():
     """The hub's first converge: cloud-init rewrites /etc/hosts at the Proxmox kernel's reboot
     when anything of the host still tells it to, and pve-cluster then never starts. So the
-    effective setting is read and refused before the reboot (after the file that keeps cloud-init
-    off, which takes the last name of the directory), and the node's name is judged again after
-    the reboot and before the first Proxmox package."""
+    effective setting is read and refused before the reboot (the file that keeps cloud-init off,
+    which takes the last name of the directory, is base's), and the node's name is judged again
+    after the reboot and before the first Proxmox package."""
     role = PRODUCT / "virt/roles/proxmox_install"
     tasks = yaml.safe_load((role / "tasks/main.yml").read_text())
     names = [t.get("name") for t in tasks]
-    place = names.index("Keep cloud-init from renaming the host and managing /etc/hosts")
     effective = names.index(
         "Read what cloud-init's merged configuration makes of the name and the hosts file")
     refuse = names.index(
@@ -141,7 +140,7 @@ def test_a_boot_never_takes_the_nodes_hosts_line_back():
     reboot = names.index("Reboot into the Proxmox kernel")
     again = names.index("Refuse a node name the reboot left resolving to no address but loopback")
     install = names.index("Install Proxmox VE")
-    assert place < effective < refuse < reboot < again < install
+    assert effective < refuse < reboot < again < install
     assert tasks[again]["ansible.builtin.include_tasks"] == "node_name.yml"
     assert "ansible_check_mode" not in str(tasks[again].get("when", ""))
     # The file's name sorts after what an image ships (digits and letters before z), and the
@@ -149,6 +148,8 @@ def test_a_boot_never_takes_the_nodes_hosts_line_back():
     file = yaml.safe_load((role / "vars/main.yml").read_text())["proxmox_install_cloud_names_file"]
     assert file > "99-" and file > "datacenter.cfg" and file.endswith(".cfg")
     assert "proxmox_install_cloud_names_file" in tasks[refuse]["vars"]["later"]
+    base = yaml.safe_load((PRODUCT / "linux/roles/base/vars/main.yml").read_text())
+    assert base["base_cloud_names_file"] == file
 
 
 def test_the_skeleton_of_etc_pve_is_made_wherever_it_is_missing():

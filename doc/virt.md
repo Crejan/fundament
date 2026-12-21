@@ -53,8 +53,7 @@ this role is in phase `identity`, the first after `access`, so no Proxmox packag
 8006, `spiceproxy`, `rpcbind`), exists while the host's input policy is still ACCEPT. The role reads
 the policy as well and refuses to install while it is not DROP, for IPv6 too where the host has a
 global address (the hub firewall drops IPv6 as it does IPv4). It reads it again after the reboot, directly before `proxmox-ve`: the
-rules of the new boot come from the file the firewall role saved, and a host that came back without them stops there. A
-file in `/etc/cloud/cloud.cfg.d`, named to sort last there, tells cloud-init to leave the hostname and `/etc/hosts` to the
+rules of the new boot come from the file the firewall role saved, and a host that came back without them stops there. The file in `/etc/cloud/cloud.cfg.d` that base places (`doc/linux.md#base`), named to sort last there, tells cloud-init to leave the hostname and `/etc/hosts` to the
 product. cloud-init merges that directory in the order of the names and the instance's own cloud-config (user-data,
 vendor-data) over it, so the role reads what cloud-init's own merge makes of the two settings before the reboot and refuses,
 naming the files that sort after its own, where one still manages the name; a file of the image is never edited or deleted.

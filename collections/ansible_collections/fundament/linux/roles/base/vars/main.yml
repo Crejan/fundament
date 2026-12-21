@@ -74,3 +74,12 @@ base_locale_file_debian_13: /etc/locale.conf
 base_sleep_targets: [sleep.target, suspend.target, hibernate.target, hybrid-sleep.target]
 # The address of the loopback hosts line (Debian's convention for a host's own names).
 base_loopback_address: 127.0.1.1
+# The last name of cloud.cfg.d, which cloud-init merges in the order of the names: a file of the
+# image that sorts after it wins, and base reports that by name.
+base_cloud_names_file: zz-fundament-names.cfg
+# Where the locale lives: Debian 13 and the later releases have /etc/default/locale beside the
+# family's own file.
+base_locale_dest: >-
+  {{ base_locale_file_debian_13
+     if ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_major_version'] | int >= 13
+     else base_locale_file[ansible_facts['os_family']] }}

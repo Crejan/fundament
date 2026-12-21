@@ -75,6 +75,32 @@ writes the word nowhere changes nothing.
 | operator, with `fundament converge --check` first | a line `switch to preserve: the real run stops <units>` per host that still has the kit's units of such an entry; the real run moves the kit's ledger of each entry to `/var/lib/fundament/kit-ledgers/` and its freshness series are absent until preserve's first run |
 | operator, after the switch | `BackupCheckCompleted` is announced for these entries too: preserve writes `fundament_backup_check_<entry>.prom` |
 
+### A cloud VM keeps the name its model states across a boot
+
+On a host that has cloud-init (a rented VM), `base` places `/etc/cloud/cloud.cfg.d/zz-fundament-names.cfg`
+(`preserve_hostname: true`, `manage_etc_hosts: false`) before it writes the host's name and hosts
+line, as it did for a Proxmox node only (`proxmox_install` no longer places it; the module reading
+cloud-init's merged configuration is now `fundament.linux.cloud_init_names`). A boot no longer puts
+the provider's metadata name back into `/etc/hosts` until the next converge. A provider's name is not
+kept. Where a file of the image that sorts after it, or the instance's user-data or vendor-data, still
+manages the name, the converge prints a `WARNING:` naming the files; only the VM's order can change
+user-data. Nothing is required of a site otherwise.
+
+### The locale task reports a change only where the value changes
+
+`base` writes the locale file as before but not again where its `LANG` line already equals the
+model's: a file cloud-init rewrote without the product's header line is no change any more. Nothing
+is required of a site.
+
+### The first backup of a service entry runs after its service
+
+The seed backup of an entry whose repository holds nothing (the first backup, so that a reprovision
+never bootstraps empty over data still good elsewhere) moved from `fundament.storage.backup` to the new
+role `fundament.storage.backup_seed`, in phase `observe` after the service phase, because the dump
+reads the service. A converge that stopped before the service was installed (a chat server's installer,
+say) no longer makes every later converge stop at `Run the backup unit once now`; a first converge
+seeds too, where it did not before. Nothing is required of a site.
+
 ### The host kit has no `tasks/restart_stale.yml`
 
 The task file `fundament.linux.host_kit` offered a consumer (`tasks_from: restart_stale`, with

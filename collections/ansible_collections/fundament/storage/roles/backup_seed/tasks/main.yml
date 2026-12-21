@@ -1,0 +1,61 @@
+---
+# An entry whose repository holds nothing of it gets its first backup now. It runs after the role of
+# the service its dump reads (profile table: phase observe, after the service phase), because the
+# dump needs that service: backup, which runs before it, makes the repository and the guard so
+# that a fresh service restores first, and a converge that stopped before the service was installed
+# left them behind. The question is asked again here, by the program's own verb, which prints
+# `seed` for an initialised instance on an empty repository and changes nothing at this point.
+# A dry run asks nothing: the verb has no dry run, and the units may not exist yet.
+- name: Ask the kit's entries whether their repository holds nothing yet
+  ansible.builtin.command:
+    argv: [/usr/local/sbin/fundament-backup, reprovision, "{{ item }}"]
+  loop: "{{ backup_seed_reprovision }}"
+  register: backup_seed_kit_asked
+  changed_when: false
+  when:
+    - backup_seed_writer
+    - not ansible_check_mode
+
+- name: Seed an empty repository
+  ansible.builtin.include_tasks: seed.yml
+  loop: "{{ backup_seed_kit_asked.results | default([]) }}"
+  loop_control:
+    loop_var: backup_seed_asked
+    label: "{{ backup_seed_asked.item }}"
+  vars:
+    backup_seed_entry: "{{ backup_seed_asked.item }}"
+  when:
+    - backup_seed_asked is not skipped
+    - "'seed' in (backup_seed_asked.stdout | default(''))"
+
+# A reader (backup_seed_writer false) is told `seed` false by preserve.
+- name: Ask preserve's repositories whether they hold nothing yet
+  ansible.builtin.command:
+    argv:
+      - /usr/local/bin/preserve
+      - reprovision
+      - "{{ item.value }}"
+      - --config
+      - "/etc/fundament/backup/{{ item.key }}.toml"
+      - --lock-wait
+      - "{{ backup_seed_read_lock_wait }}"
+      - --format
+      - json
+  loop: "{{ backup_seed_preserve | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: backup_seed_preserve_asked
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Seed an empty repository of preserve's
+  ansible.builtin.include_tasks: seed.yml
+  loop: "{{ backup_seed_preserve_asked.results | default([]) }}"
+  loop_control:
+    loop_var: backup_seed_asked
+    label: "{{ backup_seed_asked.item.key }}"
+  vars:
+    backup_seed_entry: "{{ backup_seed_asked.item.key }}"
+  when:
+    - backup_seed_asked is not skipped
+    - (backup_seed_asked.stdout | from_json).dumps | selectattr('seed') | list | length > 0

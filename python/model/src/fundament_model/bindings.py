@@ -2761,6 +2761,22 @@ def bind_backup(site: Site, host: str) -> dict[str, Any]:
     }
 
 
+def bind_backup_seed(site: Site, host: str) -> dict[str, Any]:
+    """The entries of services the host's seed asks, as the backup role gets them."""
+    require_host(site, host)
+    entries = backups_on(site, host)
+    return {
+        "backup_seed_reprovision": sorted(e.name for e in entries if e.source[0] == "service"
+                                          and not backup_plan.is_preserve(e)),
+        "backup_seed_preserve": {e.name: site.backups.repositories[e.target[1]].name
+                                 for e in entries if backup_plan.is_preserve(e)},
+        "backup_seed_writer": bool(_level_value(
+            site, host, f"{ROLES_STORAGE}.backup.backup_writer")),
+        "backup_seed_read_lock_wait": backup_plan.seconds(
+            backup_plan.defaults_of(site)["read_lock_wait"], "backups.yml read_lock_wait"),
+    }
+
+
 def bind_restore_host(site: Site, host: str) -> dict[str, Any]:
     """The settings file, the jobs and the secrets of the repositories the host proves without
     owning them: its own copies of the key, the password and the pinned host keys."""

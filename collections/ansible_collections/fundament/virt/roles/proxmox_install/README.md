@@ -15,12 +15,12 @@ Traps:
   node's name, the name resolves to loopback only (in a dry run: the address base writes for it, the model's, is loopback or none), Secure Boot on, cloud-init's merged configuration managing the name or `/etc/hosts` (see below), Incus
   installed, the IPv4 input policy not DROP (IPv6 too where the host has a global address: the hub firewall sets
   that policy as well), the default route's interface not configured by systemd-networkd.
-- A file in `/etc/cloud/cloud.cfg.d` (`preserve_hostname`, `manage_etc_hosts: false`) keeps cloud-init from
+- The file base places in `/etc/cloud/cloud.cfg.d` (`preserve_hostname`, `manage_etc_hosts: false`) keeps cloud-init from
   renaming the host or rewriting `/etc/hosts` at the reboot. cloud-init merges `cloud.cfg`, then that directory in
   the order of the names (a later file wins, `*.cfg` only), then the instance's cloud-config (user-data,
   vendor-data), which wins over all of it. So the file has the last name (`zz-`), a provider's image may ship
   a file that sorts after any name, and the role reads cloud-init's own merge before the reboot
-  (the module `fundament.virt.cloud_init_names`, over the distribution's `cloudinit` module) and refuses with the files that sort after
+  (the module `fundament.linux.cloud_init_names`, over the distribution's `cloudinit` module) and refuses with the files that sort after
   its own; what only the VM's order can change (user-data) is refused the same way. A file of the image is never
   edited or deleted. A dry run has not placed the file and does not read the merge.
 - The node's name is judged twice: before the first change, and again after the reboot, before `proxmox-ve`. A

@@ -75,31 +75,15 @@
       the kernel fails with "bad shim signature". Order the VM with it off
 
 # cloud-init renames the host and rewrites /etc/hosts at a boot where it is told to, and the
-# reboot below is such a boot: the node's name and its hosts line would be gone after it.
-# cloud-init merges cloud.cfg, then the files of cloud.cfg.d in the order of their names (a later
-# file wins), then the instance's cloud-config (user-data, vendor-data), which wins over all of
-# them. The product's file therefore takes the last name of the directory, and the effective
-# value is read from cloud-init's own merge before the reboot: a file of the image that still
-# wins (it sorts after ours) or an instance setting is refused by name, never edited or deleted.
+# reboot below is such a boot: the node's name and its hosts line would be gone after it. base
+# placed the file that keeps it off (it takes the last name of cloud.cfg.d, which cloud-init merges
+# in the order of the names, the instance's cloud-config over all of it); here the effective value
+# is read from cloud-init's own merge before the reboot: a file of the image that still wins (it
+# sorts after ours) or an instance setting is refused by name, never edited or deleted.
 - name: Look for the cloud-init configuration directory
   ansible.builtin.stat:
     path: /etc/cloud/cloud.cfg.d
   register: _proxmox_install_cloud_dir
-
-- name: Keep cloud-init from renaming the host and managing /etc/hosts
-  ansible.builtin.copy:
-    src: cloud-init-names.cfg
-    dest: "/etc/cloud/cloud.cfg.d/{{ proxmox_install_cloud_names_file }}"
-    owner: root
-    group: root
-    mode: "0644"
-  when: _proxmox_install_cloud_dir.stat.exists
-
-- name: Remove the file this role placed under its former name
-  ansible.builtin.file:
-    path: /etc/cloud/cloud.cfg.d/99-fundament-names.cfg
-    state: absent
-  when: _proxmox_install_cloud_dir.stat.exists
 
 - name: Look for an instance setting that manages /etc/hosts or the hostname
   ansible.builtin.command:
@@ -124,7 +108,7 @@
 # What the next boot reads, by cloud-init's own code. A dry run has not placed the file yet and
 # would read the host without it.
 - name: Read what cloud-init's merged configuration makes of the name and the hosts file
-  fundament.virt.cloud_init_names:
+  fundament.linux.cloud_init_names:
   register: _proxmox_install_cloud_effective
   when:
     - not ansible_check_mode

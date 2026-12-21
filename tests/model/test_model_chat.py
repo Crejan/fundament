@@ -92,6 +92,23 @@ def test_the_writer_of_a_bot_converges_before_its_readers(chatting):
     assert roles.index("fundament.edge.zulip") < roles.index("fundament.observability.alertmanager")
 
 
+def test_a_converge_that_stopped_before_a_service_was_installed_runs_again_to_the_end(chatting):
+    """backup restores a fresh service first, so it runs before the service's role and leaves the
+    repository and the guard behind; a seed that runs there, on a rerun after a stop, fails on a
+    dump the service does not answer. So the seed runs after the role of the service it reads."""
+    services = chatting.data("services.yml")
+    services["chat"]["backup"] = "chat-state"
+    chatting.write("services.yml", services)
+    backups = chatting.data("backups.yml")
+    backups["entries"]["chat-state"] = {
+        "host": "jump", "source": {"service": "chat"}, "target": {"restic": "offsite"},
+        "schedule": "daily", "timeout": "8h", "stale_after": "2d"}
+    chatting.write("backups.yml", backups)
+    roles = [e.role for e in role_list(chatting.load(), "jump")]
+    assert (roles.index("fundament.storage.backup") < roles.index("fundament.edge.zulip")
+            < roles.index("fundament.storage.backup_seed"))
+
+
 @pytest.mark.parametrize("server", ["chat.example.net", "none"])
 def test_a_bot_of_a_chat_server_the_site_does_not_run_is_the_operators_import(chatting, server):
     ops = chatting.data("observability.yml")

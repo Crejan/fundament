@@ -19,8 +19,9 @@ proxmox_install_kernel_suffix: -pve
 # images of the stock and the cloud flavour. Never the running one.
 proxmox_install_debian_kernel_pattern: '^linux-image-((cloud-)?amd64|[0-9][0-9.]*[+]deb[0-9]+-(cloud-)?amd64)$'
 proxmox_install_removed: [os-prober]
-# The last name of cloud.cfg.d, which cloud-init merges in the order of the names: a file of the
-# image that sorts after it wins, and the role refuses that by name.
+# The file base places (its base_cloud_names_file): the last name of cloud.cfg.d, which cloud-init
+# merges in the order of the names. A file of the image that sorts after it wins, and the role
+# refuses that by name.
 proxmox_install_cloud_names_file: zz-fundament-names.cfg
 # The units a boot with an unresolvable node name leaves failed, pve-cluster first.
 proxmox_install_units: [pve-cluster, pve-firewall, pve-ha-crm, pve-ha-lrm, pvescheduler, pvestatd]

@@ -231,6 +231,13 @@ profiles:
       - {role: fundament.storage.backup, phase: storage, when: backups, os: [debian, ubuntu],
          bind: backup, after: [fundament.linux.host_kit, fundament.storage.zfs_pool],
          why: "the program is a kit entry point and the pool key file must exist"}
+      # After the service phase, whose roles install the services the dumps read: a seed before
+      # them fails on a service not yet there, on the first converge and on every one after a
+      # stop. backup stays before them so that a fresh service restores first.
+      - {role: fundament.storage.backup_seed, phase: observe, when: backups, os: [debian, ubuntu],
+         bind: backup_seed,
+         after: [fundament.storage.backup, fundament.edge.zulip, fundament.identity.keycloak],
+         why: "the first backup runs the dump of a service the service phase installs"}
       # A host that owns no entry of the repository: the disaster case, from the store alone.
       - {role: fundament.storage.restore_host, phase: storage, when: cold_restore,
          os: [debian, ubuntu], bind: restore_host, after: [fundament.linux.host_kit],

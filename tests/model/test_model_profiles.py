@@ -105,6 +105,7 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         RoleEntry("fundament.virt.proxmox_vm", "service", ()),
         RoleEntry("fundament.virt.proxmox_backup_job", "service", ()),  # its weekly dump
         RoleEntry("fundament.linux.monitored_job", "observe", ()),  # its snapshot job
+        RoleEntry("fundament.storage.backup_seed", "observe", ()),  # after every service role
         RoleEntry("fundament.network.lldp", "observe", ()),
         RoleEntry("example.site.site_diag", "observe", ()),  # after the PSU exporter, by phase
         RoleEntry("fundament.linux.unattended_updates", "harden", ()),

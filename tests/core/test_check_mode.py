@@ -140,8 +140,8 @@ EXEMPT: dict[tuple[str, str], str] = {
         "only units found on the host, and never in check mode",
     ("storage.backup", "Stop the runs no entry accounts for"):
         "only services found on the host",
-    ("storage.backup", "Run the backup unit once now"):
-        "only after a reprovision ran, never in check mode",
+    ("storage.backup_seed", "Run the backup unit once now"):
+        "only after a reprovision asked and printed seed, never in check mode",
     ("storage.nfs_client", "Resolve the server of {{ nfs_client_item.key }}"):
         "getent ships with the C library",
     ("virt.proxmox_cluster", "Run the HA services where the cluster declares HA"):
