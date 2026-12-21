@@ -202,7 +202,8 @@ product has one, which is the automation key's alone
 ([../linux.md#rotating-the-automation-key](../linux.md#rotating-the-automation-key));
 for any other pinned slot it says the product has none.
 A pointer shares the attribute with its owner like every other slot
-field. `rm` and a create-only `put` stay open, so a procedure goes
+field. A read through a pointing ref (the lookup, `secret_file`, `site_params`) is
+served from the owner's value; a write (`put`, `init`) names the owner. `rm` and a create-only `put` stay open, so a procedure goes
 through them; without its first step they are the same lockout, which
 the message says.
 
