@@ -84,6 +84,7 @@ class LookupModule(LookupBase):
         out = []
         for ref in terms:
             try:
+                ref = store.owner(ref)
                 if exists:
                     out.append(store.exists(ref))
                     continue

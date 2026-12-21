@@ -24,7 +24,11 @@ def collections():
 def store(tmp_path, monkeypatch):
     from ansible_collections.fundament.core.plugins.plugin_utils import secret_store
 
-    s = build_store(tmp_path / "site")
+    # A slot a `shared_slots` points elsewhere has no value of its own: a pointing ref beside
+    # each of two owners.
+    s = build_store(tmp_path / "site", shared={"host/h1/licence-key": "site/licence",
+                                                "host/h1/admin-password":
+                                                    "service/idp/admin-password"})
     monkeypatch.setattr(secret_store, "open_store", lambda directory, public_root=None, **kw: s)
     # The fake store's refs belong to no model host; the host scope is tested on the real
     # fixture site in test_projection_trust.py.
@@ -189,6 +193,23 @@ def test_secret_file_sends_bytes_only_when_absent(store, monkeypatch, tmp_path):
     assert result["changed"] is False
     assert [a["step"] for _m, a in again.calls] == ["digest", "keep"]
     assert all(a.get("content") is None for _m, a in again.calls)
+
+
+def test_a_ref_that_points_at_a_shared_slot_reads_the_value_of_its_owner(
+        store, lookup, monkeypatch, tmp_path):
+    store.put("site/licence", b"KEY-BYTES", "blob")
+    store.put("service/idp/admin-password", b"t0k")
+    assert lookup.run(["host/h1/admin-password"], VARS, kind="text") == ["t0k"]
+    assert lookup.run(["host/h1/admin-password"], VARS, exists=True) == [True]
+    for check_mode in (True, False):
+        dest = tmp_path / f"licence-{check_mode}"
+        plugin = action("secret_file", {"ref": "host/h1/licence-key", "dest": str(dest)},
+                        check_mode=check_mode)
+        run_modules(plugin, monkeypatch)
+        result = plugin.run(task_vars=VARS)
+        assert result["changed"] and not result.get("failed"), result
+        assert dest.exists() is not check_mode
+    assert dest.read_bytes() == b"KEY-BYTES"
 
 
 def test_secret_file_check_mode_writes_nothing(store, monkeypatch, tmp_path):

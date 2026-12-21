@@ -34,7 +34,8 @@ class ActionModule(SecretAction):
                 "that supports it): without it ansible writes the module and the secret to a "
                 "temporary file, and core's copy and template write one on the controller")}
         # A plain str: a Ref in a registered result makes ansible-core warn that it converts it.
-        ref = str(parse_ref(args["ref"]))
+        # A pointing ref (shared_slots) reads the owner's value.
+        ref = store.owner(str(parse_ref(args["ref"])))
         # Like the lookup: a value put before its slot existed leaves by no play.
         kind = store.derived(ref).kind
         data = encode(kind, store.get(ref, kind), ref=ref)

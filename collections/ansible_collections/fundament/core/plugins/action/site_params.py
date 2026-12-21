@@ -31,6 +31,7 @@ class ActionModule(SecretAction):
             for name, ref in (refs.items() if nested else ((option, refs),)):
                 if problem := self.scope_refusal(task_vars, ref):
                     return {"failed": True, "msg": f"site_params: {option}: {problem}"}
+                ref = store.owner(ref)
                 value = store.get(ref, store.derived(parse_ref(ref)).kind)
                 value = value.decode() if isinstance(value, bytes) else value
                 if nested:
