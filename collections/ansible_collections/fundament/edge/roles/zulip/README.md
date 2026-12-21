@@ -14,7 +14,7 @@ name), the host's one volume (`zulip_data_device` where stated, `zulip_data_size
 `zulip_data_mount`, `zulip_luks_mapper_name`, `zulip_luks_key` from slot `host/<host>/luks-<volume>`), `zulip_oidc_*` from the site's IdP or
 external issuer (client id the service name), `zulip_bots`. Site values: `zulip_admin_email`,
 `zulip_organization_name`, `zulip_organization_owner` (all required), `zulip_version`, `zulip_installer_sha256`,
-`zulip_oidc_display_name`.
+`zulip_installer_url` (an https URL without a trailing slash, checked at load), `zulip_oidc_display_name`.
 
 Traps: the installer tarball is fetched against a sha256 (`vars/main.yml` pins the one of the default
 version, `zulip_installer_sha256` states another's), and a version without one stops the run before

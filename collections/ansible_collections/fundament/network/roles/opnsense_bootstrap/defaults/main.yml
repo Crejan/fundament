@@ -1,6 +1,7 @@
 ---
 opnsense_bootstrap_release: "26.7"
-opnsense_bootstrap_url: https://raw.githubusercontent.com/opnsense/update/master/src/bootstrap/opnsense-bootstrap.sh.in
+opnsense_bootstrap_url: https://raw.githubusercontent.com/opnsense/update/26.7/src/bootstrap/opnsense-bootstrap.sh.in
+opnsense_bootstrap_sha256: ""
 opnsense_bootstrap_script: /root/opnsense-bootstrap.sh
 opnsense_bootstrap_log: /var/log/opnsense-bootstrap.log
 opnsense_bootstrap_boot_timeout: 1800

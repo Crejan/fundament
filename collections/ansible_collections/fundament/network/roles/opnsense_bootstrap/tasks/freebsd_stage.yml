@@ -22,8 +22,18 @@
   changed_when: "'written' in opnsense_bootstrap_seed.stdout"
   no_log: true
 
-- name: Fetch opnsense-bootstrap
-  ansible.builtin.raw: fetch -o {{ opnsense_bootstrap_script }} {{ opnsense_bootstrap_url }}
+# The digest is checked here, on the box, between the fetch and the run: the controller never sees
+# the file, and a script that is not the pinned one is removed and stops the play. sha256(1) is
+# FreeBSD's own. Run by /bin/sh, since the image's login shell is not one the braces are safe in.
+- name: Fetch opnsense-bootstrap and check it against its sha256
+  ansible.builtin.raw: >-
+    fetch -o {{ opnsense_bootstrap_script }} {{ opnsense_bootstrap_url }} &&
+    { sha256 -q {{ opnsense_bootstrap_script }} | grep -qx {{ opnsense_bootstrap_expected_sha256 }} ||
+    { rm -f {{ opnsense_bootstrap_script }};
+    echo 'opnsense-bootstrap: the script is not the one with the sha256 {{ opnsense_bootstrap_expected_sha256 }}' >&2;
+    exit 1; }; }
+  args:
+    executable: /bin/sh
   register: opnsense_bootstrap_fetch
   changed_when: true
 

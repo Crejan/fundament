@@ -26,3 +26,12 @@ opnsense_bootstrap_admin_rule_uuids: >-
           | zip(opnsense_bootstrap_admin_ports | map('string')
                 | map('regex_replace', '^', opnsense_bootstrap_hostname ~ '-admin-')
                 | map('fundament.network.opnsense_uuid') | list)) }}
+
+# The sha256 of the bootstrap script, per URL the role vouches for: the vendor's tag of the release
+# the role defaults to (the tag is annotated, the file is what the tag's commit holds, hashed on
+# 2026-12-21). The vendor states no digest, so this is first-use trust; the tag pins the content
+# only as far as the vendor does not move it, which the digest then notices.
+opnsense_bootstrap_pinned_sha256:
+  "https://raw.githubusercontent.com/opnsense/update/26.7/src/bootstrap/opnsense-bootstrap.sh.in": 9f95f8ddb9e2859bf52c5fecc19d64dba6e201b660605ab69ead9edefcc48e36
+opnsense_bootstrap_expected_sha256: >-
+  {{ opnsense_bootstrap_sha256 or opnsense_bootstrap_pinned_sha256.get(opnsense_bootstrap_url, '') }}

@@ -11,3 +11,5 @@ bound:
   - zulip_luks_mapper_name
   - zulip_luks_key
   - zulip_bots
+url:
+  - zulip_installer_url

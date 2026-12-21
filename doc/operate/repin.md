@@ -196,6 +196,30 @@ URLs and pass.
 |---|---|
 | site, a class or host that sets one of the four to an `http://` or other non-https value | an https URL |
 
+### More fetched or key-carrying URLs are checked, and the appliance's bootstrap script is pinned
+
+- `opnsense_bootstrap_url`'s default is the vendor's tag `26.7` (it was the `master` branch), and the
+  role checks the script on the appliance against a sha256 before it runs: a script that is not the
+  pinned one is removed and the play stops. The vendor states no digest and its tags are unsigned: the
+  pin is first-use trust, the digest of the tag's file on 2026-12-21. A site that states another
+  `opnsense_bootstrap_url` states `opnsense_bootstrap_sha256` beside it (`sha256sum` of a download looked
+  at); without one the role stops before its first change.
+- `zulip_installer_url` is an https URL without the trailing slash (default
+  `https://download.zulip.com/server`); the role appends `/zulip-server-<version>.tar.gz`, as before. The
+  load checks it.
+- `opnsense_bootstrap_firmware_mirror` and `opnsense_converge_firmware_mirror` are checked as https at
+  load: the appliance's package manager reads the mirror with the subscription key.
+- A cloud provider's `api_base` in `site.yml` must be an https URL (http only to a loopback address, for
+  a test double): the load refuses another, as the account's token goes to it from the controller, the
+  booking service and the zone host. The roles `ionos_dns_record` and `ionos_dns_zone`, which no model
+  field feeds, refuse an API base that is not https (or loopback) in their first task, before a request.
+
+| Who | Step |
+|---|---|
+| site, a class or host that states `opnsense_bootstrap_url` | `opnsense_bootstrap_sha256`, the digest of the script it serves |
+| site, a class or host that states `zulip_installer_url` with a trailing slash | the same URL without the slash |
+| site, a class or host that states either firmware mirror, or a provider's `api_base`, with `http://` | an https URL |
+
 ### A spoke's tunnel comes up where its hub's name does not answer yet
 
 A tunnel peer dialled by name no longer has an `Endpoint` line in the tunnel's file: `wg-quick`

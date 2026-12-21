@@ -42,7 +42,16 @@ argument_specs:
       opnsense_bootstrap_api_user: {type: str, default: automation, description: The key's own identity; admin-equivalent.}
       opnsense_bootstrap_api_uid: {type: int, default: 2000, description: First free uid; the seed's nextuid follows.}
       opnsense_bootstrap_release: {type: str, default: "26.7", description: Must match the FreeBSD base the image carries.}
-      opnsense_bootstrap_url: {type: str, default: "https://raw.githubusercontent.com/opnsense/update/master/src/bootstrap/opnsense-bootstrap.sh.in", description: The bootstrap script.}
+      opnsense_bootstrap_url:
+        type: str
+        default: "https://raw.githubusercontent.com/opnsense/update/26.7/src/bootstrap/opnsense-bootstrap.sh.in"
+        description: The bootstrap script, run as root on the appliance. The default is the vendor's tag of
+          the release the role defaults to; the role's pin of its digest holds for exactly that URL.
+      opnsense_bootstrap_sha256:
+        type: str
+        default: ""
+        description: The sha256 of the script at opnsense_bootstrap_url, 64 lowercase hex digits, checked on
+          the appliance before the script runs. Needed for any other URL; empty takes the role's pin of the default.
       opnsense_bootstrap_script: {type: path, default: /root/opnsense-bootstrap.sh, description: Kept; it records which mirror and release the box came from.}
       opnsense_bootstrap_log: {type: path, default: /var/log/opnsense-bootstrap.log, description: The run ends in a reboot, so this file is all that survives it.}
       opnsense_bootstrap_boot_timeout: {type: int, default: 1800, description: First boot imports the config, relinks the kernel and raises the interfaces.}

@@ -1,6 +1,18 @@
 ---
 # The zone's id, read with the token: main's first step, and what a play that bills before it
 # writes a record runs ahead of the order (tasks_from: zone).
+# The API key goes with every request, and no model field carries this base (a play binds none):
+# it is the role's default or a caller's `-e`. https, or the controller's own loopback, where a
+# key goes nowhere.
+- name: "Refuse an API base that is not https"
+  ansible.builtin.assert:
+    that: >-
+      ionos_dns_record_api_base is match('^(https://[^/@]|http://(127[.]0[.]0[.]1|localhost|[[]::1[]])(:[0-9]+)?(/|\\Z))')
+    quiet: true
+    fail_msg: >-
+      ionos_dns_record_api_base {{ ionos_dns_record_api_base }} is not an https URL: the API key is sent to it in every request
+      (http only to a loopback address, for a test double)
+
 - name: "List IONOS zones"
   ansible.builtin.uri:
     url: "{{ ionos_dns_record_api_base }}/zones"

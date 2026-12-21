@@ -14,3 +14,5 @@ bound:
   - opnsense_converge_subscription_slot
   - opnsense_converge_root_password_slot
   - opnsense_converge_snapshot_slot
+url:
+  - opnsense_converge_firmware_mirror

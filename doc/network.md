@@ -1534,8 +1534,9 @@ with a list the daemon would ignore fails the run, and so does a signer that doe
 | `opnsense_converge_seed_prefix` | host | str | keeps two sites on one appliance apart |
 | `opnsense_converge_sequence_base` | host | int | where the derived rules sit among hand-made ones; default 1000 |
 | `opnsense_bootstrap_dns_servers` | host | list | public resolvers for the seed |
-| `opnsense_bootstrap_firmware_type`, `_mirror`, `_convert` | host | str, str, bool | the business flavour of a router VM's build |
-| `opnsense_converge_firmware_mirror` | host | str | a delivered box with a subscription: the vendor's business mirror, written with the key |
+| `opnsense_bootstrap_firmware_type`, `_mirror`, `_convert` | host | str, str, bool | the business flavour of a router VM's build; the mirror an https URL |
+| `opnsense_bootstrap_url`, `opnsense_bootstrap_sha256` | host | url, str | another bootstrap script than the pinned one of the default release, with the digest the box checks before it runs it |
+| `opnsense_converge_firmware_mirror` | host | url | a delivered box with a subscription: the vendor's business mirror (https), written with the key |
 | `portal` on a guest segment: `zone`, `template`, `sso` (`origin`, `logout_return`, `groups?`), `zone_id?`, `landing?` | `segments.yml` | model | the portal; a template name has no `-`; `groups` only with the site's own IdP |
 | an `idp` service with a public publication, or an `oidc-issuer` provider | `services.yml`, `site.yml` | model | the portal's issuer |
 | flows | `policy.yml` | model | every rule on the appliance; `{multicast}`, `{fqdn}` targets and `{portal}` sources are the appliance's alone |

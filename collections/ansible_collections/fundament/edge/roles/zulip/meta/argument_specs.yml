@@ -28,8 +28,9 @@ argument_specs:
           version needs it, and the run stops before it changes anything where there is none.
       zulip_installer_url:
         type: str
-        default: "https://download.zulip.com/server/"
-        description: The release directory; the tarball name is appended.
+        default: "https://download.zulip.com/server"
+        description: The release directory, an https URL without a trailing slash; the role appends
+          the tarball's name and checks it against its sha256.
       zulip_admin_email:
         type: str
         required: true

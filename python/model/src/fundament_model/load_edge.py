@@ -64,6 +64,9 @@ _SEGMENT = r"[A-Za-z0-9][A-Za-z0-9._-]*"
 RELATIVE = re.compile(rf"\.|{_SEGMENT}(/{_SEGMENT})*")
 GIT_URL = re.compile(r"(https://|ssh://|git@)[A-Za-z0-9][A-Za-z0-9@:/._+-]*")
 HTTPS_URL = re.compile(r"https://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?")
+# Where a cloud provider's token may go over http: the host's own loopback, as a test double sits.
+LOOPBACK_URL = re.compile(
+    r"http://(127\.0\.0\.1|localhost|\[::1\])(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?")
 GIT_REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*")
 SOURCE_KEYS = ("git", "ref", "build", "dist")
 
@@ -260,6 +263,14 @@ def provider_problems(site: Site) -> list[str]:
                 c.add(f"{where}: known_hosts is a list of the host's key lines, each "
                       f"`{spec.get('host')} <type> <key>` (ssh-keyscan prints them)")
             problems += c.problems
+        if kind == "cloud" and "api_base" in spec:
+            base = spec["api_base"]
+            if not (isinstance(base, str)
+                    and (HTTPS_URL.fullmatch(base) or LOOPBACK_URL.fullmatch(base))):
+                # The account's token goes there from the controller, the booking service and
+                # the zone host.
+                problems.append(f"{where}: api_base {base!r} is not an https URL; the account's "
+                                "token is sent to it (http only to a loopback address)")
         if kind == "mesh" and "api" in spec and not (
                 isinstance(spec["api"], str) and HTTPS_URL.fullmatch(spec["api"])):
             problems.append(f"{where}: api {spec['api']!r} is an https URL, the API base")

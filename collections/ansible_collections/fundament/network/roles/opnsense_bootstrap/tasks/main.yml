@@ -23,6 +23,16 @@
       interfaces, the WAN gateway and the admin source from the model.
     quiet: true
 
+# Before any change: the script is run as root on a box whose base system it replaces.
+- name: Refuse a bootstrap script that has no sha256 to be checked against
+  ansible.builtin.assert:
+    that: opnsense_bootstrap_expected_sha256 is match('^[0-9a-f]{64}\\Z')
+    quiet: true
+    fail_msg: >-
+      opnsense_bootstrap_url {{ opnsense_bootstrap_url }} has no sha256 the role pins, and
+      opnsense_bootstrap_sha256 is empty or not 64 lowercase hex digits: state the digest of the
+      script as it is served (sha256sum of a download looked at) as opnsense_bootstrap_sha256
+
 - name: Ask the box what it is, without an interpreter
   ansible.builtin.include_tasks: probe.yml
 

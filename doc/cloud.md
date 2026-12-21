@@ -513,7 +513,7 @@ credential from the token file the settings name. A new source is one adapter an
 |---|---|---|
 | `site.yml` `providers.<name>` `type: cloud`, `driver: verda` | string | The driver; another name fails `provision` by name |
 | `accounts`, `image_prefix`, `ssh_key` | map, string | Accounts by purpose; the template name prefix, whose leading `_` hides a volume from users; the provider's key object for the automation key, which the operator uploads to the provider |
-| `api_base` | url, optional | Another API base |
+| `api_base` | url, optional | Another API base, an https URL (http only to a loopback address): the account's token is sent to it, so the load refuses another |
 | `site/provider/<provider>/<account>/token` | secret, imported | `<client id>:<client secret>` |
 | `dns-zone` service with `source: <provider>` | `services.yml` | A zone of the provider's running instances; its host reads the account's token |
 | `site.yml` `providers.<name>` `type: public-dns`, `driver: ionos` or `hetzner`, `zone`, `deletes` | string, bool | The zone; whether `remove` deletes |
