@@ -410,9 +410,12 @@ tests = [
     "tests/secret_store/test_secret_hold.py",
 ]
 
-# The operator's Mac scripts against a stand-in Mac.
+# The operator's Mac scripts against a stand-in Mac. They load a fixture site and read no
+# derivation of the model, so a change to the model joins them only through the loader.
 [groups.hand_scripts]
+stops_at = ["python/model/*"]
 areas = [
+    "python/model/src/fundament_model/loader.py",
     "tools/probe/*",
     "tests/hand_mac.py",
 ]
@@ -454,8 +457,10 @@ tests = [
     "tests/model/test_model_inventory.py",
 ]
 
-# What a wheel carries: the role catalogue and the collections.
+# What a wheel carries: the role catalogue and the collections. What the wheel holds is the build
+# of the roles (rolespecs.py), not what a model module derives from a site.
 [groups.packaging]
+stops_at = ["python/model/*"]
 areas = [
     "python/*/hatch_build.py",
     "python/model/src/fundament_model/rolespecs.py",
@@ -468,9 +473,12 @@ tests = [
 ]
 
 # The person commands: the store, the enrolment and the site's secret view. They read no
-# catalogue row, so a change to the catalogue or the profile table does not join them.
+# catalogue row, so a change to the catalogue or the profile table does not join them; they load
+# a fixture site and read no other derivation than the two modules below.
 [groups.person_commands]
+stops_at = ["python/model/*"]
 areas = [
+    "python/model/src/fundament_model/loader.py",
     "python/cli/src/fundament_cli/person.py",
     "python/cli/src/fundament_cli/enrolment.py",
     "python/secret_store/*",
@@ -541,4 +549,46 @@ areas = [
 ]
 tests = [
     "tests/network/test_host_network.py",
+]
+
+# The cases below ran at every landing, outside any group, and each reads one part of the product:
+# the real restic under the host library, the switch tasks of the backup role under the real
+# ansible-playbook, git-crypt with the secret store, and the commit hook with real git. They join
+# for the sources they run (found by running each file and listing what it opened); none of them
+# reads a model module.
+[groups.host_restic]
+areas = [
+    "python/host/src/fundament_host/*",
+]
+tests = [
+    "tests/host/test_cold_restore.py",
+    "tests/host/test_restic_prune_real.py",
+]
+
+[groups.backup_switch]
+areas = [
+    "collections/ansible_collections/fundament/storage/roles/backup/*",
+]
+tests = [
+    "tests/core/test_backup_switch.py",
+]
+
+# The cases go through the controller commands (rename, converge settings) that load a site; the
+# store and git-crypt are what they show.
+[groups.secret_gitcrypt]
+stops_at = ["python/model/*"]
+areas = [
+    "python/model/src/fundament_model/loader.py",
+    "python/secret_store/*",
+]
+tests = [
+    "tests/secret_store/test_secret_gitcrypt.py",
+]
+
+[groups.commit_guard]
+areas = [
+    "tools/guard.py",
+]
+tests = [
+    "tests/test_guard.py",
 ]
