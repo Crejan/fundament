@@ -352,6 +352,43 @@ Inputs, bound: `lxc_container_guests`, `lxc_container_automation_key`, `lxc_cont
 kernel modules the guests' tunnels need, `wireguard` for a guest with a wireguard interface; loaded
 now and listed under `modules-load.d`).
 
+<a id="an-id-map"></a>
+**An id map.** An unprivileged container maps the ids inside it onto a range of the node's
+(`idmap` in its placement). pve-container gives the guest its default map (`u 0 100000 65536`,
+`g 0 100000 65536`) only where the config holds no `lxc.idmap` line at all, so a site that states
+one row states the whole map. The one reason to state any is a group number the container must
+hold unchanged, which on a hosted directory is the provider's, far above 65535 (the
+[ADR](adr/hosted-directory-group-numbers-are-the-providers.md)). Three rows do it, with no number
+known beforehand:
+
+```yaml
+placement:
+  idmap:
+    - {type: uid, inside: 0, outside: 100000, count: 65536}
+    - {type: gid, inside: 0, outside: 100000, count: 65536}
+    - {type: gid, inside: 165536, outside: 165536, count: 4294801759}
+```
+
+The first two are the node's default block for the ids 0-65535, which the rootfs is owned under
+(create-only: a changed base on an existing guest is refused, with the line that says rebuild). The
+third maps every gid from 165536 to 4294967294 to itself, so the node's group number and the
+container's are the same number; a gid outside every row is refused by the kernel (`EINVAL`), and
+the login that carries it ends with an error, not a dropped group. An optional row
+`{type: gid, inside: 65536, outside: 65536, count: 34464}` adds 65536-99999; 100000-165535 cannot
+be an identity, its outside is the default block. The load refuses a map the node or the kernel
+would refuse: on a privileged container, a type that leaves a gap in 0-65535, rows that overlap
+inside or on the node, a row that ends past 4294967294.
+
+The role writes the lines before the guest's first start, and the node's side: in `/etc/subuid`
+and `/etc/subgid`, root's delegation (`root:<outside>:<count>`) for each outside range a row
+reaches beyond the default block, in one marked block; lines the product did not write stay, and a
+range the model dropped goes with the next run. The set of `lxc.idmap` lines of the guest is the
+model's rows: a line the model no longer states is removed, and a running guest is rebooted for a
+changed map. What a person's login shows: `id` in the container prints the provider's number for
+the group. Root in the container holds CAP_SETGID over every mapped gid, which with the wide row
+is every group number on the node; that reaches only what the container can see, but a directory
+or socket a node group owns and the guest mounts is open to it.
+
 **Born with its slot key.** A guest record's `host_key` holds the ref of the guest's
 `host/<guest>/ssh-host-key` slot and its committed Ed25519 half, or nothing where the site holds no
 half (`bind_lxc_container`). For a guest this run creates, the bootstrap places the key once the

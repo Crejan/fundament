@@ -347,7 +347,7 @@ def _exists_read(tmp: Path, role: str, state: dict, include: str = "guest.yml"):
     guest = {"name": "box", "hostname": "box", "mac": "02:00:00:00:00:01", "proxies": [],
              "mounts": [], "received": [], "features": [], "nics": [], "nameservers": [],
              "search": [], "swap": None, "disk": 0, "storage": "", "vcpus": 0, "memory": 0,
-             "onboot": True, "unprivileged": True, "host_key": {},
+             "onboot": True, "unprivileged": True, "host_key": {}, "idmap": [],
              "image": {"name": "box", "source": "images:debian/13"}}
     variables = {"_ct": guest, "_vmid": "101", "_ct_template": "debian.tar.zst",
                  f"{role}_storage": "local", f"{role}_template_storage": "local",

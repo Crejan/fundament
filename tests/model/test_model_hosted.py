@@ -12,6 +12,7 @@ import pytest
 
 from fundament_model import ModelError, idp_clients, load_site
 from fundament_model.bindings import Lookup, bind_docs_portal, bind_ldap_client, bind_nfs_client
+from fundament_model.hosted import unprivileged_client_findings
 from fundament_model.load_identity import check_identity
 from fundament_model.people import backend, grants_on, infrastructure, local_users
 from fundament_model.secret_slots import derive, run_slots
@@ -404,3 +405,46 @@ def test_a_host_presents_exactly_the_ldap_client_the_model_states(copy_hosted):
     copy_hosted.write("site.yml", spec)
     with pytest.raises(ModelError, match="desk1 is on the client user-machines too"):
         copy_hosted.load()
+
+
+BASE_MAP = ("{type: uid, inside: 0, outside: 100000, count: 65536}, "
+            "{type: gid, inside: 0, outside: 100000, count: 65536}")
+WIDE_GID = "{type: gid, inside: 165536, outside: 165536, count: 4294801759}"
+
+
+def _container_with_client(copy_hosted, idmap: str) -> list[str]:
+    """The hosted site with a node and an unprivileged container that runs the directory
+    client, whose placement states `idmap`; the findings of its load."""
+    (copy_hosted.root / "virt.yml").write_text(
+        "storages:\n  guests: {type: dir, backing: /var/lib/vz, nodes: [hv1]}\n"
+        "images:\n  debian-ct:\n    kind: template\n    os: debian-12\n    arch: amd64\n"
+        "    source: http://images.example.org/debian-12-standard.tar.zst\n"
+        '    version: "12"\n    cloud_init: none\n')
+    copy_hosted.append("attachments/office.yml",
+                       "30: {owner: box, interface: net0, static: true}\n"
+                       "31: {owner: hv1, interface: vmbr0, static: true}\n")
+    (copy_hosted.root / "hosts/hv1.yml").write_text(
+        "kind: machine\nos: debian-12\nclasses: [hypervisor]\nhardware: generic-desktop\n"
+        "interfaces:\n"
+        '  - {name: lan0, type: ethernet, mac: "02:00:00:00:01:01", bridge: vmbr0}\n'
+        "  - {name: vmbr0, type: bridge}\n")
+    (copy_hosted.root / "hosts/box.yml").write_text(
+        "kind: container\nos: debian-12\nclasses: [managed]\n"
+        'interfaces:\n  - {name: net0, type: ethernet, mac: "02:00:00:00:02:09"}\n'
+        "placement:\n  parent: hv1\n  vmid: 210\n  storage: guests\n  image: debian-ct\n"
+        f"  chassis: {{memory: 512, vcpus: 1, disk: 4}}\n{idmap}")
+    return unprivileged_client_findings(copy_hosted.load())
+
+
+@pytest.mark.parametrize("idmap, listed", [
+    ("", True),
+    (f"  idmap: [{BASE_MAP}]\n", True),
+    (f"  idmap: [{BASE_MAP}, {{type: gid, inside: 165536, outside: 165536, count: 1000}}]\n", True),
+    (f"  idmap: [{BASE_MAP}, {{type: gid, inside: 165536, outside: 200000, "
+     "count: 4294767295}]\n", True),
+    (f"  idmap: [{BASE_MAP}, {WIDE_GID}]\n", False),
+])
+def test_an_unprivileged_client_stays_listed_unless_its_gid_map_covers_the_providers_range(
+        copy_hosted, idmap, listed):
+    findings = _container_with_client(copy_hosted, idmap)
+    assert [f.split(":")[0] for f in findings] == (["host box"] if listed else [])

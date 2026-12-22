@@ -54,6 +54,26 @@ to the new one. These notes are the changelog a site reads; nothing is generated
 
 ## 0.9.0
 
+### An unprivileged container with a wide gid map works end to end
+
+The gid map the hosted directory's group numbers need (the way out `fundament check` names for an
+unprivileged container that runs the client) is now complete in the product. A site that states
+an `idmap` states the whole map: the load refuses one on a privileged container, one whose uid or
+gid rows leave a gap in 0-65535 (pve-container adds its default rows only where the config has no
+`lxc.idmap` line at all), rows that overlap inside the container or on the node, and a row that
+ends past 4294967294. The converge writes root's delegation for the rows' outside ranges beyond
+the node's default block into `/etc/subuid` and `/etc/subgid` (one marked block in each, before
+the guest's first start), removes the `lxc.idmap` lines of a guest that the model no longer
+states, and refuses a changed base (the rows that map 0-65535) on an existing guest with the line
+that says rebuild. The finding stays listed unless the gid rows hold every gid from 165536 up to
+4294967294 as identity rows.
+
+| Who | Step |
+|---|---|
+| site, a container that runs the directory client and keeps it | state the three rows of [../virt.md#an-id-map](../virt.md#an-id-map) in its placement; a map stated before with only a gid row, or a uid row on a privileged container, is refused at load and names what to state |
+| site, an existing container whose `idmap` lines were written by hand or by an earlier release | the first converge removes the lines the rows do not state and refuses a base that differs from its live one; state the base it has |
+| operator, the proof | one login by a person whose group has a number of the provider's, at the first converge of the container: `id` in the container shows that gid. Only a node shows it; the guest's namespace run shows the kernel's side |
+
 ### The appliance converge deletes the filter rules and aliases the model no longer derives, by a digest
 
 `opnsense_converge` never removed anything of its own: a pass the model dropped stayed on the

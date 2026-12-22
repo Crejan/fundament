@@ -24,6 +24,22 @@
   ansible.builtin.meta: end_role
   when: *lxc_container_no_pve
 
+# `lxc-usernsexec` and `newuidmap` run as root and take only the host ids /etc/subuid and
+# /etc/subgid delegate to root, which pve-container's install sets to 100000-165535. An id map
+# row that reaches beyond it needs its range delegated before the guest's first start or the start
+# fails. One marked block per file: a range the model dropped goes with the next run, and a line
+# the product did not write stays.
+- name: Delegate to root the host ids the guests' id maps reach beyond the node's default block
+  ansible.builtin.blockinfile:
+    path: "/etc/{{ item.file }}"
+    marker: "# {mark} MANAGED BLOCK: container id maps (fundament.virt.lxc_container)"
+    block: "{{ lxc_container_guests | fundament.virt.lxc_subid_lines(item.type) | join('\n') }}"
+  loop:
+    - {file: subuid, type: uid}
+    - {file: subgid, type: gid}
+  loop_control:
+    label: "/etc/{{ item.file }}"
+
 # A container creates its tunnel interface itself (net_admin holds in its own network
 # namespace) but cannot load a kernel module (sys_module is dropped): the module comes from
 # the node, now and at boot, or the guest's wg-quick fails with an unknown link type.

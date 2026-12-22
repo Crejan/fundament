@@ -16,9 +16,11 @@ from .entities import (
     CONTAINER_DEVICES,
     CONTAINER_IMAGE_KINDS,
     FIRMWARE,
+    ID_TOP,
     IMAGE_KINDS,
     MACHINES,
     MANAGED,
+    PVE_ID_BLOCK,
     STORAGE_CONTENT,
     STORAGE_TYPES,
     VM_DEFAULTS,
@@ -127,9 +129,54 @@ def _container(c: Check, raw: dict, here: str) -> dict[str, Any]:
             nums = [c.integer(entry, k, where, low=0) for k in ("inside", "outside")]
             count = c.integer(entry, "count", where, low=1)
             if kind and None not in nums and count:
-                idmap.append((kind, nums[0], nums[1], count))
-    out["idmap"] = tuple(idmap)
+                idmap.append((n, kind, nums[0], nums[1], count))
+    if len(idmap) == len(raw.get("idmap") or []):
+        _whole_id_map(c, idmap, out["unprivileged"], here)
+    out["idmap"] = tuple(row[1:] for row in idmap)
     return out
+
+
+def _whole_id_map(c: Check, rows: list[tuple[int, str, int, int, int]], unprivileged: bool,
+                  here: str) -> None:
+    """A map the node or the kernel would refuse is refused here. pve-container adds its default
+    rows only where the config holds no `lxc.idmap` line at all, so a site that states one row
+    states them all: each kind covers the ids 0-65535 inside the container."""
+    if not rows:
+        return
+    if not unprivileged:
+        c.add(f"{here}: idmap on a privileged container, whose root is the node's root and which "
+              "has no id map; remove idmap, or state `unprivileged: true`")
+        return
+    for n, _kind, inside, outside, count in rows:
+        for side, start in (("inside", inside), ("outside", outside)):
+            if start + count - 1 > ID_TOP:
+                c.add(f"{here} idmap {n}: {side} {start} with count {count} ends at "
+                      f"{start + count - 1}, past {ID_TOP} (4294967295 is never an id); "
+                      f"state a count of at most {ID_TOP - start + 1}")
+                return
+    for kind in ("uid", "gid"):
+        mine = [row for row in rows if row[1] == kind]
+        for side, at in (("inside the container", 2), ("on the node", 3)):
+            ordered = sorted(mine, key=lambda row: row[at])
+            for before, after in zip(ordered, ordered[1:], strict=False):
+                end = before[at] + before[4]
+                if after[at] < end:
+                    last = min(end, after[at] + after[4]) - 1
+                    c.add(f"{here}: idmap {kind} rows {before[0]} and {after[0]} overlap {side} "
+                          f"from {after[at]} to {last}; the kernel refuses a map whose ranges "
+                          "overlap, state each id once")
+                    return
+        reach = 0
+        for _n, _kind, inside, _outside, count in sorted(mine, key=lambda row: row[2]):
+            if inside > reach:
+                break
+            reach = max(reach, inside + count)
+        if reach < PVE_ID_BLOCK:
+            row = f"{{type: {kind}, inside: 0, outside: 100000, count: {PVE_ID_BLOCK}}}"
+            c.add(f"{here}: idmap states no {kind} row for the ids {reach}-{PVE_ID_BLOCK - 1} "
+                  "inside the container; pve-container adds its default rows only where the "
+                  "config has no id map line, so state the whole map, the ids "
+                  f"0-{PVE_ID_BLOCK - 1} usually as `{row}`")
 
 
 def placement_of(c: Check, raw: Any, kind: str | None, where: str) -> Placement | None:

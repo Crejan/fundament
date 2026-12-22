@@ -151,3 +151,7 @@ A number below `id_range`'s `first` is ignored, and one inside `id_range` could 
 either sends the decision back to the operator. A number above is the case the option rests on.
 What stays for a person is comparing a later converge's numbers with the first (do they stay),
 and `getent group <name>` with one login for what SSSD does with a number.
+
+## Corrections
+
+- 2026-12-22: the decision's "or state an `idmap` that covers the numbers" reads as if a site had to know the numbers. It does not: one identity row for the gids above the node's default block covers every number the provider can give (`{type: gid, inside: 165536, outside: 165536, count: 4294801759}`), beside the two base rows, because a site that states any row states the whole map. The decision stands.

@@ -81,6 +81,7 @@ from .entities import (
     BMC_INTERFACE,
     KERBEROS_SEC,
     KEYTAB_AUTH,
+    PVE_ID_BASE,
     SSH_FORWARDING_CLOSED,
     SSH_FORWARDING_OPEN,
     BackupEntry,
@@ -1375,11 +1376,6 @@ def _mount_rows(spec: GuestSpec) -> list[dict[str, Any]]:
                      **({"slot": m.slot} if m.slot is not None else {}),
                      **({"home": True} if m.home else {})})
     return rows
-
-
-# The first host id of an unprivileged container's range where the node's /etc/subuid and
-# /etc/subgid give it nothing else (pve-container, LXC's default for a guest without idmap lines).
-PVE_ID_BASE = 100000
 
 
 def _root_host_uid(spec: GuestSpec) -> int:

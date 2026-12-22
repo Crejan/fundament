@@ -66,7 +66,9 @@ def test_a_container_spec(site):
         Nic("net1", "vmbr1", "backend", "198.51.100.2/26", None, "198.51.100.1", None))
     assert spec.options == {"unprivileged": True, "features": ("nesting", "mount=nfs"),
                             "devices": ("autofs",), "idmap": ()}
-    assert guest(site, "jump").options["idmap"] == (("uid", 0, 100000, 65536),)
+    assert guest(site, "acme1").options["idmap"] == (
+        ("uid", 0, 100000, 65536), ("gid", 0, 100000, 65536),
+        ("gid", 165536, 165536, 4294801759))
 
 
 def test_a_vm_spec(site):
@@ -163,6 +165,28 @@ def test_connection(site):
 ])
 def test_guest_refusals(copy, rel, old, new, problem):
     copy.replace(rel, old, new)
+    fails(copy, problem)
+
+
+WIDE = "{type: gid, inside: 165536, outside: 165536, count: 4294801759}"
+BASE_GID = "    - {type: gid, inside: 0, outside: 100000, count: 65536}\n"
+
+
+@pytest.mark.parametrize("old, new, problem", [
+    ("  idmap:", "  unprivileged: false\n  idmap:", "idmap on a privileged container"),
+    (BASE_GID, "", "state the whole map, the ids 0-65535 usually as `{type: gid, inside: 0, "
+     "outside: 100000, count: 65536}`"),
+    ("{type: gid, inside: 0, outside: 100000, count: 65536}",
+     "{type: gid, inside: 0, outside: 100000, count: 60000}",
+     "idmap states no gid row for the ids 60000-65535"),
+    (WIDE, WIDE.replace("inside: 165536", "inside: 60000"),
+     "idmap gid rows 1 and 2 overlap inside the container from 60000 to 65535"),
+    (WIDE, WIDE.replace("outside: 165536", "outside: 150000"),
+     "idmap gid rows 1 and 2 overlap on the node from 150000 to 165535"),
+    ("count: 4294801759", "count: 4294801760", "ends at 4294967295, past 4294967294"),
+])
+def test_a_container_with_an_id_map_states_the_whole_map(copy, old, new, problem):
+    copy.replace("hosts/acme1.yml", old, new)
     fails(copy, problem)
 
 

@@ -470,10 +470,20 @@ changes. A captive portal's origin that is the portal name over https with a por
 `hosted.unprivileged_client_findings`: on a hosted-ldap site, a container that is unprivileged
 and runs `ldap_client`. A group's number there is the provider's, far above any id a container
 maps, and a user namespace accepts only mapped ids in the calls that set a process's groups, so a
-login whose groups include one fails. Three ways out: make it a virtual machine or a privileged
-container (`unprivileged: false`), take its client away (its class says `directory_client: none`),
-or state a gid `idmap` row for it that covers the numbers. A container with a gid `idmap` row is
-not listed: the site chose what it maps. Listed only.
+login whose groups include one is refused (`initgroups: Invalid argument`). Three ways out: make
+it a virtual machine or a privileged container (`unprivileged: false`), take its client away (its
+class says `directory_client: none`), or state the whole map in its placement:
+
+```yaml
+idmap:
+  - {type: uid, inside: 0, outside: 100000, count: 65536}
+  - {type: gid, inside: 0, outside: 100000, count: 65536}
+  - {type: gid, inside: 165536, outside: 165536, count: 4294801759}
+```
+
+A container is not listed where its gid rows leave no gap from 165536 to 4294967294 as identity
+rows (inside equal to outside); any other gid row, one that covers less, leaves it listed
+([../virt.md#an-id-map](../virt.md#an-id-map)). Listed only.
 
 <a id="finding-rented-vm-attachment"></a>
 ### A rented VM that holds an attachment on a public segment

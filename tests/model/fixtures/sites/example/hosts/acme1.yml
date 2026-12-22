@@ -8,3 +8,8 @@ placement:
   vmid: 204
   storage: guests
   chassis: {memory: 256, vcpus: 1, disk: 2}
+  # The whole map: the node's default block for uids and gids, and the gids above it as they are.
+  idmap:
+    - {type: uid, inside: 0, outside: 100000, count: 65536}
+    - {type: gid, inside: 0, outside: 100000, count: 65536}
+    - {type: gid, inside: 165536, outside: 165536, count: 4294801759}

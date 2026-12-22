@@ -78,6 +78,12 @@ VM_DEFAULTS: dict[str, Any] = {
     "pci_primary": None, "usb": ()}
 CONTAINER_DEFAULTS: dict[str, Any] = {
     "unprivileged": True, "features": (), "devices": (), "idmap": ()}
+# The first host id of an unprivileged container's range where the node's /etc/subuid and
+# /etc/subgid give it nothing else (pve-container, LXC's default for a guest without idmap lines),
+# the size of that block, and the highest id a user namespace holds (4294967295 is (gid_t)-1).
+PVE_ID_BASE = 100000
+PVE_ID_BLOCK = 65536
+ID_TOP = 4294967294
 # ICMP message types a flow may narrow an ICMP endpoint to, in Aerleon's names.
 ICMP_TYPES = frozenset({"echo-request", "echo-reply", "destination-unreachable",
                         "time-exceeded", "parameter-problem", "packet-too-big", "redirect",

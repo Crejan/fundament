@@ -31,7 +31,16 @@ holds a row for every OS family with a collection (`like` picks it for a site's 
 `lxc_container_template_storage`; `lxc_container_template_dir` is bound, the directory that storage keeps
 its templates in (a dir storage's path with `template/cache`, else the node's `local`).
 
-Traps: create-only values are refused, not ignored (privilege); a disk change is not reconciled.
+The id map: the guest's `lxc.idmap` lines are the model's rows, a line the model no longer states is
+removed (a running guest is then rebooted), and root's delegation for each outside range a row
+reaches beyond the node's default block (100000-165535) is written into `/etc/subuid` and
+`/etc/subgid` in one marked block before the first start; lines outside that block stay. Whole
+map, example and why: `doc/virt.md#an-id-map`.
+
+Traps: create-only values are refused, not ignored (privilege, and the base of the id map: the rows
+that map the ids 0-65535, which the template is unpacked under); a disk change is not reconciled.
+The id map is read from `pct config`, the current section only; a stale line is removed by its text
+wherever the config file holds it, a snapshot's section too.
 A dry run of a guest that does not exist yet announces its template and `pct create`, then skips the
 guest (no config to read, no `pct exec`): its reconcile, start, bootstrap and firewall show in the
 first dry run after the real run created it.

@@ -575,7 +575,10 @@ container or VM `placement`, `note` ([notes](../doc/model/index.md#notes-on-entr
   `passthrough`), `pci_primary` (one of them) and `usb` (`vendor:product`).
   A container takes `unprivileged` (true), `features`, `devices` (`tun`,
   `autofs`, `fuse`, `kvm`) and `idmap` (`[{type: uid|gid, inside, outside,
-  count}]`). A key of the other kind is refused.
+  count}]`, only on an unprivileged container, and then the whole map: each of `uid` and `gid`
+  covers the ids 0-65535 inside, no two rows of a type overlap inside or on the node, and a row
+  ends at 4294967294 at most; see [../doc/virt.md#an-id-map](../doc/virt.md#an-id-map)). A key of
+  the other kind is refused.
 
 ### names.yml
 

@@ -1,5 +1,7 @@
 """The property strings of a guest's `pct` and `incus` arguments, from the model's rows."""
 
+import re
+
 
 def pct_net(nic):
     """`pct --netN`: name, bridge, MAC, address, and the gateway where it carries the default;
@@ -47,6 +49,59 @@ def lxc_idmap(row):
     return f"lxc.idmap: {row['type'][0]} {row['inside']} {row['outside']} {row['count']}"
 
 
+# The block every unprivileged guest of a node has from /etc/subuid and /etc/subgid without a
+# line of the product's (root's, from pve-container's install), the map pve-container gives a
+# guest whose config holds no `lxc.idmap` line at all, and the ids a template's files are owned
+# under at `pct create`.
+NODE_BLOCK = (100000, 65536)
+PVE_BASE = (("u", 0, *NODE_BLOCK), ("g", 0, *NODE_BLOCK))
+_IDMAP_LINE = re.compile(r"lxc\.idmap:\s*([ug])\s+(\d+)\s+(\d+)\s+(\d+)\s*")
+
+
+def _live_idmap(config):
+    """The `lxc.idmap` lines of a guest's config as `pct config` prints it (the current one, no
+    snapshot's), each with its row, or None for a line that does not parse."""
+    out = []
+    for line in config.splitlines():
+        if line.startswith("lxc.idmap"):
+            found = _IDMAP_LINE.fullmatch(line)
+            out.append((line, (found[1], *map(int, found.groups()[1:])) if found else None))
+    return out
+
+
+def lxc_idmap_stale(config, rows):
+    """The `lxc.idmap` lines of a guest's config that no row of the model states: they stay in
+    the config otherwise, and a changed row would overlap its old line."""
+    wanted = {(r["type"][0], r["inside"], r["outside"], r["count"]) for r in rows}
+    return [line for line, row in _live_idmap(config) if row not in wanted]
+
+
+def lxc_idmap_base(rows):
+    """The base of the model's map: its rows that start inside 0-65535, as the config writes
+    them; pve-container's where the model states no row."""
+    stated = [(r["type"][0], r["inside"], r["outside"], r["count"]) for r in rows]
+    base = [r for r in stated if r[1] < 65536] if stated else list(PVE_BASE)
+    return sorted(" ".join(map(str, r)) for r in base)
+
+
+def lxc_idmap_live_base(config):
+    """The same of a guest's config: its `lxc.idmap` lines that start inside 0-65535, or
+    pve-container's where it holds none (an empty text is a guest not created yet)."""
+    stated = [row for _, row in _live_idmap(config) if row]
+    base = [r for r in stated if r[1] < 65536] if stated else list(PVE_BASE)
+    return sorted(" ".join(map(str, r)) for r in base)
+
+
+def lxc_subid_lines(guests, kind):
+    """Root's delegation lines (`root:<first>:<count>`) for the outside ranges of the guests'
+    `kind` ("uid" or "gid") id map rows that the node's default block does not hold."""
+    first, size = NODE_BLOCK
+    held = {(r["outside"], r["count"]) for g in guests.values() for r in g.get("idmap") or []
+            if r["type"] == kind}
+    return [f"root:{start}:{count}" for start, count in sorted(held)
+            if not (first <= start and start + count <= first + size)]
+
+
 def ufw_rule(row):
     """One `ufw` command of a guest's rule set; a rule without a port or a protocol leaves the
     word out, because `ufw` refuses an empty one."""
@@ -74,6 +129,9 @@ def seed_interface(nic):
 
 class FilterModule:
     def filters(self):
-        return {"pct_net": pct_net, "lxc_idmap": lxc_idmap, "ufw_rule": ufw_rule, "qm_net": qm_net,
+        return {"pct_net": pct_net, "lxc_idmap": lxc_idmap,
+                "lxc_idmap_stale": lxc_idmap_stale, "lxc_idmap_base": lxc_idmap_base,
+                "lxc_idmap_live_base": lxc_idmap_live_base, "lxc_subid_lines": lxc_subid_lines,
+                "ufw_rule": ufw_rule, "qm_net": qm_net,
                 "seed_interface": seed_interface, "fw_file_owner": fw_file_owner,
                 "fw_nic": fw_nic}

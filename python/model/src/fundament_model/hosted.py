@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ._check import ref_entity
-from .entities import FIRST_ID, Site
+from .entities import FIRST_ID, ID_TOP, PVE_ID_BASE, PVE_ID_BLOCK, Site
 
 HOSTED_LDAP = "hosted-ldap"
 OIDC_ISSUER = "oidc-issuer"
@@ -384,12 +384,23 @@ def offboard_inputs(site: Site, login: str) -> dict[str, Any]:
             } | ({"holds": held} if held else {})
 
 
+def _gids_above_the_block_are_the_hosts(idmap) -> bool:
+    """Whether identity gid rows, from the first number above the node's default block to the
+    highest id, leave no gap: a group number the provider gave is then the same inside."""
+    reach = PVE_ID_BASE + PVE_ID_BLOCK
+    for kind, inside, outside, count in sorted(idmap, key=lambda row: row[1]):
+        if kind == "gid" and inside == outside and inside <= reach:
+            reach = max(reach, inside + count)
+    return reach > ID_TOP
+
+
 def unprivileged_client_findings(site: Site) -> list[str]:
     """Loads; reported by `fundament check`. On a hosted directory a group's number is the
     provider's, far above any range a site would map into a container, and a user namespace
     accepts only the mapped ids in the calls that set a process's groups: a login whose groups
-    include one fails in an unprivileged container that runs the client. A site that states a
-    gid `idmap` for the container has chosen what it maps."""
+    include one is refused in an unprivileged container that runs the client. It stays listed
+    unless the container's gid map holds every number the provider can give: one identity row
+    from the first id above the node's default block to the highest."""
     from .entitlements import unprivileged_container
     from .guests import guest
     from .people import hosted_client
@@ -398,12 +409,17 @@ def unprivileged_client_findings(site: Site) -> list[str]:
     for host in sorted(site.hosts):
         if not hosted_client(site, host) or not unprivileged_container(site, host):
             continue
-        if any(row[0].startswith("g") for row in guest(site, host).options["idmap"]):
+        if _gids_above_the_block_are_the_hosts(guest(site, host).options["idmap"]):
             continue
         out.append(f"host {host}: the directory client runs in an unprivileged container, and "
                    "the hosted directory's group numbers are the provider's, which the "
                    "container's id map does not hold, so a login whose groups include one "
-                   "fails; make it a virtual machine or a privileged container (`unprivileged: "
-                   "false`), take its client away (its class says `directory_client: none`), "
-                   "or state a gid `idmap` for it that covers the numbers")
+                   "is refused; make it a virtual machine or a privileged container "
+                   "(`unprivileged: false`), take its client away (its class says "
+                   "`directory_client: none`), or state the whole map under `idmap` in its "
+                   "placement: `{type: uid, inside: 0, outside: 100000, count: 65536}`, "
+                   "`{type: gid, inside: 0, outside: 100000, count: 65536}` and "
+                   f"`{{type: gid, inside: {PVE_ID_BASE + PVE_ID_BLOCK}, outside: "
+                   f"{PVE_ID_BASE + PVE_ID_BLOCK}, count: "
+                   f"{ID_TOP - PVE_ID_BASE - PVE_ID_BLOCK + 1}}}`")
     return out

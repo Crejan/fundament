@@ -44,6 +44,34 @@
   check_mode: false
   when: _ct_exists
 
+# The ids the template's files are owned under are fixed at `pct create`, which unpacks them under
+# pve-container's map: the lines come after. A base that is not the live one (the default, for a
+# guest not created yet) would leave the rootfs owned by ids the guest does not map, and cannot be
+# converged later.
+- name: "Read the id map of {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, config, "{{ _vmid }}"]
+  register: _ct_map_config
+  changed_when: false
+  check_mode: false
+  when: _ct_exists
+
+- name: "Refuse a changed base of the id map of {{ _ct.name }}"
+  ansible.builtin.assert:
+    that: _ct_base_model == _ct_base_live
+    fail_msg: >-
+      The id map of {{ _ct.name }} maps the ids 0-65535 by {{ _ct_base_live | join(', ') }}
+      {{ 'on this node' if _ct_exists else 'when pct creates it' }}, and the model says
+      {{ _ct_base_model | join(', ') }}. That base is set at creation, when the template is
+      unpacked under it: state the base it has{{ '' if _ct_exists else ' (the default, for a
+      guest not created yet)' }}, or rebuild it (pct destroy {{ _vmid }}, then converge); its
+      state is on its datasets.
+    quiet: true
+  vars:
+    _ct_base_model: "{{ _ct.idmap | fundament.virt.lxc_idmap_base }}"
+    _ct_base_live: >-
+      {{ (_ct_map_config.stdout if _ct_exists else '') | fundament.virt.lxc_idmap_live_base }}
+
 # Only for a guest that does not exist: a converge must not depend on the template cache, and
 # the image an existing guest was built from may have been pruned years ago. It names the file
 # the create below takes (`_ct_template`).
@@ -301,10 +329,25 @@
       ansible.builtin.lineinfile:
         path: "/etc/pve/lxc/{{ _vmid }}.conf"
         line: "{{ item }}"
-      loop: >-
-        {{ _ct.devices | map('extract', lxc_container_device_lines) | flatten
-           + (_ct.idmap | map('fundament.virt.lxc_idmap') | list) }}
+      loop: "{{ _ct.devices | map('extract', lxc_container_device_lines) | flatten }}"
       register: _ct_devices_set
+
+    # The set of `lxc.idmap` lines is the model's rows: a line a row no longer states goes first,
+    # or a changed row would overlap its old line and the guest would not start.
+    - name: "Take the id map lines the model no longer states out of {{ _ct.name }}"
+      ansible.builtin.lineinfile:
+        path: "/etc/pve/lxc/{{ _vmid }}.conf"
+        line: "{{ item }}"
+        state: absent
+      loop: "{{ _ct_config.stdout | fundament.virt.lxc_idmap_stale(_ct.idmap) }}"
+      register: _ct_idmap_removed
+
+    - name: "Write the id map lines of {{ _ct.name }}"
+      ansible.builtin.lineinfile:
+        path: "/etc/pve/lxc/{{ _vmid }}.conf"
+        line: "{{ item }}"
+      loop: "{{ _ct.idmap | map('fundament.virt.lxc_idmap') | list }}"
+      register: _ct_idmap_set
 
     - name: "Configure the startup order of {{ _ct.name }}"
       ansible.builtin.lineinfile:
@@ -353,7 +396,7 @@
         _ct_running: "{{ 'status: running' in _ct_status.stdout | default('') }}"
       when: _ct.operator_run | bool and _ct_exists
 
-    # Features and device lines apply at start only, and the guest's converge needs them live. A
+    # Features, device lines and id map lines apply at start only, and the guest's converge needs them live. A
     # hostname alone is no reason: it takes effect at the next start. A stopped
     # guest the run leaves stopped takes them at its next start.
     - name: "Say that the real run reboots {{ _ct.name }}, and why"
@@ -361,15 +404,17 @@
         msg: >-
           {{ _ct.name }}: pct reboot {{ _vmid }}, for its
           {{ ((['features'] if _ct_features_set is changed or _ct_features_said is changed else [])
-              + (['device lines'] if _ct_devices_set is changed else [])) | join(' and ') }}
+              + (['device lines'] if _ct_devices_set is changed else [])
+              + (['id map lines'] if _ct_idmap_set is changed or _ct_idmap_removed is changed
+                 else [])) | join(' and ') }}
       when:
         - ansible_check_mode
         - &ct_reboot_when1 "'status: running' in _ct_status.stdout | default('')"
         - &ct_reboot_when2 _ct_start is not changed and _ct_start_said is not changed
-        - &ct_reboot_when3 _ct_features_set is changed or _ct_features_said is changed or _ct_devices_set is changed
+        - &ct_reboot_when3 _ct_features_set is changed or _ct_features_said is changed or _ct_devices_set is changed or _ct_idmap_set is changed or _ct_idmap_removed is changed
       changed_when: true
 
-    - name: "Reboot {{ _ct.name }} for its changed features or devices"
+    - name: "Reboot {{ _ct.name }} for its changed features, devices or id map"
       ansible.builtin.command:
         argv: [pct, reboot, "{{ _vmid }}"]
       changed_when: true
