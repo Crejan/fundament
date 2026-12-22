@@ -12,10 +12,31 @@ the root filesystem).
 Inputs bound by `bind_zulip`: `zulip_hostname` (the first `via: self` publication, else the host's
 name), the host's one volume (`zulip_data_device` where stated, `zulip_data_size`,
 `zulip_data_mount`, `zulip_luks_mapper_name`, `zulip_luks_key` from slot `host/<host>/luks-<volume>`), `zulip_oidc_*` from the site's IdP or
-external issuer (client id the service name), `zulip_bots`. Site values: `zulip_admin_email`,
+external issuer (client id the service name), `zulip_bots`, and the entries of the backup the restore point
+reprovisions (`zulip_restore_kit`, `zulip_restore_preserve`, `zulip_restore_lock_wait`). Site values: `zulip_admin_email`,
 `zulip_organization_name`, `zulip_organization_owner` (all required), `zulip_version`, `zulip_installer_sha256`,
 `zulip_installer_url` (an https URL without a trailing slash, checked at load), `zulip_oidc_display_name`,
 `zulip_push_notifications` and `zulip_usage_statistics` (both false unless stated).
+
+## The restore point
+
+Zulip's `restore-backup` needs Zulip installed, so a lost chat host is restored here and not in the
+backup role's phase: after the installer, the data volume and the uploads bind, and before anything of
+the role's own (the settings it holds, the IdP login, the organisation, the bots), the role includes
+`fundament.storage.backup` with `tasks_from: restore_point` for the entries of this service. A
+repository that holds snapshots of the entry is restored from the newest (the dump's database,
+`/etc/zulip` and uploads replace the fresh install's); an empty one is proven empty and the role goes
+on. The guard file the verb makes only afterwards is the one gate: the backup unit of a fresh host
+fails, naming it, until then. After the restore the role writes the public name and the
+administrator's address (`EXTERNAL_HOST`, `ZULIP_ADMINISTRATOR`: the model's, on every run), the two
+push lines, the IdP block and its secret; the organisation's name and owner stay the dump's.
+
+Traps: `fundament-zulip-load` refuses a dump of another Zulip version, base OS or Postgres major than
+the host's, naming both, because `restore-backup` checks none; a load killed half-way is done again by
+the next run (`restore-backup` drops and recreates the database); every run checks each filled bot
+slot against the server and fails, naming the slot, where the server lacks the bot or holds another
+key (the operator removes the slot's value and converges, as
+`doc/adr/chat-server-writes-its-bots-credentials.md` says; the role removes no value).
 
 ## The vendor's push service
 
