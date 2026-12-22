@@ -18,7 +18,7 @@ One run: `python3 tools/trial-host/restore_run.py`, with `TRIAL_HOST_HOME` and
 `TRIAL_HOST_SSH_PORT` of a trial state that holds the snapshots its page names
 ([tools/trial-host/README.md](../tools/trial-host/README.md#the-restore-run)). It prints PASS and
 one record line, or the first deviation and exit status 1. It is no part of `make check` or of
-`make check/landing`: it takes hours of machine time. It is a program, no steps by hand.
+`make check/landing`: it takes about 35 minutes of machine time (a run is three boots and one converge). It is a program, no steps by hand.
 
 What it shows, on the trial machine's Ubuntu 26.04 image: on an installed machine a marker (a
 channel with a name made for the run) that only the dump brings back, the backup unit, the
@@ -71,4 +71,6 @@ machine is stopped and the state's snapshots are as they were on every way out.
 
 ## Records
 
-None yet.
+- a_fresh_service_makes_no_state_of_its_own_before_its_newest_dump_is_loaded | 2026-12-22 | product
+  commit d9a046f3816a0e4c3d50725ffffbdeece91b3326 | the trial machine (QEMU, Ubuntu 26.04 cloud
+  image, snapshots `zulip-installed` and `installed-bare` of its state) | PASS, 32 minutes

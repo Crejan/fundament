@@ -69,8 +69,8 @@ the first backup (one new snapshot, holding the marker). The machine is stopped,
 and the state's snapshots compared on every way out, a Ctrl-C included.
 
 `restore-run/` under the state holds, per run, a log of its steps and the converge's output. They
-carry the trial copy's names and stay there. Two hours of machine time: three boots of about three
-minutes, the converge the rest.
+carry the trial copy's names and stay there. About 35 minutes of machine time (32 measured): three boots of about
+three minutes, the converge about 25.
 
 ## What verifies it, and its way out
 
