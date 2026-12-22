@@ -6,8 +6,9 @@ argument_specs:
       - Aliases, filter rules, source NAT and port forwards, Unbound overrides, Kea subnets and
         reservations and the services' roots, the site CA and the IKEv2 server certificate, the IKEv2 connection and its pools,
         the WireGuard instances and their peers,
-        upserted by derived uuid, compared first, written only where they differ. Never
-        deletes but in a confirmed takeover. Refuses a target that is neither disposable nor named.
+        upserted by derived uuid, compared first, written only where they differ. Deletes only
+        in a confirmed takeover and, for the filter rules and aliases it marked and the model no
+        longer derives, by the digest of the set a --check run printed. Refuses a target that is neither disposable nor named.
         Sets a delivered box's root password where its hash is not the slot's.
         Keeps the box's configuration in the store before and after its writes, and writes
         nothing without the one before.
@@ -17,6 +18,7 @@ argument_specs:
       opnsense_converge_api_secret: {type: str, required: true, no_log: true, description: Bound to the api-secret slot.}
       opnsense_converge_disposable: {type: bool, required: true, description: The host's `disposable`; such a box is written unasked. Bound.}
       opnsense_converge_items: {type: dict, required: true, description: "area -> [{uuid, description, fields}]; the cert area's entry also carries names. Bound."}
+      opnsense_converge_way_in: {type: dict, required: true, description: "{addresses, ports}: the box's own addresses and the ports of its SSH daemon and GUI; a stale rule that may be the way in is never deleted unasked. Bound."}
       opnsense_converge_settings: {type: dict, required: true, description: area -> the complete model-root node. Bound.}
       opnsense_converge_patches: {type: dict, required: true, description: "subnet4 -> [{cidr, description, fields}]: fields of hand-made items, never a create. Bound."}
       opnsense_converge_subnets: {type: dict, required: true, description: "The derived subnet uuid -> its prefix, for reservations on hand-made subnets. Bound."}
@@ -60,3 +62,5 @@ argument_specs:
       opnsense_converge_tunnel_bounce: {type: list, elements: str, default: [], description: "The names of the WireGuard instances that stand on the box and may be rewritten, which stops the traffic through each for the moment; given with -e only, after a --check run named them."}
       opnsense_converge_secret_values: {type: dict, default: {}, no_log: true, description: Set by the run, never by hand.}
       opnsense_converge_takeover: {type: bool, default: false, description: "Delete each hand-made item that holds a row's MAC, address or name, then write the row's own; given with -e only."}
+      opnsense_converge_delete_confirmed: {type: str, default: "", description: "The digest of the delete set a --check run printed. The run deletes the marked filter rules and aliases the model no longer derives only with it, after every write, and refuses before its first write where its own set has another digest. Given with -e only."}
+      opnsense_converge_delete_way_in: {type: list, elements: str, default: [], description: "The uuids of stale marked rules the run may delete although they may be the way in (the box itself on a port it answers on), as the check named them; given with -e only."}

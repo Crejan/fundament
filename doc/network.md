@@ -766,7 +766,7 @@ prefix, and only their boot fields patched. With it a subnet that stands by a de
 adopted: its uuid replaces the derived one and the reservations follow; the first run that rewrites it
 is a takeover (`adopt` line). Kea refuses a second subnet of one prefix (`subnet` is unique), so the
 derived uuid beside a hand-made subnet would fail validation, never double. Uuids derive from seeds (`<prefix><area>-<what the item is>`):
-a changed seed writes a second item, and nothing is pruned. Rules are written from flows, so a site's
+a changed seed writes a second item; of an area other than the filter rules and the aliases nothing is pruned. Rules are written from flows, so a site's
 one-way properties are flows with `deny` in the right order class.
 
 ### The appliance's WireGuard
@@ -785,7 +785,7 @@ appliance's letters (letters, digits, dot, dash, underscore).
   half). It is read at run time, put into the write under `no_log` and never printed: a `--check` report
   says `privkey changes`, not what it changes to. An empty slot stops the run before any write, naming it.
 - **What is written.** Only the objects the model derives, by their derived uuids; the peers first, an
-  instance lists them. A second run finds them and writes nothing; nothing is deleted. A peer the model no
+  instance lists them. A second run finds them and writes nothing; nothing is deleted (only filter rules and aliases are, below). A peer the model no
   longer states stays on the box.
 - **A hand-made object in the way is a refusal.** An instance of the same name or the same number, a peer
   of the same name or of the same key at the same endpoint, is listed and stops the run (a `--check` run
@@ -815,10 +815,11 @@ protocol field); two rules of one family with different destinations. The merged
 union of its rules, nothing added.
 A rule's seed is its flow, direction, family set and protocol (`rule-<flow>-in-46-tcpudp`), a
 digest of the rest only where two derive alike; the first converge after the merge writes the new
-rules beside the old per-port ones, which nothing prunes: delete those once by hand. A flow that
+rules beside the old per-port ones; the converge deletes those, marked and no longer derived, by the
+digest of a `--check` run (the delete pass, below). A flow that
 gains a second rule of the same kind (a source behind a gateway host's masquerade, entering on
 the gateway's segment, beside the flow's own segment) moves both onto digests: the old item is
-written anew under the new seed and stays behind under the old one until deleted.
+written anew under the new seed and stays behind under the old one until the delete pass removes it.
 A source on a segment the box does not see (a container bridge behind a hypervisor that
 masquerades it) arrives as the gateway host's address and is passed as that address on that
 address's segment, the same address the destination host admits
@@ -837,10 +838,26 @@ Not verified against an appliance: alias naming, the `first:last` port form, a `
 `IPV6-ICMP` and `ESP`, the captive portal table as a rule source, the forward's nested
 source and destination, hybrid source NAT ahead of the automatic rules.
 
+The delete pass of the filter rules and aliases. Every run searches both areas, an area that derives
+nothing too, and reports per area `write N`, each `delete <uuid> <description>`, each `unmarked found`,
+each `kept` and `refused` with its reason and one `delete set: N item(s), digest <d>`, `--check` included.
+The set is every rule or alias whose description starts with `opnsense_converge_tag` and that the model
+no longer derives, less the keep set: an unmarked item (the seed's admin rules and the firmware's
+anti-lockout rule among them), an automatic or legacy rule (the rule search lists both; they are no
+items of the model), an alias a remaining rule, a remaining alias or a searched NAT item names, and a
+marked pass to the box itself or its addresses on its SSH or GUI port (the way in, `refused`, deleted
+only where its uuid is in `-e opnsense_converge_delete_way_in`). `plugins/filter/opnsense_delete.py`
+computes it. The write run deletes only with `-e opnsense_converge_delete_confirmed=<digest>` of that
+set, by value as the target confirmation is, computed again before its first write and refused there
+where it differs; without it, it writes as before and prints what it held back. Deletes come after
+every write and apply of the run and before its `after` snapshot, rules before aliases; the `before`
+snapshot of the store is the undo. A run narrowed by `_owner`, or with `_seed_prefix` under the default
+tag, deletes nothing. The other areas still delete nothing.
+
 Inputs. `opnsense_converge`: bound `_url`, `_api_key`, `_api_secret`, `_disposable`, `_items`, `_settings`,
-`_patches`, `_subnets`, `_inactive`, `_owned`, `_subscription_slot`, `_root_password_slot`, `_snapshot_slot`; per host `_areas`, `_delegate`, `_validate_certs`, `_seed_prefix`,
+`_patches`, `_subnets`, `_inactive`, `_owned`, `_way_in`, `_subscription_slot`, `_root_password_slot`, `_snapshot_slot`; per host `_areas`, `_delegate`, `_validate_certs`, `_seed_prefix`,
 `_sequence_base`, `_firmware_mirror`; by level `_tag`,
-`_timeout`; with `-e` `_target_confirmed`, `_takeover`, `_owner`. `opnsense_bootstrap`: bound `_hostname`, `_domain`,
+`_timeout`; with `-e` `_target_confirmed`, `_takeover`, `_owner`, `_delete_confirmed`, `_delete_way_in`. `opnsense_bootstrap`: bound `_hostname`, `_domain`,
 `_timezone`, `_webgui_port`, `_interfaces`, `_wan_gateway`, `_admin_source`, `_api_key`, `_api_secret`,
 `_root_password_hash`, `_root_authorized_keys`, `_probe_host`, `_firmware_subscription`; per host the
 firmware switches and `_dns_servers`. `opnsense_captive_portal`: bound `_url`, `_api_key`, `_api_secret`,

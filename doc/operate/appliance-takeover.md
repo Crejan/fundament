@@ -20,8 +20,9 @@ to know before running them. A router VM the product builds is [first-install.md
 - It keeps the box's whole configuration in the secret store before its first write and after
   its last, and writes nothing without the first
   ([../network.md#the-configuration-snapshot](../network.md#the-configuration-snapshot)).
-- It deletes nothing it derived and prunes nothing: an item the model no longer derives stays on
-  the box.
+- It deletes nothing of the areas it derives except the marked filter rules and aliases the model
+  no longer derives, and those only with the digest a `--check` run printed (below); an item of
+  another area the model no longer derives stays on the box.
 - It reads the hand-made items of six areas (`reservation`, `host`, `unbound_forward`, `subnet4`,
   `outbound`, `forward`) and reports each on a line: `takeover <area> <uuid> <label> -> <item>`
   where a hand-made item holds what a derived one claims (a reservation's MAC or address, an
@@ -29,7 +30,8 @@ to know before running them. A router VM the product builds is [first-install.md
   interface, a port forward of one port on one interface), `adopt ...` for a hand-made Kea subnet
   of a derived prefix (kept under its own uuid and rewritten in place), `foreign, left alone: ...`
   for the rest (`opnsense_foreign`, `filter/opnsense.py`).
-- Hand-made filter rules and aliases are never reported or removed. The derived rules
+- Hand-made filter rules and aliases are reported (`unmarked found`) and never removed; so are the
+  box's automatic rules, counted. The derived rules
   hold sequences `opnsense_converge_sequence_base` + 1 to + N (default base 1000); a hand-made
   rule below the base is evaluated before them, one above after them.
 - With `outbound` it sets source NAT to `hybrid`: the box's automatic rules stay, after the
@@ -78,6 +80,7 @@ to know before running them. A router VM the product builds is [first-install.md
 | First write, no takeover lines | the same with `-e opnsense_converge_target_confirmed=<fw>` | the derived items of the owned areas written beside the hand-made ones; the areas reconfigured |
 | First write past hand-made items | the same with `-e opnsense_converge_target_confirmed=<fw> -e opnsense_converge_takeover=true` | per derived item, each hand-made item in its way deleted, then the derived one written, one call at a time; a failing call stops the run before the next, with every earlier call written and nothing reconfigured yet |
 | Widen | `opnsense_converge_areas` extended, commit, `--check`, then the write | the new areas as above |
+| Stale rules and aliases | `--check`, read the `delete`, `refused` and `unmarked found` lines, then the write run with `-e opnsense_converge_target_confirmed=<fw> -e opnsense_converge_delete_confirmed=<digest>` | after every write and apply, the marked rules and aliases the model no longer derives, rules first, each area applied; nothing else, and nothing without the digest ([repin.md](repin.md#the-appliance-converge-deletes-the-filter-rules-and-aliases-the-model-no-longer-derives-by-a-digest)) |
 | Hand-made rules | by hand in the box's web interface | delete or disable each hand-made rule the model's rules replace; the converge never does |
 | Later runs | `--check`, then `-e opnsense_converge_target_confirmed=<fw>` | only what differs, and root's password where its hash differs from the slot's (refused before the write on a box older than 26.1) |
 
@@ -94,7 +97,8 @@ to know before running them. A router VM the product builds is [first-install.md
 
 The product has no rollback. A deleted hand-made item is gone from the box; a written derived
 item stays until deleted by hand (its description carries `[fundament]`). Narrowing
-`opnsense_converge_areas` stops later writes to an area and removes nothing. Back out with the
+`opnsense_converge_areas` stops later writes to an area and removes nothing. A rule or alias a
+confirmed run deleted is in the `before` snapshot of that run. Back out with the
 box's own configuration history or backup, or a snapshot of the store
 ([restore.md](restore.md#the-appliances-configuration)), by hand.
 

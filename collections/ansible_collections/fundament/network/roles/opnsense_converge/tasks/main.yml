@@ -2,8 +2,8 @@
 # One appliance's whole run: refuse an unconfirmed target, report its firmware status, read what
 # stands, resolve the hand-made subnets the model's reservations point at and adopt the ones the
 # model owns, say what the repo did not derive, stop at a hand-made item that holds a row
-# (unless this run takes them over), keep its configuration in the store, converge, keep it
-# again.
+# (unless this run takes them over), decide what it may delete, keep its configuration in the
+# store, converge, delete what a check's digest confirmed, keep the configuration again.
 
 - name: Check who this run is allowed to write to
   ansible.builtin.import_tasks: guard.yml
@@ -84,6 +84,12 @@
       --check run has shown the steps.
     quiet: true
 
+# Decided here, before the snapshot and any write, so a digest of another set stops the run
+# with nothing changed; deleted last (tasks/delete.yml).
+- name: Decide what the run may delete
+  ansible.builtin.include_tasks: delete_plan.yml
+  when: opnsense_converge_items | list | intersect(['rule', 'alias']) | length > 0
+
 - name: Put the secrets the items name into them
   ansible.builtin.include_tasks: secrets.yml
   when: opnsense_converge_wanted | fundament.network.opnsense_secret_refs | length > 0
@@ -119,6 +125,11 @@
       when:
         - opnsense_converge_root_password_slot | length > 0
         - opnsense_converge_owner | length == 0
+
+    # Last of the writes, so nothing a delete removes is still named by what the run wrote.
+    - name: Delete the confirmed set
+      ansible.builtin.include_tasks: delete.yml
+      when: opnsense_converge_delete_steps | default([]) | length > 0
   # A run that stops halfway has written too.
   always:
     - name: Keep the configuration as the run leaves it

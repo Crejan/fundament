@@ -1,0 +1,36 @@
+---
+# What this run may delete: the marked filter rules and aliases the model no longer derives,
+# decided before any write, reported by every run (--check included) and deleted only where
+# the run was given the digest of the set a check printed (tasks/delete.yml). The digest is
+# a value, never a boolean: the same style as the target confirmation (tasks/guard.yml).
+
+- name: Decide what the delete pass would remove
+  ansible.builtin.set_fact:
+    opnsense_converge_delete_plan: >-
+      {{ opnsense_converge_found
+         | fundament.network.opnsense_delete_plan(
+             opnsense_converge_items, opnsense_converge_tag, opnsense_converge_seed_prefix,
+             opnsense_converge_way_in, opnsense_converge_delete_way_in, opnsense_converge_owner) }}
+
+- name: Report the delete pass, every run
+  ansible.builtin.debug:
+    msg: "{{ opnsense_converge_delete_plan | fundament.network.opnsense_delete_report(opnsense_converge_delete_confirmed) }}"
+
+# Before the snapshot and the first write: a digest that names another set means the box or
+# the model moved since the check, and nothing of this run is written.
+- name: Refuse a digest that does not name this run's delete set
+  ansible.builtin.assert:
+    that: >-
+      opnsense_converge_delete_plan
+      | fundament.network.opnsense_delete_refusal(opnsense_converge_delete_confirmed) == ''
+      or ansible_check_mode
+    fail_msg: >-
+      {{ opnsense_converge_delete_plan
+         | fundament.network.opnsense_delete_refusal(opnsense_converge_delete_confirmed) }}
+    quiet: true
+
+- name: Keep the steps that delete the confirmed set
+  ansible.builtin.set_fact:
+    opnsense_converge_delete_steps: >-
+      {{ opnsense_converge_delete_plan
+         | fundament.network.opnsense_delete_steps(opnsense_converge_delete_confirmed) }}

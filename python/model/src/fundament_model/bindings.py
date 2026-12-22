@@ -3627,6 +3627,16 @@ def _management_address(site: Site, host: str) -> str | None:
                  if site.segments[a.segment].role == "management"), None)
 
 
+def _way_in(site: Site, host: str) -> dict[str, Any]:
+    """What the converge's own session arrives on: the box's addresses and the ports of its
+    SSH daemon and GUI. A stale rule to these is never deleted unasked."""
+    records = host_addresses(site_addresses(site), host)
+    addresses = {str(ipaddress.ip_interface(v).ip) for a in records
+                 for v in (a.address, a.address6) if v}
+    ssh = site.catalogue.service_types["ssh"].endpoints[0].ports.first
+    return {"addresses": sorted(addresses), "ports": [ssh, _gui_port(site, host)]}
+
+
 def _api_url(site: Site, host: str, delegate: str) -> str | Refusal:
     """Over loopback when the calls run on the box, else on its management address."""
     port = _gui_port(site, host)
@@ -3675,6 +3685,7 @@ def bind_opnsense_converge(site: Site, host: str) -> dict[str, Any]:
         "opnsense_converge_api_secret": Lookup(f"host/{host}/api-secret"),
         "opnsense_converge_disposable": h.disposable,
         "opnsense_converge_items": items,
+        "opnsense_converge_way_in": _way_in(site, host),
         "opnsense_converge_settings": opnsense.settings(site, host, areas),
         "opnsense_converge_patches": opnsense.patches(site, host, areas),
         "opnsense_converge_subnets": opnsense.subnet_prefixes(site, host, prefix),

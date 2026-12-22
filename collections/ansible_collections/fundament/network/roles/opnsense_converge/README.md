@@ -26,7 +26,7 @@ Inputs: bound items, settings, patches and subnets (`fundament_model.opnsense`),
 pair, `disposable`, the site's time zone, a delivered box's subscription and root password slots, the
 snapshot slot; per host `opnsense_converge_areas`, `_delegate`, `_validate_certs`,
 `_seed_prefix`, `_sequence_base`, `_firmware_mirror`; by level `_cert_days`, `_cert_renew_days`; given with `-e`:
-`_target_confirmed`, `_takeover`, `_owner` (one host's reservations and names alone, the
+`_target_confirmed`, `_takeover`, `_delete_confirmed`, `_delete_way_in`, `_owner` (one host's reservations and names alone, the
 intake's DHCP step; settings and patches stay untouched).
 
 Order: the derived filter rules, source NAT and port forwards hold sequences `_sequence_base` + 1
@@ -41,7 +41,20 @@ censored, so `opnsense_failures` reports a safe subset, never the arguments or a
 quote a value. The censoring does not cover everything: ansible-core 2.19 and later keep the
 module's error text of a failed `no_log` task (`doc/converge/index.md`, "Secrets are never logged").
 A select field reads back as a map, and a multi-valued one in OPNsense's own order and separator, so
-compare as sets. A key named `get` or `update` is dict's method to Jinja. Nothing is pruned.
+compare as sets. A key named `get` or `update` is dict's method to Jinja. Nothing is pruned but
+the marked filter rules and aliases below.
+
+Delete pass (`tasks/delete_plan.yml`, `tasks/delete.yml`, `plugins/filter/opnsense_delete.py`): every
+run searches the rules and aliases it owns and reports per area `write N`, each `delete`, `unmarked
+found`, `kept` and `refused` item and one digest of the delete set. The set is the items whose
+description starts with the tag that the model no longer derives, less unmarked, automatic and legacy
+rules, an alias something that remains names, and a marked pass to the box itself on its SSH or GUI
+port (the way in; named by uuid in `_delete_way_in`). `-e opnsense_converge_delete_confirmed=<digest>`
+deletes it after every write and apply, rules before aliases, and is refused before the first write
+where the run's own digest differs; without it nothing is deleted. A narrowed run and a seed prefix
+under the default tag delete nothing. The `before` snapshot is the undo. Traps: the rule search lists
+legacy and automatic rules beside the model's; the box refuses an alias a NAT rule of an area not
+owned still names, which stops the run after its rule deletes.
 
 `outbound` and `forward` need OPNsense 26.1 or later (`tasks/probe_nat.yml`). Source NAT in the
 default `automatic` mode ignores a written rule, so the `source_nat` root goes to `hybrid`. A

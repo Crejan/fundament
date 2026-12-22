@@ -31,11 +31,13 @@ opnsense_converge_user:
 # no uuid and are fetched and written whole. The two services come LAST, so the
 # subnets and overrides they serve exist before they are switched on.
 #
-# search_path and del_path serve tasks/search.yml and tasks/takeover.yml only,
-# the one-time takeover of hand-made items (and the adoption of a subnet by prefix);
-# the converge never searches and never deletes. The host, subnet and reservation
-# searches have answered on a live appliance; the NAT searches and every del_path
-# wait for the first takeover.
+# search_path and del_path serve tasks/search.yml, tasks/takeover.yml (the one-time takeover
+# of hand-made items, the adoption of a subnet by prefix) and tasks/delete.yml (the marked
+# filter rules and aliases the model no longer derives, only by the digest of a --check run).
+# No other area deletes. The host, subnet and reservation searches have answered on a live
+# appliance; the NAT searches, the rule and alias searches and every del_path wait for the
+# first takeover or delete. The rule search lists the box's legacy and automatic rules too
+# (`legacy`, `is_automatic`), which are never in a delete set (plugins/filter/opnsense_delete.py).
 
 opnsense_converge_endpoints:
   - name: alias
@@ -43,12 +45,16 @@ opnsense_converge_endpoints:
     key: alias
     get_path: /api/firewall/alias/getItem
     set_path: /api/firewall/alias/setItem
+    search_path: /api/firewall/alias/searchItem
+    del_path: /api/firewall/alias/delItem
     apply_path: /api/firewall/alias/reconfigure
   - name: rule
     kind: item
     key: rule
     get_path: /api/firewall/filter/getRule
     set_path: /api/firewall/filter/setRule
+    search_path: /api/firewall/filter/searchRule
+    del_path: /api/firewall/filter/delRule
     apply_path: /api/firewall/filter/apply
   # Source NAT and port forwards (26.1 or later, tasks/probe_nat.yml). A forward's
   # description is `descr`; its source and destination are containers, written nested.

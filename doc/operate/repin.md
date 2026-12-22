@@ -54,6 +54,53 @@ to the new one. These notes are the changelog a site reads; nothing is generated
 
 ## 0.9.0
 
+### The appliance converge deletes the filter rules and aliases the model no longer derives, by a digest
+
+`opnsense_converge` never removed anything of its own: a pass the model dropped stayed on the
+firewall until someone deleted it by hand, and filter rules and aliases were not even searched, so
+it was not reported either. It now searches both areas every run (an owned area that derives nothing
+too) and prints the delete pass in its report, `--check` included:
+
+```
+rule: write 1
+rule: delete <uuid> [fundament] <label>
+rule: unmarked found <uuid> <description>
+alias: kept <uuid> [fundament] <label> (named by rule <description>)
+rule: refused <uuid> [fundament] <label> (may be the way in ...)
+delete set: 1 item(s), digest <16 hex digits>
+held back: nothing is deleted without -e opnsense_converge_delete_confirmed=<digest>
+```
+
+An item is in the delete set only where its description starts with the run's tag
+(`opnsense_converge_tag`, default `[fundament]`) and the model no longer derives it. Never in it:
+an unmarked item (the seed's admin rules, the firmware's anti-lockout rule and every rule made in
+the GUI are unmarked), an automatic or legacy rule of the box, an alias that a remaining rule, a
+remaining alias or a searched NAT item still names, and a marked rule that may be the way in (a
+pass to the box itself or one of its addresses on its SSH or GUI port): it is `refused` and stays
+until its uuid is named with `-e 'opnsense_converge_delete_way_in=["<uuid>"]'`. A run narrowed by
+`opnsense_converge_owner` deletes nothing. Where `opnsense_converge_seed_prefix` is set and the tag
+is still the default, no delete pass runs (the tag would match the other site's items on the box):
+state a tag of the site's own first with `opnsense_converge_tag`; the next converge rewrites every
+description once, as an update.
+
+A run without the digest writes as before and deletes nothing; it prints what it held back.
+The operator's way: `--check`, read the `delete` lines, then the same run with
+`-e opnsense_converge_target_confirmed=<fw> -e opnsense_converge_delete_confirmed=<digest>`. The
+run computes the set again before its first write and stops with nothing changed where its digest
+differs (the box or the model moved since the check). It deletes after every write and apply of
+the run, rules before aliases, applies each area and takes the `after` snapshot. The `before`
+snapshot in the store holds every item the run deleted and is the undo
+([restore.md](restore.md#the-appliances-configuration)); there is no single-item undo.
+
+Source NAT, port forwards, IPsec, WireGuard and the DNS and DHCP areas still delete nothing; their
+stale items stay until deleted by hand, as before.
+
+| Who | Step |
+|---|---|
+| site, an appliance whose model dropped a flow | run the converge with `--check`, read the `delete`, `refused` and `unmarked found` lines, then the real run with the digest |
+| site, a box with a seed prefix | state `opnsense_converge_tag` of the site's own before the first delete |
+| site, nothing stale on the box | nothing; the report says `delete set: 0 item(s)` |
+
 ### The host kit's uv lives in the kit's prefix
 
 `host_kit_uv_bin` now defaults to `/opt/fundament/bin/uv`, no longer `/usr/local/bin/uv`: the

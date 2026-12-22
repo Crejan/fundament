@@ -201,7 +201,8 @@ def opnsense_plan(items, current):
     `items` is the intended state - each entry {uuid, description, fields} -
     and `current` maps uuid to the node the API returned, or to an empty value
     for a uuid it does not know. Nothing is ever removed: an item that is on
-    the box but not in `items` is simply absent from the plan.
+    the box but not in `items` is simply absent from the plan; the marked ones of the filter
+    rules and aliases are the delete pass's (opnsense_delete.py).
     """
     # NOT "update": dict.update is a method, and Jinja resolves a dot before a
     # key, so `plan.update` returned the bound method and the write task died

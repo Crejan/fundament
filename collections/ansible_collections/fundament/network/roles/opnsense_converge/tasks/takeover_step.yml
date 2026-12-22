@@ -27,7 +27,7 @@
     msg: >-
       {{ step.summary }} failed{{ ' (no such endpoint: check del_path in vars/main.yml)'
       if _step_failures[0].status == 404 else '' }}: {{ _step_failures | to_json }}.
-      Every call before this one is written; nothing is reconfigured yet.
+      Every call before this one is written; none after it is made.
   vars:
     _step_failures: "{{ [opnsense_converge_step] | fundament.network.opnsense_failures([200], step.expect) }}"
   when: _step_failures | length > 0

@@ -75,8 +75,9 @@
 - name: "Report what {{ area.name }} would change"
   ansible.builtin.debug:
     msg: >-
-      {{ opnsense_converge_plan | fundament.network.opnsense_plan_summary
-         | default(['nothing: ' ~ (opnsense_converge_plan.unchanged | length) ~ ' item(s) already converged'], true) }}
+      {{ [area.name ~ ': write ' ~ (opnsense_converge_plan.to_create + opnsense_converge_plan.to_update) | length]
+         + (opnsense_converge_plan | fundament.network.opnsense_plan_summary
+            | default(['nothing: ' ~ (opnsense_converge_plan.unchanged | length) ~ ' item(s) already converged'], true)) }}
 
 # Built in the open, and handed to the module ready: a no_log task that fails
 # while templating its own parameters is censored and cannot be diagnosed, so

@@ -1,0 +1,58 @@
+---
+# The confirmed delete set, after every write and apply of the run: rules before aliases, so
+# no alias is deleted while a rule still names it. The `before` snapshot in the store holds
+# every item deleted here and is the undo. A call that fails ends the run here (a failing item
+# in a plain loop would not stop the ones after it); the box refuses an alias that is in use.
+
+- name: Build the delete calls
+  ansible.builtin.set_fact:
+    opnsense_converge_delete_calls: >-
+      {{ opnsense_converge_delete_steps
+         | fundament.network.opnsense_takeover_calls(opnsense_converge_endpoints, opnsense_converge_url) }}
+
+- name: Report the deletes, in the order they run
+  ansible.builtin.debug:
+    msg: "{{ opnsense_converge_delete_calls | map(attribute='summary') | list }}"
+
+- name: Run each delete
+  ansible.builtin.include_tasks: takeover_step.yml
+  loop: "{{ opnsense_converge_delete_calls }}"
+  loop_control:
+    loop_var: step
+    label: "{{ step.summary }}"
+  when: not ansible_check_mode
+
+- name: Apply each area that lost an item
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ area.apply_path }}"
+    method: POST
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    body_format: json
+    body: {}
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: [200]
+  loop: >-
+    {{ opnsense_converge_endpoints
+       | selectattr('name', 'in', opnsense_converge_delete_calls | map(attribute='area') | unique | list)
+       | list }}
+  loop_control:
+    loop_var: area
+    label: "{{ area.name }}"
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  when: not ansible_check_mode
+  no_log: true
+  failed_when: false
+  changed_when: true
+  register: opnsense_converge_delete_apply
+
+- name: Say why applying the deletes did not take
+  ansible.builtin.fail:
+    msg: "applying the deletes failed: {{ _apply_failures | to_json }}"
+  vars:
+    _apply_failures: >-
+      {{ opnsense_converge_delete_apply.results | default([])
+         | fundament.network.opnsense_failures([200]) }}
+  when: not ansible_check_mode and _apply_failures | length > 0

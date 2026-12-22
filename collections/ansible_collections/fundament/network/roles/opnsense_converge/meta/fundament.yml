@@ -5,6 +5,7 @@ bound:
   - opnsense_converge_api_secret
   - opnsense_converge_disposable
   - opnsense_converge_items
+  - opnsense_converge_way_in
   - opnsense_converge_settings
   - opnsense_converge_patches
   - opnsense_converge_subnets
