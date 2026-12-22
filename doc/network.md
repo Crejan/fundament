@@ -1166,7 +1166,7 @@ What the model offers the resolver on, and what the drop-in derives from it:
 | another cloud VM the model hands this resolver | the resolver's address it reaches, such as the gateway's on the WireGuard segment (`split_dns`) | the resolvers of its network, and the site's resolver |
 | a cloud VM that is a Proxmox node (class `hypervisor`), a hub included | its resolver file, a plain file the node role writes (`split_dns` leaves the node: the file has no routing by domain): the resolver this table names first (its own Unbound at `127.0.0.1` where it provides the site's `dns`), then the network's (the service's `upstreams` for its own host); a server that is down is skipped at once | the same file, in that order |
 | a guest of an Incus host | the bridge's dnsmasq, which asks the host's resolver, so as the host | as the host |
-| a client of the IKEv2 responder's pool | the pushed address, the host's own in the pool, through the tunnel | the client's own choice |
+| a client of the IKEv2 responder's pool | the pushed address, the host's own in the pool, through the tunnel; the site's private domains are pushed beside it (INTERNAL_DNS_DOMAIN), and a client that honours them asks that address for those names alone | the client's own choice |
 | the image builder of a node estate | no way: the resolver of its network alone | the resolver of its network |
 
 `fundament.network.split_dns` writes one drop-in of systemd-resolved
@@ -1300,6 +1300,7 @@ What it derives, in `fundament_model.responder`:
 | What | From |
 |---|---|
 | connection `ikev2-<segment>`, pool | a vpn segment with `members` whose gateway row is on the host's `ipsec` interface: its prefix without the host's own address, the resolvers it reaches (pushed to the client) |
+| the pool's private domains | where the pool is handed a resolver: the domains `split_dns.private_domains` states for the hosts that own those resolvers (the zone of each live name, a name directly under the base domain standing for itself, each forwarded zone; never a cloud VM's public name, never empty), the same for every pool of the host. Pushed as pool attribute `25` of `swanctl.conf`, INTERNAL_DNS_DOMAIN of RFC 8598, one attribute per domain, with the resolver (`dns`). The daemon sends them whether or not the client asked; whether a client acts on them is the client's: strongSwan's page on Apple clients says support on macOS is not known, and iOS 10.3.1 and newer takes it. A pool that is handed no resolver gets none. The appliance's pool carries no such attribute: its pool model (`ipsec_pool`) has the fields `enabled`, `name`, `addrs` and `dns` only |
 | the host's address in each pool | the segment's gateway row, as a `/32` on a dummy link of the interface's name (`fundament-ikev2-address.service`) |
 | `remote` | `auth = pubkey`, `id = *@<segment>.vpn.<base domain>`, `cacerts` the VPN CA and the online signer under it; never the site CA, which signed the server's certificate; `revocation = ifuri` |
 | `local` | the host's certificate (`host_tls`, the site CA's) and the first public name as the identity; `send_cert = always`, which macOS needs |

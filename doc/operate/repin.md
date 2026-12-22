@@ -125,6 +125,28 @@ names a repository without one).
 | site, `site.yml`, a provider that states `person_backups.port` | move it to the provider's `port`; the load refuses the block's own with `port is the provider's own`; a provider whose `person_backups` named another port than the hosts use is not one provider any more |
 | site, `site.yml`, a `zfs-host` provider whose ssh answers on another port | state `port` on the provider; its repositories' `known_hosts` line is the one `ssh-keyscan -p <port> <host>` prints |
 
+### A pool member's client is handed the site's private domains beside the resolver
+
+The Linux IKEv2 responder now sends, beside the resolver a pool hands its clients, the domains that
+resolver answers privately: INTERNAL_DNS_DOMAIN (configuration attribute 25, RFC 8598), one attribute
+per domain, from the model's list of the site's private names (the zone of each live name, a name
+directly under the base domain standing for itself, each zone the resolver forwards; never a cloud
+VM's public name). Every pool of the host gets the same list; a pool with no resolver gets none. The
+list is public names of the site only and is in the run's record with the resolver (`ikev2_responder_connections`).
+No model line changes.
+
+What a site sees: `swanctl --list-conns` is unchanged and `/etc/swanctl/swanctl.conf` has one
+more line in each pool that has a `dns` (`25 = <domain>, <domain>, ...`). Whether a client acts on the
+domains is the client's: a client that does not know the attribute ignores it, and strongSwan's page on
+Apple clients says support on macOS is not known. Where a Mac's `scutil --dns` still shows the
+pool's resolver as a scoped resolver with no domain after a reconnect, the client does not honour it.
+The appliance's pool sends nothing of this: its pool model has no field for the attribute.
+
+| Who | Step |
+|---|---|
+| site, a Linux responder | converge the host (`fundament converge --limit <host>`): the responder's load changes the pools; a live tunnel is not ended, a client reads the attribute at its next connect |
+| operator, once, optional | reconnect a Mac on the VPN and read `scutil --dns`: a resolver for the site's domains that is not scoped to the tunnel alone means the Mac honours the attribute |
+
 ### A cloud hub's firewall admits only what the model states
 
 `cloud_hub_firewall` used to add a rule for every flow, source and path and never deleted one: a

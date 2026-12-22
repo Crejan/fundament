@@ -466,3 +466,23 @@ def test_a_flow_toward_a_name_never_opens_every_destination_on_the_responder(cop
     assert "0.0.0.0/0" in selectors["ops"] and "0.0.0.0/0" not in selectors["roam"]
     nft = _render("forward.nft.j2", ikev2_responder_table="fundament_ikev2", **bound)
     assert "both-name" not in nft
+
+
+def test_a_pool_member_is_handed_the_sites_private_domains_beside_its_resolver(copy_two):
+    """A pool whose clients are handed a resolver gets the domains that resolver answers, as
+    pool attribute 25 (INTERNAL_DNS_DOMAIN, RFC 8598) beside `dns`; a pool with no resolver gets
+    neither, and no domain is empty or the base domain itself."""
+    _linux_responder(copy_two)
+    _second_pool(copy_two)
+    site = copy_two.load()
+    connections = {c["name"]: c for c in bind_ikev2_responder(
+        site, "gw")["ikev2_responder_connections"]}
+    domains = ["admin.example.net", "devices.example.net", "files.example.net",
+               "guest.example.net", "gw.example.net", "jump.example.net", "nodes.example.net",
+               "office.example.net", "remote-gw.example.net", "store.example.net",
+               "vpn.example.net"]
+    assert connections["roam"]["domains"] == domains
+    assert connections["ops"]["dns"] == [] and connections["ops"]["domains"] == []
+    pools = _conf(site)["pools"]
+    assert pools["roam"]["25"] == ", ".join(domains)
+    assert "25" not in pools["ops"] and "dns" not in pools["ops"]

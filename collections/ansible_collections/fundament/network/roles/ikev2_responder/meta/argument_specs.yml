@@ -44,6 +44,13 @@ argument_specs:
             elements: str
             default: []
             description: The resolvers the clients reach, pushed to them.
+          domains:
+            type: list
+            elements: str
+            default: []
+            description: The domains those resolvers answer privately, pushed beside them as
+              INTERNAL_DNS_DOMAIN (RFC 8598) so a client asks them for those names alone. Empty
+              where no resolver is pushed. Bound.
           local_ts:
             type: list
             elements: str

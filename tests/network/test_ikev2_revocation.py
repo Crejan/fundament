@@ -171,7 +171,7 @@ def _inputs(pki: Pki, url: str, kit: Path) -> dict:
         "ikev2_responder_server_id": "vpn.example.org",
         "ikev2_responder_connections": [{"name": "seg", "identity": "*@seg.vpn.example.org",
                                          "pool": "192.0.2.0/27", "ranges": ["192.0.2.2-192.0.2.30"],
-                                         "dns": [], "local_ts": []}],
+                                         "dns": [], "domains": [], "local_ts": []}],
         "ikev2_responder_addresses": [{"segment": "seg", "interface": "ipsec0",
                                        "address": "192.0.2.1"}],
         "ikev2_responder_authorities": [{"name": "fundament-vpn-ca", "pem": _pem(pki.root)},

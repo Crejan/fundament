@@ -19,6 +19,7 @@ from .policy import Rule, flows_from_pools
 from .query import public_names
 from .resolve import host_addresses, site_addresses
 from .servers import segment_resolvers
+from .split_dns import private_domains
 from .vpn import box_segments, segment_domain
 
 
@@ -96,16 +97,28 @@ def pool_flows(site: Site, host: str) -> list[dict[str, Any]]:
     return rows
 
 
+def pool_domains(site: Site, host: str) -> list[str]:
+    """The domains the resolvers of the host's pools answer privately, the same for every pool:
+    the names of the site a client on the tunnel must ask them for and no other resolver (the
+    set a cloud VM routes to a resolver of the site, `split_dns.private_domains`). A resolver
+    the model does not hold an address of (one of the network) adds none."""
+    owners = {a.address: a.owner for a in site_addresses(site)}
+    behind = {owners[r] for seg in box_segments(site, host)
+              for r in segment_resolvers(site, seg) if r in owners}
+    return list(private_domains(site, behind)) if behind else []
+
+
 def connections(site: Site, host: str) -> list[dict[str, Any]]:
     """One connection per segment of the host that takes certificates: its pool and the
-    resolvers its clients reach, the identity its clients show, and the destinations its
-    tunnel carries: those its flows reach, and the host's own addresses they name (empty: the
-    host's address the client dials alone)."""
+    resolvers its clients reach with the domains they answer (`pool_domains`), the identity its
+    clients show, and the destinations its tunnel carries: those its flows reach, and the host's
+    own addresses they name (empty: the host's address the client dials alone)."""
     segments = box_segments(site, host)
     rules = pool_rules(site, host)
     own = pool_flows(site, host)
     out = []
     held = pool_addresses(site, host)
+    domains = pool_domains(site, host)
     for seg in segments:
         prefix = site.segments[seg].prefix
         # A flow from a group of pools counts for each pool its sources include: the pool's
@@ -119,8 +132,9 @@ def connections(site: Site, host: str) -> list[dict[str, Any]]:
         for row in own:
             if any(_inside(s, prefix) for s in row["from"]):
                 selectors.extend(row["to"])
+        dns = list(segment_resolvers(site, seg))
         out.append({"name": seg, "identity": f"*@{segment_domain(site, seg)}",
-                    "pool": str(prefix), "dns": list(segment_resolvers(site, seg)),
+                    "pool": str(prefix), "dns": dns, "domains": domains if dns else [],
                     "ranges": _ranges(prefix, [a["address"] for a in held if a["segment"] == seg]),
                     "local_ts": list(dict.fromkeys(selectors))})
     return out

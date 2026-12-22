@@ -5,8 +5,9 @@ appliance's (`opnsense_converge`, areas `trust` and `ipsec`): the same segments,
 CA, so a profile on a Mac works against either. One connection `ikev2-<segment>` per vpn segment
 that takes certificates (`members`), selected by the remote identity `<login>@<segment>.vpn.<base
 domain>`; its pool is the segment's prefix without the host's own address in it; the clients get the
-segment's resolvers. A client is admitted by the VPN CA and the online signer under it, never the
-site CA. The server's certificate is the host's (`host_tls`, the site CA's, for its public name).
+segment's resolvers and the site's private domains they answer (INTERNAL_DNS_DOMAIN, RFC 8598). A
+client is admitted by the VPN CA and the online signer under it, never the site CA. The server's certificate is the host's (`host_tls`, the site CA's, for its
+public name).
 
 Inputs: bound `ikev2_responder_server_id`, `_connections`, `_addresses`, `_authorities`, `_crl`,
 `_hold`, `_kit_prefix`, `_forward`, `_masquerade`, `_key_exchange`, `_hybrid`;
@@ -52,6 +53,10 @@ Traps:
   the pool, only the host (`local_ts` is left at strongSwan's `dynamic`). A flow from several pools
   counts for each of them. A flow toward a host name (`fqdn`) renders nothing here, as on a host's
   own firewall: a name is no address for a selector or a forward row, and the appliance resolves it.
+- The private domains travel as pool attribute `25` of `swanctl.conf`, one attribute per domain,
+  beside `dns` and only where a resolver is pushed (the RFC lets a responder send one only with
+  a resolver). Whether a client acts on them is the client's; strongSwan's page says support on
+  macOS is not known. The same list is stated for every pool of the host.
 - The host's certificate and key are linked, not copied: a renewal by `host_tls` is the next load's.
   A load (`swanctl --load-all`) runs on a change only and does not end live tunnels; a connection the
   model no longer states is unloaded, its sessions stay until they end.

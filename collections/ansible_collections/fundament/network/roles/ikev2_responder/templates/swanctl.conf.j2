@@ -50,6 +50,11 @@ pools {
 {% if c.dns %}
         dns = {{ c.dns | join(',') }}
 {% endif %}
+{% if c.domains %}
+        # INTERNAL_DNS_DOMAIN (RFC 8598), one attribute per domain: the names the resolver
+        # above answers, so a client that honours it asks that resolver for them and no other.
+        25 = {{ c.domains | join(', ') }}
+{% endif %}
     }
 {% endfor %}
 {% endfor %}
