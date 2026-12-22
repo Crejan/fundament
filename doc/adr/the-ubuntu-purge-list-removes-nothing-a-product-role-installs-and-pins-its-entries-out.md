@@ -2,10 +2,12 @@
 id: the-ubuntu-purge-list-removes-nothing-a-product-role-installs-and-pins-its-entries-out
 title: The Ubuntu purge list removes nothing a product role installs, and base pins its entries out
 date: 2026-12-21
-status: proposed
+status: accepted
 ---
 
 # The Ubuntu purge list removes nothing a product role installs, and base pins its entries out
+
+Accepted by the operator on 2026-12-22.
 
 ## Context
 

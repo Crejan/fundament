@@ -2,14 +2,15 @@
 id: cloud-hub-container-host-is-proxmox-ve-9-on-debian-13
 title: The cloud hub's container host is Proxmox VE 9 on Debian 13, and every service on it answers only over the VPN
 date: 2026-12-15
-status: proposed
+status: accepted
 ---
 
 # The cloud hub's container host is Proxmox VE 9 on Debian 13, and every service on it answers only over the VPN
 
-A draft for the operator to decide. The five decisions below are the operator's of 2026-12-15;
+Accepted by the operator on 2026-12-22. The five decisions below are the operator's of 2026-12-15;
 the seams after them are the mayor's, open to the operator's objection. This record states them;
-the roles, the model and the provision are built in separate parts.
+the roles, the model and the provision are built in separate parts. The operator asked whether
+this is an invariant: it is a product decision recorded here, no invariant.
 
 ## Context
 

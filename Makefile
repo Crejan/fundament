@@ -73,6 +73,12 @@ test: catalogue/roles collections/vendor kit ## Run the unit tests
 lint: ## Lint the Python sources
 	uv run --locked ruff check tools tests python collections docslint_fundament.py
 
+# The scan of invariants/every_fetched_artifact_is_pinned_by_digest.md: one line per fetch no
+# sha256 pins and a count. Reported only, the exit code is 0: it holds no check and no landing.
+.PHONY: pins
+pins: ## Report every fetch of an artifact that no sha256 pins (reported only, never red)
+	uv run --locked python tools/pin_scan.py
+
 # The wheel the host_kit role ships; untracked, built by every consumer first.
 WHEELS := collections/ansible_collections/fundament/linux/roles/host_kit/files/wheels
 # The booking service's wheel, which fundament.cloud's booking role installs the same way.
@@ -163,7 +169,7 @@ check: ## Build the wheels, lint and test everything: the full check, nightly on
 	  $(PYTHON) tools/cache_budget.py end; exit $$status
 
 .PHONY: check/run
-check/run: wheels lint test
+check/run: wheels lint pins test
 
 # The landing set: lint, the wheels and every test but the slow groups whose area the change
 # did not touch (tools/landing.toml). It prints which groups it ran and left, the skipped cases
@@ -189,7 +195,7 @@ cache/clean: ## Free the checkout's .cache/: the product's wheels uv unpacked, w
 	$(PYTHON) tools/cache_budget.py clean
 
 .PHONY: check/landing/run
-check/landing/run: wheels lint
+check/landing/run: wheels lint pins
 	uv run --locked python tools/landing.py --base $(BASE)
 
 # The docratchet plugin's linter against docslint.toml. The plugin is a checkout of the

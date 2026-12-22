@@ -30,7 +30,7 @@ Classes: `hypervisor` (a machine, and a cloud VM where it is the class of a clou
 (a machine or a cloud VM) both have `guests`. A rented host of class `cloud-hub` runs Proxmox VE 9 on
 Debian 13 like any node (installed by [proxmox_install](#proxmox_install)), with its own firewall (`fundament.cloud.cloud_hub_firewall`) and Proxmox's at
 `none`; `incus-host` is the option for a rented host that does not run Proxmox, with Incus from the
-Incus project's repository. A host is not both. Record, the proposed ADR (status `proposed`):
+Incus project's repository. A host is not both. Record, the accepted ADR:
 [adr/cloud-hub-container-host-is-proxmox-ve-9-on-debian-13.md](adr/cloud-hub-container-host-is-proxmox-ve-9-on-debian-13.md). The
 filters in `plugins/filter` build what the roles hand to `iptables`, `pct`, `qm`, `ufw`, `pvesh` and `incus`;
 the five files there are `guest_args`, `nat_reconcile`, `forward_limit`, `mount_numbers` and `vzdump_plan`.
