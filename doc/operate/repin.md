@@ -472,6 +472,14 @@ Nothing is required of a site.
 from the primary archive the template states, no longer from the country mirror the installer
 chose by the host's address. Nothing is required of a site; a host already installed is not touched.
 
+### A rented VM that holds an attachment on a public segment is a finding
+
+`fundament check` lists a `cloud_vm` with `network_managed: false` that holds an attachment on a
+segment of role `public` ([the finding](../model/findings.md#finding-rented-vm-attachment)): the
+provider's address is never a model value, and the placeholder reached the traffic selectors, the
+hub's firewall and its guests' firewalls. Name the provider-assigned port in `default_route` and
+drop the attachment and the segment. Nothing refuses; a site without the shape sees nothing.
+
 ## 0.8.0
 
 ### A short-lived cloud VM is born with a key the controller made

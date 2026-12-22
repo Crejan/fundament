@@ -77,3 +77,22 @@ def test_a_proxmox_install_judges_the_address_base_writes_for_the_nodes_name(cop
     written = bind_base(site, HUB)["base_hosts_address"]
     assert written != "" and not isinstance(written, Refusal)
     assert bind_proxmox_install(site, HUB)["proxmox_install_hosts_address"] == written
+
+
+def test_a_rented_vms_provider_port_holds_no_model_address(copy):
+    _hub(copy)
+    assert not [f for f in copy.load().findings if "a public segment" in f]
+    # The provider's port stated as an attachment on a public segment, with a placeholder.
+    _hub(copy, extra={"default_route": "uplink"})
+    copy.append("attachments/uplink.yml", "3: {owner: anchor1, interface: eth0, static: true}\n")
+    found = [f for f in copy.load().findings if "a public segment" in f]
+    assert len(found) == 1
+    assert f"cloud_vm {HUB}: interface eth0 holds an attachment on segment uplink" in found[0]
+    # Naming the port in default_route, with no attachment, is the supported form.
+    copy.replace("attachments/uplink.yml", "3: {owner: anchor1, interface: eth0, static: true}\n",
+                 "")
+    _hub(copy, extra={"default_route": "eth1"})
+    host = copy.data(f"hosts/{HUB}.yml")
+    host["interfaces"].append({"name": "eth1", "type": "ethernet", "mac": "02:00:00:00:0a:02"})
+    copy.write(f"hosts/{HUB}.yml", host)
+    assert not [f for f in copy.load().findings if "a public segment" in f]

@@ -133,6 +133,29 @@ def default_interface(site: Site, host: Host, addrs: list[Address]) -> str | Non
     return None
 
 
+def rented_vm_attachment_findings(site: Site) -> list[str]:
+    """A rented VM (`cloud_vm`, `network_managed: false`) that holds an attachment on a segment
+    of role `public`. The provider's address is never a model value, and every reader of "the
+    host's addresses" (a responder's traffic selectors, a hub's firewall, its guests' firewalls,
+    the lock) would take the placeholder; the VM names its provider-assigned port in
+    `default_route` instead. A finding: no site's load breaks at a repin."""
+    addrs = site_addresses(site)
+    out = []
+    for name in sorted(site.hosts):
+        host = site.hosts[name]
+        if host.kind != "cloud_vm" or host.network_managed:
+            continue
+        for rec in host_addresses(addrs, name):
+            if site.segments[rec.segment].role != "public":
+                continue
+            port = f"interface {rec.interface}" if rec.interface else "an interface"
+            out.append(f"cloud_vm {name}: {port} holds an attachment on segment {rec.segment}, "
+                       "a public segment; the provider's address is never a model value: name "
+                       "its provider-assigned port in default_route and state no attachment "
+                       "and no segment for it")
+    return out
+
+
 def check_network(site: Site, addrs: list[Address]) -> list[str]:
     """What only resolved addresses show: appliance keys, far ends, peers, routes, the
     default route and the uplink."""

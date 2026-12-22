@@ -475,6 +475,17 @@ container (`unprivileged: false`), take its client away (its class says `directo
 or state a gid `idmap` row for it that covers the numbers. A container with a gid `idmap` row is
 not listed: the site chose what it maps. Listed only.
 
+<a id="finding-rented-vm-attachment"></a>
+### A rented VM that holds an attachment on a public segment
+
+`hostnet.rented_vm_attachment_findings`: a `cloud_vm` with `network_managed: false` that holds an
+attachment on a segment of role `public`. The provider's address is never a model value: a
+placeholder there reaches every reader of the host's addresses (a responder's traffic selectors,
+a hub's firewall rule and the firewalls of the hub's guests, the lock). The line names the host,
+the interface and the segment. Name the provider-assigned port in `default_route` and state no
+attachment and no segment for it. Listed only.
+[hosts.md#uplink-and-default-route](hosts.md#uplink-and-default-route).
+
 ## What `fundament check` prints
 
 `fundament_cli.check.check`, one line each, by prefix:

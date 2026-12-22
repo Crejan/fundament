@@ -560,6 +560,8 @@ SOURCES: dict[str, tuple[Kind, ...]] = {
     "redundant_findings": (("A stated value the base domain derives", "redundant-value", None),),
     "unprivileged_client_findings": (("An unprivileged container that runs the hosted directory's "
                                       "client", "unprivileged-directory-client", None),),
+    "rented_vm_attachment_findings": (("A rented VM that holds an attachment on a public segment",
+                                      "rented-vm-attachment", None),),
 }
 
 

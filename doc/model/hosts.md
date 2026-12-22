@@ -201,6 +201,9 @@ has one anyway, a flagged uplink with a static address needs it said.
 A `cloud_vm` may instead name in `default_route` a port that has no attachment (the port
 the provider assigns an address to): its way out is then that interface alone, with no
 segment, prefix, gateway or address, since the provider's network is never a model value.
+A rented VM (`network_managed: false`) that holds an attachment on a `public` segment instead
+is a finding ([findings.md](findings.md#finding-rented-vm-attachment)): the placeholder address
+would be taken for the host's own.
 The interface either form leaves by is the one a masquerade the VM performs for its guests (a
 cloud hub) and the hub firewall's guest egress rule take. A name
 that is a segment of the site is the segment.
