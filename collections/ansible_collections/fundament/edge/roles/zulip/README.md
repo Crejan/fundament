@@ -62,8 +62,36 @@ Every converge holds `ZULIP_SERVICE_PUSH_NOTIFICATIONS` and `ZULIP_SERVICE_SUBMI
 file holds one assignment of each. The role registers with `manage.py register_server` once per name
 and address: the file `/var/lib/fundament-zulip-push-registration` (written after a registration that
 succeeded) says so, and the vendor is never asked. A first install registers through the installer
-and then once more through the role, which fails the run where the installer only warned. A
-dry run registers nothing and contacts nobody.
+and then once more through the role, which fails the run where the installer only warned. The role's
+registration is its last step, after the IdP login, the organisation and the bots, so a refusal at the
+vendor stops the converge only when the server is otherwise complete. A dry run registers nothing and
+contacts nobody; it announces the registration last.
+
+### A name another server registered
+
+The vendor refuses a plain registration where another server id already holds the public name (a
+machine that was destroyed, a host rebuilt without its dump). The run then stops, after the vendor's
+own text, with one line of the role's that names this section; the marker is not written and every
+later converge tries again. The role never transfers: the transfer takes over the old record, which
+the operator alone knows to be abandoned, and it accepts the vendor's terms again. It is a hand step,
+once, and a site wraps these steps in one script of its own.
+
+It needs the public name to serve this server over HTTPS with a certificate public clients trust: the
+vendor fetches a one-time answer from `https://<public name>/api/v1/zulip-services/verify/...` within
+ten seconds, so the proxy, the DNS name and the certificate come first, with no login or source list in
+front of that path. On the chat host, as root:
+
+1. `su zulip -c '/home/zulip/deployments/current/manage.py register_server --registration-transfer --agree-to-terms-of-service'`;
+   it ends with "Mobile Push Notification Service registration successfully transferred."
+2. `/home/zulip/deployments/current/scripts/restart-server`.
+3. A converge: the plain call now succeeds as an update with the transferred id and key, and the role
+   writes the marker.
+
+The old record is taken over, not copied: its `zulip_org_key` becomes invalid, so any server still
+using it loses push at once, and a paid plan moves with the record. What becomes of the organisations
+the old server uploaded is the vendor's side and not readable here. The secrets file now holds the
+transferred id and key, and the next dump carries them. The decision behind this is in
+`doc/adr/a-chat-server-registers-at-the-vendors-push-service-only-where-the-site-states-it.md`.
 
 ### Switching push off
 

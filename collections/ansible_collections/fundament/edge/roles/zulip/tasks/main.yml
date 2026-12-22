@@ -5,7 +5,8 @@
 # it holds, the IdP login, the organisation, the bots). A fresh host with a non-empty repository
 # is restored here; on an empty one nothing is loaded and the role goes on. The settings and the IdP
 # login come after, so that the model's values win over whatever a restored /etc/zulip carried.
-# Without an issuer Zulip keeps its own login.
+# Without an issuer Zulip keeps its own login. The registration at the vendor's push service is the
+# last step, so that a refusal there leaves a server that is otherwise complete.
 # Before the first change: a version without a sha256 stops the run here, not at the download.
 - name: Refuse an installer version that has no sha256
   ansible.builtin.assert:
@@ -290,40 +291,6 @@
     - not zulip_enable_push_and_agree_to_terms
     - zulip_push_was_on.rc | default(1) == 0
 
-- name: Say what the real run does for the push service
-  ansible.builtin.debug:
-    msg: >-
-      check mode: the real run registers the server at the vendor's push service, in the name of
-      the site's administrator address, once for this name and address
-  changed_when: true
-  when:
-    - zulip_enable_push_and_agree_to_terms
-    - zulip_push_registered.rc | default(1) != 0
-    - ansible_check_mode
-
-# The installer registers on a first install too, but only warns where that fails; this run says so.
-- name: Register the server at the vendor's push service
-  become: true
-  become_user: zulip
-  ansible.builtin.command:
-    argv: [/home/zulip/deployments/current/manage.py, register_server, --agree-to-terms-of-service]
-    chdir: /home/zulip
-  register: zulip_push_registration
-  changed_when: true
-  when:
-    - not (ansible_check_mode and not zulip_deployment.stat.exists)
-    - zulip_enable_push_and_agree_to_terms
-    - zulip_push_registered.rc | default(1) != 0
-
-- name: Record the registration
-  ansible.builtin.copy:
-    content: "registered {{ zulip_hostname }} {{ zulip_admin_email }}\n"
-    dest: "{{ zulip_push_registration_file }}"
-    owner: root
-    group: root
-    mode: "0644"
-  when: zulip_push_registration is changed
-
 # diff: false: the block holds the client id read from the store, and every run is made with
 # --diff, which would put it into the run's record.
 - name: Configure the IdP login
@@ -352,3 +319,52 @@
 
 - name: Make the organisation and the bots
   ansible.builtin.import_tasks: accounts.yml
+
+# The last step of the role: a refusal at the vendor stops the converge only after the server is
+# otherwise complete (the IdP login, the organisation, the bots). The role never transfers a
+# registration that another server id holds: that is the operator's hand step, once (README,
+# "A name another server registered"). The vendor's text is not read to tell the cases apart; the
+# marker is written only after a success, so every later converge tries again. The read of the
+# marker stays with the other reads above: it comes before the first write under its guard.
+- name: Register the server at the vendor's push service, or stop naming the hand step
+  block:
+    - name: Say what the real run does for the push service
+      ansible.builtin.debug:
+        msg: >-
+          check mode: the real run registers the server at the vendor's push service, in the name of
+          the site's administrator address, once for this name and address
+      changed_when: true
+      when:
+        - zulip_enable_push_and_agree_to_terms
+        - zulip_push_registered.rc | default(1) != 0
+        - ansible_check_mode
+
+    # The installer registers on a first install too, but only warns where that fails; this run says so.
+    - name: Register the server at the vendor's push service
+      become: true
+      become_user: zulip
+      ansible.builtin.command:
+        argv: [/home/zulip/deployments/current/manage.py, register_server, --agree-to-terms-of-service]
+        chdir: /home/zulip
+      register: zulip_push_registration
+      changed_when: true
+      when:
+        - not (ansible_check_mode and not zulip_deployment.stat.exists)
+        - zulip_enable_push_and_agree_to_terms
+        - zulip_push_registered.rc | default(1) != 0
+  rescue:
+    - name: Name the operator's hand step after the vendor's refusal
+      ansible.builtin.fail:
+        msg: >-
+          the registration at the vendor's push service was refused; if the name is already registered
+          there, the transfer is the operator's hand step (README of fundament.edge.zulip, "A name
+          another server registered"); the marker is not written, the next converge tries again
+
+- name: Record the registration
+  ansible.builtin.copy:
+    content: "registered {{ zulip_hostname }} {{ zulip_admin_email }}\n"
+    dest: "{{ zulip_push_registration_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: zulip_push_registration is changed
