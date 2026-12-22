@@ -8,6 +8,12 @@ zulip_usage_statistics: false
 zulip_oidc_issuer: ""
 zulip_oidc_client_id: ""
 zulip_oidc_secret: ""
+zulip_email_host: ""
+zulip_email_port: 0
+zulip_email_tls: starttls
+zulip_email_user: ""
+zulip_email_password: ""
+zulip_noreply_domain: ""
 zulip_oidc_display_name: Single sign-on
 zulip_data_device: ""
 zulip_data_mount: /opt/zulip-data

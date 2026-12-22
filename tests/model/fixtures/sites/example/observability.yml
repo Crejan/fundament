@@ -3,7 +3,6 @@ alerting:
     ops: {kind: chat, driver: zulip, settings: {stream: ops}, group: admins}
     mail: {kind: mail, persons: [alice]}
   digest: {receiver: mail, schedule: daily}
-  relay: mail.example.org:25
   runbook_base: https://docs.example.org/runbooks
 retention: {metrics_days: 30, logs_days: 90}
 dashboard_roles: {admin: admins, editor: team}

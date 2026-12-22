@@ -12,7 +12,7 @@ the root filesystem).
 Inputs bound by `bind_zulip`: `zulip_hostname` (the first `via: self` publication, else the host's
 name), the host's one volume (`zulip_data_device` where stated, `zulip_data_size`,
 `zulip_data_mount`, `zulip_luks_mapper_name`, `zulip_luks_key` from slot `host/<host>/luks-<volume>`), `zulip_oidc_*` from the site's IdP or
-external issuer (client id the service name), `zulip_bots`, and the entries of the backup the restore point
+external issuer (client id the service name), `zulip_bots`, the mail relay (`zulip_email_*`, `zulip_noreply_domain`, below), and the entries of the backup the restore point
 reprovisions (`zulip_restore_kit`, `zulip_restore_preserve`, `zulip_restore_lock_wait`). Site values: `zulip_admin_email`,
 `zulip_organization_name`, `zulip_organization_owner` (all required), `zulip_version`, `zulip_installer_sha256`,
 `zulip_installer_url` (an https URL without a trailing slash, checked at load), `zulip_oidc_display_name`,
@@ -107,6 +107,33 @@ in `/etc/zulip/settings.py`, run
 back to `False` and run `/home/zulip/deployments/current/scripts/restart-server` (the next converge
 would also put it back). The server's credentials (`zulip_org_id`, `zulip_org_key`) stay in
 `/etc/zulip/zulip-secrets.conf` and in every dump either way.
+
+## Mail
+
+The server sends mail only through the site's one `smtp-relay` provider (`doc/model/operations.md`);
+without one it sends none: Zulip's dummy back end discards every mail without an error. A person
+then gets no missed-message mail, no new-login notice, and the administrator no error report; joining
+by an invitation link still works, since the sign-in is the issuer's.
+
+With a relay, every converge holds `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_TLS` (starttls) or
+`EMAIL_USE_SSL` (implicit), `EMAIL_HOST_USER` (empty without a login), `NOREPLY_EMAIL_ADDRESS`
+(`noreply@<base domain>`) and `TOKENIZED_NOREPLY_EMAIL_ADDRESS` (`noreply-{token}@<base domain>`) in
+`/etc/zulip/settings.py`, after the restore point with the role's other settings, and restarts the
+server on a change. Without one it withdraws those lines, so a restored `/etc/zulip` does not send
+through an earlier server's relay. The login's password is the slot `site/provider/<relay>/password`
+(imported); the role writes it only as `email_password` in `/etc/zulip/zulip-secrets.conf` (root,
+group zulip, mode 0640, `no_log`), never into `settings.py`. A login goes only over TLS: the role
+refuses `zulip_email_tls: none` with a user.
+
+Traps:
+
+- The relay must let the host send for `noreply@`, `noreply-{token}@` and the administrator's
+  address (`zulip_admin_email`), all of the base domain.
+- The DNS rows for SPF, DKIM and DMARC of the base domain are the site's, in `dns-records.yml`; the
+  product derives none of them, since they are the relay's. Where the zone host publishes an SPF row
+  of its own, a `remove` row withdraws it.
+- The sender is the base domain's, so a relay of the site's own that admits by source address admits
+  the host's tunnel address, never a public address the provider assigned.
 
 ## Installed means finished
 

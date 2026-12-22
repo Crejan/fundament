@@ -45,6 +45,19 @@ class Dest:
     fqdn: str | None = None  # a host name the appliance resolves; `network` is its family
 
 
+def names_a_host(target: Ref) -> bool:
+    """A flow target of kind `fqdn` that is a name. The derived flow to the mail relay states
+    the relay's host as it is in the row, a name or an address: an address has a host-side form,
+    a name has none (only the appliance resolves it)."""
+    if target.kind != FQDN:
+        return False
+    try:
+        ipaddress.ip_address(target.name)
+    except ValueError:
+        return True
+    return False
+
+
 @per_site
 def host_dests(site: Site, host: str, segments: list[str] | None, ports: PortRange | None,
                proto: str, icmp_types: tuple[str, ...] = (),
@@ -181,6 +194,9 @@ def destinations(site: Site, flow: Flow) -> list[Dest]:
         return [d for host in hosts_with_class(site, target.name.partition("/")[0])
                 for name in class_interfaces(site, target, host)
                 for d in interface_dests(site, flow, host, name)]
+    if target.kind == FQDN and not names_a_host(target):  # an address a derived flow states
+        return [Dest(INTERNET, ipaddress.ip_network(target.name), p.ports, p.proto, None,
+                     p.icmp_types) for p in flow_ports(flow)]
     if target.kind == FQDN:
         return [Dest(INTERNET, net, p.ports, p.proto, None, p.icmp_types, fqdn=target.name)
                 for net in (ANY4, ANY6) for p in flow_ports(flow)]

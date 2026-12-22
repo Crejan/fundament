@@ -48,6 +48,32 @@
     mode: "0644"
   notify: "alertmanager: restart"
 
+- name: Refuse a login that would cross the network in the clear
+  ansible.builtin.assert:
+    that: alertmanager_smtp_user == '' or alertmanager_smtp_tls != 'none'
+    quiet: true
+    fail_msg: alertmanager_smtp_user is set with alertmanager_smtp_tls none; a login goes only over TLS
+
+# Before the configuration that names it. Only alertmanager reads it; no_log keeps the
+# value out of the run's record.
+- name: Deploy the relay login's password
+  ansible.builtin.template:
+    src: smtp-password.j2
+    dest: /etc/alertmanager/smtp-password
+    owner: alertmanager
+    group: alertmanager
+    mode: "0400"
+  no_log: true
+  when: alertmanager_mail and alertmanager_smtp_user != ''
+  notify: "alertmanager: restart"
+
+- name: Remove the relay login's password file where the site states no login
+  ansible.builtin.file:
+    path: /etc/alertmanager/smtp-password
+    state: absent
+  when: not (alertmanager_mail and alertmanager_smtp_user != '')
+  notify: "alertmanager: restart"
+
 - name: Deploy the alertmanager configuration
   ansible.builtin.template:
     src: alertmanager.yml.j2

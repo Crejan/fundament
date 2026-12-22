@@ -69,8 +69,7 @@ def test_observability_yml(site):
     obs = site.observability
     assert obs.receivers["ops"].driver == "zulip" and obs.receivers["mail"].persons == (
         "alice",)
-    assert (obs.digest, obs.relay) == ({"receiver": "mail", "schedule": "daily"},
-                                       "mail.example.org:25")
+    assert obs.digest == {"receiver": "mail", "schedule": "daily"}
     assert obs.retention == {"metrics_days": 30, "logs_days": 90}
     assert obs.dashboard_roles == {"admin": "admins", "editor": "team"}
     assert obs.diag == {"identities": {"alice": {"nouns": ["sys"]}}}

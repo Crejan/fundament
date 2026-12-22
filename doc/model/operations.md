@@ -66,7 +66,7 @@ Two halves, the catalogue's and the site's; the hub roles render both and name n
   [roles.md#predicates](roles.md#predicates)). Neither is the vocabulary a
   diag identity is checked against (below).
 - **Site configuration** is `observability.yml`: alert receivers, digest,
-  relay, runbook base, retention, dashboard roles, diag identities, and the
+  runbook base, retention, dashboard roles, diag identities, and the
   rule packs' parameters. A pack's parameters are bound against its typed
   declaration ([catalogue.md#typed-parameters](catalogue.md#typed-parameters));
   a pack must be shipped by an active entry, and a pack with a required
@@ -102,8 +102,9 @@ Which hosts a host's change must refresh, the scraper among them:
 
 - **Receivers.** `observability.yml` `alerting.receivers`, each of kind `chat` (a bridge,
   driver `zulip`), `mail` (persons' addresses) or `issues` (an issue bridge); the site sets
-  them, `alerting.digest.receiver` names the mail receiver of the digest, `alerting.relay`
-  the mail relay. A site without a receiver of a kind gets no route to it.
+  them, `alerting.digest.receiver` names the mail receiver of the digest; the mail goes
+  through [the site's mail relay](#the-mail-relay). A site without a receiver of a kind gets no
+  route to it.
 - **The `delivery` label.** A rule pack sets it on the alerts that leave the default route:
   `immediate` posts to chat at critical timing, `announce` at the root's timing, `person`
   mails the person in the alert's `user` label and never reaches chat. The product packs
@@ -115,6 +116,55 @@ Which hosts a host's change must refresh, the scraper among them:
   goes to the mail digest where the digest has recipients. No route names an alert.
 - The template: `fundament.observability.alertmanager`
   ([../observability.md#the-hub-mechanism](../observability.md#the-hub-mechanism)).
+
+## The mail relay
+
+A site states its mail relay once, as a provider of `site.yml`, and every sender of the product uses
+it: the alert manager (digest and person mail) and the chat server (missed-message and new-login
+mail, error reports). Without one neither sends mail.
+
+```yaml
+providers:
+  mail-relay:
+    type: smtp-relay
+    host: smtp.example.org
+    port: 587
+    tls: starttls
+    user: relay@example.org    # optional
+```
+
+| Field | Meaning |
+|---|---|
+| `host`, `port` | the relay's name or address and its submission port |
+| `tls` | `starttls` (the server must offer it), `implicit` (TLS from the first byte; port 465 only) or `none` |
+| `user` | the login, a plain field of the row; absent, no login |
+
+At most one per site. The load refuses a `user` with `tls: none` (a login goes only over TLS), implicit
+TLS on a port other than 465 and STARTTLS or none on 465 (the alert manager decides by the port),
+and `alerting.relay` of `observability.yml`, whose message names the row to write instead.
+
+- **The login's password** is the slot `site/provider/<name>/password`, imported with
+  `fundament secret put`, never generated; the operator makes it at the relay's operator. A converge
+  of a host that reads it and finds it missing stops
+  ([secrets.md](secrets.md#entity-slots)). The alert manager writes it to a file of its own that only it
+  reads and names that file as `smtp_auth_password_file`; the chat server writes it only as
+  `email_password` in `/etc/zulip/zulip-secrets.conf`. Neither puts it into a configuration, a
+  settings file or the run's record.
+- **The sender** is the base domain's: the alert manager's `alerts@<base domain>` (or the digest
+  receiver's `settings.from`), the chat server's `noreply@<base domain>` and
+  `noreply-{token}@<base domain>`, and its administrator address. The relay must let the sending
+  host send for them. SPF, DKIM and DMARC of the base domain are the site's, rows of
+  `dns-records.yml`; the product derives none, since they are the relay's.
+- **The flow.** Every host that provides a `zulip` or an `alerting` service and is not parked
+  reaches the relay's host and port: the implicit flow `mail-<host>` (kind `mail`,
+  [policy.md#implicit-flows](policy.md#implicit-flows)). Where the host states `outbound: fenced`, it
+  opens exactly that port at the relay's address; a relay stated as a name has no host-side form,
+  so a fenced host does not reach it and the load says so ([policy.md#outbound](policy.md#outbound)):
+  state the relay by address, or leave the host's outbound open.
+- **A relay of the site's own**, reached over the tunnel, takes the host's tunnel address and needs
+  no login: state `tls: none` with no `user`. A relay outside the site is reached with a login over
+  TLS. A relay that trusts the public address the provider assigned is not a form of the product:
+  the address changes on a rebuild and a released one can go to another tenant.
 
 ## Vulnerabilities
 

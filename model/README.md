@@ -352,7 +352,9 @@ bases, the uids onboarding allocates from 1000 up (a group's number is the provi
 groups_api?, admin_email?, group_domain?}` (an external issuer in place of an `idp`
 service, refused beside one; `groups_api: google` with the admin the group lookup acts
 as and the groups' mail domain, each the base domain's derivation where none is stated, where the ID token carries no groups;
-`doc/model/idp.md#an-external-issuer`), `secrets` (`{type, routes?}`: the provider type
+`doc/model/idp.md#an-external-issuer`), `smtp-relay` `{host, port, tls, user?}` (the site's one mail relay,
+at most one; `tls` `starttls`, `implicit` (port 465) or `none`; with `user` the slot
+`provider/<name>/password`, and `tls: none` is refused; `doc/model/operations.md#the-mail-relay`), `secrets` (`{type, routes?}`: the provider type
 of the site's secret store, and `routes`, ref prefix -> the provider type
 that holds the refs under it; `doc/secret-store/providers.md`) and
 `shared_slots` (slot key -> one `site/...` ref every entity's slot of that
@@ -1374,13 +1376,13 @@ cannot place a host.
 
 ### observability.yml
 
-- `alerting`: `{receivers, digest?, relay?, runbook_base?}`; a receiver is
+- `alerting`: `{receivers, digest?, runbook_base?}`; a receiver is
   name -> `{kind, driver?, settings?, persons?, group?, server?}` (`chat`, `mail`,
   `issues`; persons need a `mail`; `server`, on a `chat` receiver of driver `zulip`, the
   chat server holding its bot where it is not the site's one `zulip` service: another of
   the site, a host name outside it, or `none`
-  ([../doc/model/secrets.md](../doc/model/secrets.md#a-slot-a-converge-writes))); `digest` is `{receiver, schedule?}`;
-  `relay` the mail relay `host:port`.
+  ([../doc/model/secrets.md](../doc/model/secrets.md#a-slot-a-converge-writes))); `digest` is `{receiver, schedule?}`. The mail
+  relay is the `smtp-relay` provider of `site.yml`; `alerting.relay` is refused with that pointer.
 - `retention`: `metrics_days`, `metrics_size`, `logs_days`,
   `archive_days`.
 - `dashboard_roles`: `admin`, `editor`, `viewer` -> an identity group.

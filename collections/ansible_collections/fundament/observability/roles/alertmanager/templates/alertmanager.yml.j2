@@ -4,7 +4,13 @@
 global:
   smtp_smarthost: '{{ alertmanager_smtp_smarthost }}'
   smtp_from: '{{ alertmanager_smtp_from }}'
-  smtp_require_tls: false
+  # starttls: the server must offer it. implicit: the connection is TLS from its first byte (the
+  # program takes port 465 for that and asks for no STARTTLS after it). none: no login, no TLS.
+  smtp_require_tls: {{ 'true' if alertmanager_smtp_tls == 'starttls' else 'false' }}
+{% if alertmanager_smtp_user %}
+  smtp_auth_username: {{ alertmanager_smtp_user | to_json }}
+  smtp_auth_password_file: /etc/alertmanager/smtp-password
+{% endif %}
 
 {% endif %}
 templates:

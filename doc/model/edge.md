@@ -142,8 +142,8 @@ issuer and the units.
 
 `site.yml` `providers` are external services the site uses, each `{type,
 ...}` with fields per type from the product vocabulary: `acme`,
-`web-hosting`, `public-dns`, `mesh`, `cloud`, `offsite-backup`, `hosted-ldap`, `oidc-issuer`
-([storage.md#backups](storage.md#backups)). A site with ACME names an
+`web-hosting`, `public-dns`, `mesh`, `cloud`, `offsite-backup`, `hosted-ldap`, `oidc-issuer`,
+`smtp-relay` ([storage.md#backups](storage.md#backups), [operations.md#the-mail-relay](operations.md#the-mail-relay)). A site with ACME names an
 `acme` provider and binds an `acme-issuer` service. The `cloud` provider:
 [cloud.md#the-provider-entry](cloud.md#the-provider-entry). Each provider type
 has its own secret slots ([secrets.md#entity-slots](secrets.md#entity-slots)).

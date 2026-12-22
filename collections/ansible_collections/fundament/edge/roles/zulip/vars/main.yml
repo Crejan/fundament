@@ -24,3 +24,15 @@ zulip_push_registration_file: /var/lib/fundament-zulip-push-registration
 # finished): the role's one test for "installed". The installer's own link,
 # /home/zulip/deployments/current, exists before the database does.
 zulip_installed_marker: /var/lib/fundament-zulip-installed
+# The mail lines of settings.py, held to the model's relay. EMAIL_USE_TLS and EMAIL_USE_SSL are
+# exclusive in Django, so the tasks hold the one the relay's tls names and withdraw the other.
+zulip_mail: "{{ zulip_email_host | length > 0 }}"
+zulip_mail_settings:
+  - {name: EMAIL_HOST, value: '"{{ zulip_email_host }}"'}
+  - {name: EMAIL_PORT, value: "{{ zulip_email_port }}"}
+  - {name: EMAIL_HOST_USER, value: '"{{ zulip_email_user }}"'}
+  - {name: NOREPLY_EMAIL_ADDRESS, value: '"noreply@{{ zulip_noreply_domain }}"'}
+  - {name: TOKENIZED_NOREPLY_EMAIL_ADDRESS, value: '"noreply-{token}@{{ zulip_noreply_domain }}"'}
+zulip_mail_tls_settings:
+  - {name: EMAIL_USE_TLS, held: "{{ zulip_mail and zulip_email_tls == 'starttls' }}"}
+  - {name: EMAIL_USE_SSL, held: "{{ zulip_mail and zulip_email_tls == 'implicit' }}"}

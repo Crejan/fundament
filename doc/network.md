@@ -1346,7 +1346,10 @@ service's param `key_exchange` is the site's word: `preferred` (default) offers 
 hybrid (no proposal would be left, nobody would connect). The key exchange the responder offers
 reaches the person's bundle as `vpn.key_exchange` (`hybrid` or `classical`), written only where
 the site states that the pinned `pledge` reads it ([approvals.md](model/approvals.md)).
-The profile pledge writes names no proposal today; whether a Mac completes the exchange, with a
+A pledge release older than the one that reads `vpn.key_exchange` writes a profile that names no
+proposal; a pledge that reads the member (`reads_key_exchange` of `client_release`) writes X25519 with
+AES-256-GCM and SHA2-256, and the hybrid where the bundle says `hybrid` and the Mac runs macOS 26 or
+later. Whether a Mac completes the exchange, with a
 profile made before and with one made after, is the hand check
 ([The first VPN of a site](#the-first-vpn-of-a-site)), also for step 6 there: connected, the
 Linux host's `swanctl --list-sas` names the IKE and ESP algorithms the Mac used (a profile made

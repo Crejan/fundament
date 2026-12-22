@@ -14,6 +14,7 @@ providers:
   webspace: {type: web-hosting, host: web.example.net, account: site, docroot: htdocs,
              transport: sftp, keep: [downloads],
              known_hosts: ["web.example.net ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleWebHostKey"]}
+  mail-relay: {type: smtp-relay, host: mail.example.org, port: 25, tls: none}
   vault-box: {type: offsite-backup, kind: sftp-box, host: backup.example.net, port: 23,
               account: u0001}
   cloudy:

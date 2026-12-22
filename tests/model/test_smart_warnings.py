@@ -129,14 +129,17 @@ def test_smartd_goes_off_only_where_the_alerts_reach_a_receiver(copy):
     # Chat alone, and the digest mail alone, each carry a warning; neither carries none. The
     # estate of the fixture needs its chat receiver, so the receivers change on the loaded site.
     obs = site.observability
-    for name, receivers, relay, delivered in (
-            ("chat alone", obs.receivers, None, True),
-            ("mail alone", {"mail": obs.receivers["mail"]}, obs.relay, True),
-            ("mail without a relay", {"mail": obs.receivers["mail"]}, None, False),
+    unrelayed = replace(site.info, providers={n: p for n, p in site.info.providers.items()
+                                              if p["type"] != "smtp-relay"})
+    for name, receivers, relayed, delivered in (
+            ("chat alone", obs.receivers, False, True),
+            ("mail alone", {"mail": obs.receivers["mail"]}, True, True),
+            ("mail without a relay", {"mail": obs.receivers["mail"]}, False, False),
             ("mail without a person", {"mail": replace(obs.receivers["mail"], persons=())},
-             obs.relay, False),
-            ("no receiver", {}, obs.relay, False)):
-        site_x = replace(site, observability=replace(obs, receivers=receivers, relay=relay))
+             True, False),
+            ("no receiver", {}, True, False)):
+        site_x = replace(site, observability=replace(obs, receivers=receivers),
+                         info=site.info if relayed else unrelayed)
         assert {h for h, v in _alerted(site_x).items() if v} == (on if delivered else set()), name
         a_host_keeps_a_smart_warning_someone_reads(site_x)
 

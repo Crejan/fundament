@@ -88,6 +88,10 @@ provider:
     # The Admin SDK key the people actions and the estate projection use on the
     # controller (domain-wide delegation, doc/identity.md); a site without them needs none.
     - {ns: site, key: "provider/{name}/admin-key", kind: text, gate: stop, required: false}
+  smtp-relay:
+    # The relay's login password, made at the relay's operator and imported, never generated;
+    # a role writes it only into a secrets file of its own. A relay without a `user` has none.
+    - {ns: site, key: "provider/{name}/password", kind: text, gate: stop, when: {user: true}}
   oidc-issuer:
     # The service account key the gate reads the vendor's group API with,
     # issued at the vendor (JSON), imported.
@@ -108,7 +112,8 @@ estate:
 
 receiver:
   # The credential of the one receiver of each kind the alerting provider sends through. A
-  # mail receiver has none: it sends through the site's relay without AUTH. A chat bot's
+  # mail receiver has none: the login, where the relay has one, is the relay's
+  # (provider/<name>/password of the smtp-relay row). A chat bot's
   # zuliprc is written by the converge of its chat server where that is a chat service of the
   # site (`mint`), else imported.
   chat:

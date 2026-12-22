@@ -291,6 +291,90 @@
     - not zulip_enable_push_and_agree_to_terms
     - zulip_push_was_on.rc | default(1) == 0
 
+# Mail goes through the site's one relay, or nowhere: without it Zulip's dummy back end discards
+# every mail. The lines are the model's, held at every run like the lines above (a restored
+# /etc/zulip may carry another relay); the password is not one of them. A login goes only over TLS.
+- name: Refuse a relay login that would cross the network in the clear
+  ansible.builtin.assert:
+    that:
+      - zulip_email_user == '' or zulip_email_tls != 'none'
+      - not zulip_mail or (zulip_email_port > 0 and zulip_noreply_domain | length > 0)
+    quiet: true
+    fail_msg: >-
+      zulip_email_user is set with zulip_email_tls none (a login goes only over TLS), or a relay
+      is stated without its port or the domain the mail leaves from
+
+- name: Hold the mail relay in the settings
+  ansible.builtin.lineinfile:
+    path: /etc/zulip/settings.py
+    regexp: '^#?\s*{{ item.name }}\s*='
+    line: '{{ item.name }} = {{ item.value }}'
+  loop: "{{ zulip_mail_settings }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when:
+    - zulip_mail
+    - not (ansible_check_mode and not zulip_deployment.stat.exists)
+  notify: Restart Zulip
+
+- name: Withdraw a mail relay the site no longer states
+  ansible.builtin.lineinfile:
+    path: /etc/zulip/settings.py
+    regexp: '^{{ item.name }}\s*='
+    state: absent
+  loop: "{{ zulip_mail_settings }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when:
+    - not zulip_mail
+    - not (ansible_check_mode and not zulip_deployment.stat.exists)
+  notify: Restart Zulip
+
+- name: Hold how the relay is reached
+  ansible.builtin.lineinfile:
+    path: /etc/zulip/settings.py
+    regexp: '^#?\s*{{ item.name }}\s*='
+    line: '{{ item.name }} = True'
+    state: "{{ 'present' if item.held | bool else 'absent' }}"
+  loop: "{{ zulip_mail_tls_settings }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when:
+    - not (ansible_check_mode and not zulip_deployment.stat.exists)
+  notify: Restart Zulip
+
+# The one place the password goes, beside the IdP secret: root's file, group zulip, no_log. Zulip
+# reads email_password from it.
+- name: Set the relay login's password
+  ansible.builtin.lineinfile:
+    path: /etc/zulip/zulip-secrets.conf
+    regexp: '^email_password\s*='
+    line: "email_password = {{ zulip_email_password }}"
+    insertafter: '^\[secrets\]'
+    owner: root
+    group: zulip
+    mode: "0640"
+  no_log: true
+  when:
+    - zulip_mail
+    - zulip_email_user | length > 0
+    - not (ansible_check_mode and not zulip_deployment.stat.exists)
+  notify: Restart Zulip
+
+- name: Withdraw a relay login's password the site no longer states
+  ansible.builtin.lineinfile:
+    path: /etc/zulip/zulip-secrets.conf
+    regexp: '^email_password\s*='
+    state: absent
+    owner: root
+    group: zulip
+    mode: "0640"
+  no_log: true
+  when:
+    - not (zulip_mail and zulip_email_user | length > 0)
+    - not (ansible_check_mode and not zulip_deployment.stat.exists)
+  notify: Restart Zulip
+
 # diff: false: the block holds the client id read from the store, and every run is made with
 # --diff, which would put it into the run's record.
 - name: Configure the IdP login

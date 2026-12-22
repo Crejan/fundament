@@ -11,7 +11,8 @@ from typing import Any
 
 from .derived import NODE_FIREWALL, rendered_flows
 from .destinations import destinations as destinations_of
-from .entities import FENCED, FQDN, GUEST_KINDS, Site
+from .destinations import names_a_host
+from .entities import FENCED, GUEST_KINDS, Site
 from .masquerade import host_rules
 from .memo import per_site
 from .policy import fenced_hosts, flows_from, outbound, own_sources
@@ -186,7 +187,7 @@ def outbound_findings(site: Site) -> list[str]:
         if h.parked or h.kind == "device":
             continue
         for flow in rendered_flows(site):
-            if flow.target.kind == FQDN and "host" in flow.at and own_sources(
+            if names_a_host(flow.target) and "host" in flow.at and own_sources(
                     site, flow, host, destinations_of(site, flow)):
                 names.setdefault(flow.name, (flow.target.name, []))[1].append(host)
         if egress_role(site, host) is None:

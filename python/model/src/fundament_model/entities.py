@@ -174,7 +174,9 @@ CLASS_SLOT_NS = frozenset({"host", "site"})
 PROVIDER_TYPES = frozenset({"public-dns", "acme", "web-hosting", "mesh", "offsite-backup",
                             "cloud",
                             # hosted-dir: a hosted directory read over LDAP, an external issuer
-                            "hosted-ldap", "oidc-issuer"})
+                            "hosted-ldap", "oidc-issuer",
+                            # the site's one mail relay, mail_relay.py
+                            "smtp-relay"})
 # The acme provider's one key by which a site registers an account at its CA and agrees to the
 # CA's terms (the rule: doc/adr, "a vendor's terms").
 ACME_AGREEMENT = "register_account_and_agree_to_terms"
@@ -1527,7 +1529,6 @@ class Receiver:
 class Observability:
     receivers: dict[str, Receiver]
     digest: dict[str, Any] | None
-    relay: str | None  # the mail relay, host:port
     runbook_base: str | None
     retention: dict[str, Any]
     dashboard_roles: dict[str, str]  # dashboard role -> identity group

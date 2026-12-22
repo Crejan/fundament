@@ -21,7 +21,24 @@ argument_specs:
         default: /opt/fundament
       alertmanager_smtp_smarthost:
         type: str
-        description: The mail relay, host:port; empty sends no mail. Bound.
+        description: The site's mail relay, host:port; empty sends no mail. Bound.
+        default: ''
+      alertmanager_smtp_tls:
+        type: str
+        description: How the relay is reached, the provider row's tls. starttls asks for TLS
+          after the connect and refuses a server that does not offer it; implicit is TLS from the
+          first byte (alertmanager takes port 465 for that); none is plain. A login is refused
+          with none. Bound.
+        choices: [starttls, implicit, none]
+        default: starttls
+      alertmanager_smtp_user:
+        type: str
+        description: The relay's login; empty sends without one. Bound.
+        default: ''
+      alertmanager_smtp_password:
+        type: str
+        description: The login's password, slot site/provider/<relay>/password; written only to
+          a file of its own that alertmanager reads, never into the configuration. Bound.
         default: ''
       alertmanager_smtp_from:
         type: str

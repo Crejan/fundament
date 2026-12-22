@@ -88,6 +88,35 @@ argument_specs:
         type: str
         default: ""
         description: The derived client's secret, slot service/<service>/oidc-client-secret. Bound.
+      zulip_email_host:
+        type: str
+        default: ""
+        description: The site's mail relay host; empty leaves the server without mail (Zulip's
+          dummy back end discards every mail without an error). Bound.
+      zulip_email_port:
+        type: int
+        default: 0
+        description: The relay's port; read with zulip_email_host. Bound.
+      zulip_email_tls:
+        type: str
+        choices: [starttls, implicit, none]
+        default: starttls
+        description: How the relay is reached, the provider row's tls; starttls is EMAIL_USE_TLS,
+          implicit is EMAIL_USE_SSL. A login is refused with none. Bound.
+      zulip_email_user:
+        type: str
+        default: ""
+        description: The relay's login, EMAIL_HOST_USER; empty sends without one. Bound.
+      zulip_email_password:
+        type: str
+        default: ""
+        description: The login's password, slot site/provider/<relay>/password; written only as
+          email_password in /etc/zulip/zulip-secrets.conf, never into settings.py. Bound.
+      zulip_noreply_domain:
+        type: str
+        default: ""
+        description: The domain mail leaves from, the site's base domain; read with
+          zulip_email_host. The senders are noreply@ and noreply-{token}@ that domain. Bound.
       zulip_oidc_display_name:
         type: str
         default: Single sign-on

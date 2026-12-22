@@ -23,6 +23,7 @@ from .entities import (
     Site,
 )
 from .hosted import hosted_problems
+from .mail_relay import relay_problems
 from .meshnet import MARK, routing_peers
 from .query import endpoint_segments, providers
 from .resolve import Address, host_addresses
@@ -58,6 +59,8 @@ PROVIDER_FIELDS = {
     "hosted-ldap": (("uri", "users", "groups", "id_range"),
                     ("admin_email", "name_alias", "shared_clients")),
     "oidc-issuer": (("issuer",), ("groups_api", "admin_email", "group_domain")),
+    # user: the relay's login; its password is the slot provider/<name>/password.
+    "smtp-relay": (("host", "port", "tls"), ("user",)),
 }
 CHALLENGES = frozenset({"dns-01", "http-01"})
 TRANSPORTS = frozenset({"sftp", "rsync"})
@@ -314,7 +317,7 @@ def provider_problems(site: Site) -> list[str]:
             problems += c.problems
         if kind == "public-dns" and not isinstance(spec.get("deletes", False), bool):
             problems.append(f"{where}: deletes is true or false")
-    return problems + hosted_problems(site)
+    return problems + hosted_problems(site) + relay_problems(site)
 
 
 def _source_problems(raw: Any, where: str) -> list[str]:

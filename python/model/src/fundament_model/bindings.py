@@ -129,6 +129,7 @@ from .idp import (
     idp_service,
 )
 from .machine import boot_line, carries_guests, isolated_cpus, kernel_row
+from .mail_relay import mail_relay
 from .masquerade import host_rules, ssh_arrivals
 from .netconfig import netplan, pins, uplink_egress
 from .operations import install_layout, presence
@@ -792,7 +793,14 @@ def bind_zulip(site: Site, host: str) -> dict[str, Any]:
     no_vol = Refusal(f"service {svc.name}: host {host} keeps the chat's data on exactly one "
                      f"volume (storage.yml volumes), it has {len(vols)}")
     idp = has_issuer(site)
+    relay = mail_relay(site)
     return {
+        "zulip_email_host": relay.host if relay else "",
+        "zulip_email_port": relay.port if relay else 0,
+        "zulip_email_tls": relay.tls if relay else "starttls",
+        "zulip_email_user": (relay.user or "") if relay else "",
+        "zulip_email_password": Lookup(relay.password_ref) if relay and relay.user else "",
+        "zulip_noreply_domain": site.info.base_domain if relay else "",
         "zulip_hostname": name or Refusal(
             f"service {svc.name}: host {host} has no name on a zoned segment and the service no "
             "publication via self; the installer registers the name"),
@@ -3978,6 +3986,7 @@ def bind_alertmanager(site: Site, host: str) -> dict[str, Any]:
     require_host(site, host)
     obs = site.observability
     domain = site.info.base_domain
+    relay = mail_relay(site)
     digest = obs.receivers.get((obs.digest or {}).get("receiver", ""))
     chat, issues = alert_receiver(site, "chat"), alert_receiver(site, "issues")
     stream = _chat_stream(chat)
@@ -3993,7 +4002,10 @@ def bind_alertmanager(site: Site, host: str) -> dict[str, Any]:
     return {
         "alertmanager_ui_url": ui,
         "alertmanager_kit_prefix": _level_value(site, host, KIT_PREFIX),
-        "alertmanager_smtp_smarthost": obs.relay or "",
+        "alertmanager_smtp_smarthost": relay.smarthost if relay else "",
+        "alertmanager_smtp_tls": relay.tls if relay else "starttls",
+        "alertmanager_smtp_user": (relay.user or "") if relay else "",
+        "alertmanager_smtp_password": Lookup(relay.password_ref) if relay and relay.user else "",
         "alertmanager_smtp_from": str((digest.settings if digest else {}).get(
             "from", f"alerts@{domain}")),
         "alertmanager_email_to": _mails(site, digest.persons) if digest else [],
@@ -4079,7 +4091,8 @@ def smart_alert_delivered(site: Site) -> bool:
     obs = site.observability
     digest = obs.receivers.get((obs.digest or {}).get("receiver", ""))
     chat = isinstance(stream := _chat_stream(alert_receiver(site, "chat")), str) and stream != ""
-    mail = bool(obs.relay) and digest is not None and bool(_mails(site, digest.persons))
+    mail = (mail_relay(site) is not None and digest is not None
+            and bool(_mails(site, digest.persons)))
     return any(not site.hosts[a].parked for a in providers_of(site, "alerting")) and (chat or mail)
 
 

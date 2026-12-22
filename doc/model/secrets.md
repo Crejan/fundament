@@ -102,14 +102,14 @@ a backup repository's password and key, a credential per provider of
 each provider type (an offsite backup provider of kind `zfs-host` has the quota
 probe's key; no other kind of box is probed), the credential of the one alert
 receiver of each kind the alerting provider sends through (a bot for `chat`, a token for
-`issues`; a mail receiver has none: it sends through the site's relay without AUTH; a bot is
+`issues`; a mail receiver has none: it sends through the site's relay, whose login, where it has one,
+is the relay's own slot; a bot is
 [written by a converge](#a-slot-a-converge-writes) or imported), and a
 BMC's login on each host whose hardware profile has one,
 with the site's BMC administrator password and an optional factory
 login. A slot exists only where a reader does
 ([Who reads a slot](#who-reads-a-slot)): no row derives an ACME provider's account, an
-offsite backup provider's admin key or a relay login, since no role, play or program reads
-one. A row stays where a step a site documents uses the value or its public half (a WireGuard
+offsite backup provider's admin key, since no role, play or program reads one. A row stays where a step a site documents uses the value or its public half (a WireGuard
 interface's key, an external issuer's portal secret), since `put` refuses a ref no slot
 derives; the finding lists it and the site acknowledges the line with that use. Further:
 
@@ -121,6 +121,10 @@ derives; the finding lists it and the site acknowledges the line with that use. 
   `host/<h>/carrier-key`, generated as an `ssh-key`; the operator installs its public half in each
   target login's `authorized_keys` once ([inventory.md#host-keys](inventory.md#host-keys));
 - per OIDC gate its session cookie `service/<s>/cookie-secret`, generated, beside the client's secret;
+- per `smtp-relay` provider that states a `user` its `site/provider/<name>/password`, imported, never
+  generated: the chat server and the alert manager read it, each writes it only into a file of its
+  own, never into a configuration or the run's record
+  ([operations.md#the-mail-relay](operations.md#the-mail-relay));
 - per `mesh` provider its `site/provider/<name>/setup-key` (imported) and, optionally, the
   management API token `site/provider/<name>/token`, in no host's scope;
 - per member of a `virt.yml` cluster its cluster key `host/<h>/cluster-key`

@@ -26,6 +26,7 @@ from .entities import (
     AT_HOST,
     AT_ROUTER,
     FLOW_PLACES,
+    FQDN,
     INTERNET,
     Flow,
     FlowPort,
@@ -36,6 +37,7 @@ from .entities import (
     Site,
 )
 from .idp import gate_services, idp_service, sso_services
+from .mail_relay import mail_relay, mail_senders
 from .people import account_hosts, command_blocks, directory_services
 from .query import (
     CLOUD_HUB,
@@ -135,6 +137,8 @@ ADMITS = {
                     "the SPICE proxy (tcp 3128) at its address on the tunnel, the only side "
                     "they listen on.",
     "egress": "A routed segment with `egress: allow` to the internet.",
+    "mail": "The hosts that send mail (the chat server, the alert manager) to the site's mail "
+            "relay, on its port.",
 }
 KINDS = tuple(ADMITS)
 MODES = ("auto", "check", "manual")
@@ -283,6 +287,19 @@ def _egress(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
                 source=Ref("segment", seg.name), target=Ref("internet", INTERNET),
                 origin="egress", category="egress",
                 description=f"{seg.name} reaches the internet; its egress is allow.")
+
+
+def _mail(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
+    """mail: every host that sends mail to the relay's host and port. A relay that is a name
+    renders at the appliance only: a fenced host has no form for a name (the load says so)."""
+    relay = mail_relay(site)
+    if relay is None:
+        return
+    port = FlowPort("tcp", PortRange(relay.port, relay.port))
+    for host in mail_senders(site):
+        yield f"mail-{host}", dict(
+            source=Ref("host", host), target=Ref(FQDN, relay.host), origin="mail",
+            ports=(port,), description=f"{host} sends mail through the relay {relay.name}.")
 
 
 def _idp(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
@@ -445,7 +462,7 @@ def _pve_management(site: Site, addresses: list[Address]) -> Iterator[tuple[str,
 CONTRIBUTORS: list[Contributor] = [_clients, _gateway_echo, _scrapes, _callers, _proxies, _idp,
                                    _approvals, _zones, _signer, shares, jumps, syslogs, directories,
                                    licenses, forwards, publications, listeners, _cluster,
-                                   _pve_management, _egress]
+                                   _pve_management, _mail, _egress]
 
 
 def derive_flows(site: Site, addresses: list[Address]) -> tuple[Flow, ...]:

@@ -13,8 +13,8 @@ def test_the_example_site_loads_every_entity(site):
     assert site.info.name == "example"
     assert site.info.base_domain == "example.org"
     assert site.info.realm == "EXAMPLE.ORG"
-    assert sorted(site.info.providers) == ["certs", "cloudy", "dns-host", "vault-box",
-                                           "webspace"]
+    assert sorted(site.info.providers) == ["certs", "cloudy", "dns-host", "mail-relay",
+                                           "vault-box", "webspace"]
     assert list(site.segments) == ["admin", "office", "guest", "backend", "remote", "uplink",
                                    "nodes"]
     assert [s.role for s in site.segments.values()] == [

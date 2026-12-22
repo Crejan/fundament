@@ -211,7 +211,7 @@ FLOW_TITLES = {
     "forward-internet": "Port forwards open to the internet",
     "publication": "Published services", "listener": "VPN listeners",
     "cluster": "Cluster links", "pve-management": "Hypervisor management",
-    "egress": "Internet egress", "general": "Declared flows"}
+    "mail": "Mail relay", "egress": "Internet egress", "general": "Declared flows"}
 
 
 def flow_title(name: str) -> str:

@@ -240,7 +240,7 @@ something reads that file, and the pack's alerts reach someone.
 
 The alerts reach a receiver where the site has an `alerting` service whose host is not parked
 and observability.yml gives a chat receiver with a stream (the `zulip` driver), or a digest
-receiver with a person who has a mail address and a `relay`. The alertmanager role sends every
+receiver with a person who has a mail address and the site has a mail relay (an `smtp-relay` provider). The alertmanager role sends every
 `warning` and `critical` alert to those and to nothing else; a site without either has the
 alerts fall to the receiver that sends nothing, which is why smartd then stays.
 
@@ -534,7 +534,7 @@ A service left out leaves its role out. "Default" is what applies when the row i
 | kind `mail`, `persons`, `settings.from` | digest recipients and sender | no digest; sender `alerts@<base domain>` |
 | kind `issues`, `settings.repo` | the issue bridge | off |
 | `alerting.digest.receiver` | which mail receiver gets the digest | none |
-| `alerting.relay` | mail relay, host:port | no mail |
+| `smtp-relay` provider of `site.yml` | the mail relay of the alert manager and the chat server (`{host, port, tls, user?}`, [model/operations.md](model/operations.md#the-mail-relay)); `alerting.relay` is refused | no mail |
 | `alerting.runbook_base` | the base of every pack's runbook link | `doc` |
 | `retention.metrics_days`, `metrics_size` | TSDB retention | 90 days, 20GB |
 | `retention.logs_days` | log store | 30 days |

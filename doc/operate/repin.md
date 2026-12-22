@@ -304,6 +304,35 @@ that has `3.1.7` installed is not cloned again.
 | site, `site.yml`, every `acme` provider | `register_account_and_agree_to_terms: true`, before the first converge on this release |
 | site, a site that does not agree to its CA's terms | drop the `acme` provider and every `tls: acme` |
 
+### A site states its one mail relay as a provider, and the chat server sends through it
+
+`alerting.relay` of `observability.yml` is gone: a site that still states it does not load, and the
+message names the row to write. The relay is now a provider of `site.yml`, `type: smtp-relay` with
+`host`, `port`, `tls` (`starttls`, `implicit` or `none`) and an optional `user`, at most one per
+site ([doc/model/operations.md](../model/operations.md#the-mail-relay)). The alert manager and the
+chat server both send through it; before, the alert manager alone read a relay and the chat server
+sent no mail. A site with no row sends no mail from either.
+
+With a `user` the password is the slot `site/provider/<name>/password`: import it with
+`fundament secret put` before the first converge of a host that reads it, which stops until it is
+there. A row with a `user` and `tls: none` does not load. The alert manager now follows the row's
+`tls` for `smtp_require_tls` (its template held `false` before). The chat server's settings and the
+mail it sends from `noreply@<base domain>` are the role's
+([README](../../collections/ansible_collections/fundament/edge/roles/zulip/README.md#mail)); the
+relay must let the host send for that domain, and its SPF, DKIM and DMARC rows are the site's, in
+`dns-records.yml`. Every host that provides a `zulip` or an `alerting` service gets an implicit
+flow to the relay's host and port, which a fenced host opens only where the relay is stated by
+address.
+
+The one line a site with `alerting.relay: <host>:<port>` changes: drop it and write, in
+`site.yml`, `providers: {mail-relay: {type: smtp-relay, host: <host>, port: <port>, tls: none}}`
+(or `starttls` where the relay offers it; port 465 is `implicit`).
+
+| Who | Step |
+|---|---|
+| site, a site with `alerting.relay` | move it to an `smtp-relay` provider of `site.yml` before the first converge on this release |
+| site, a site that wants the chat server's mail | an `smtp-relay` provider, the relay's DNS rows in `dns-records.yml`, and with a login the slot `site/provider/<name>/password` |
+
 ### A lost chat server is restored by its own role, at its restore point
 
 A chat server whose backup repository holds a dump is now rebuilt from it by one converge:

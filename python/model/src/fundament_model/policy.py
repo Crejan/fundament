@@ -28,6 +28,7 @@ from .destinations import (
     forward_prefixes,
     host_sources,
     interface_dests,
+    names_a_host,
     segment_dests,
 )
 from .entities import (
@@ -37,7 +38,6 @@ from .entities import (
     AT_ROUTER,
     CLASS_INTERFACE,
     FENCED,
-    FQDN,
     ICMP_FAMILY,
     INTERNET,
     MULTICAST,
@@ -318,7 +318,7 @@ def flows_from(site: Site, host: str, flows: tuple[Flow, ...] | None = None) -> 
         return []
     rules: list[Rule] = []
     for flow in rendered_flows(site) if flows is None else flows:
-        if AT_HOST not in flow.at or flow.origin == "egress" or flow.target.kind == FQDN:
+        if AT_HOST not in flow.at or flow.origin == "egress" or names_a_host(flow.target):
             continue
         dests = [d for d in destinations(site, flow) if d.host != host and not d.anywhere]
         sources = own_sources(site, flow, host, dests) if dests else []

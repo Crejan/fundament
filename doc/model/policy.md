@@ -186,6 +186,7 @@ the flow name and how the target is narrowed.
 | `listener` | `listener-<service>` | `any` to an appliance's `wireguard` or `ikev2` listener service |
 | `cluster` | `cluster-<cluster>-<source>-<target>` | each member of a `virt.yml` cluster from each other member's link address to its own, on corosync (udp 5405-5412), ssh (tcp 22) and the API (tcp 8006); each member's link address to the quorum device's `qnetd` endpoint ([../virt.md#proxmox_cluster](../virt.md#proxmox_cluster)) |
 | `pve-management` | `pve-management-<node>-<source>` | on every node `proxmox_firewall` runs on, its local network (the segment its names resolve on), the `admin-sources` group and the controller to tcp 3128, 5900-5999 and 60000-60050 at its address there, `at: [host]`: what pve-firewall admits from them by itself, so the lock says so and `host.fw` holds it; a source whose prefixes lie inside another's gets no flow (of two that cover each other the first stays: network, group, controller), since a flow has one source and a second would repeat the first's lines ([../virt.md#proxmox_firewall](../virt.md#proxmox_firewall)); on a host of class `cloud-hub` that runs `proxmox`, no local network and no Proxmox firewall behind it: the `admin-sources` group and the controller to tcp 8006 and 3128 at its address on its tunnel (its WireGuard interface's attachment on a `vpn`, else `node-tunnel` segment), where the daemons are bound and the hub's firewall admits them ([../virt.md#proxmox_listeners](../virt.md#proxmox_listeners)) |
+| `mail` | `mail-<host>` | each non-parked host that provides a `zulip` or an `alerting` service to the site's `smtp-relay` provider's host (a name, or an address) on its port ([operations.md#the-mail-relay](operations.md#the-mail-relay)); where the host is fenced, only a relay stated by address has a host-side form |
 | `egress` | `egress-<segment>` | a routed segment with `egress: allow` to `internet`, last ([Egress](#egress)) |
 
 A flow name gains a suffix where two would collide: a client flow the service where one host
@@ -792,7 +793,7 @@ same flows as `flows_to`:
   allow to any address would admit site hosts the flows never named.
 - `at: [host]` toward `internet` is admitted where a host the flow starts at is fenced;
   `at: [router]` keeps a row off every host. A flow to a host name (`fqdn`) has no host-side
-  form: it renders at the router only, and the fenced source gets a finding naming the flow.
+  form (the derived `mail` flow to a relay stated by address has one): it renders at the router only, and the fenced source gets a finding naming the flow.
 - A flow that renders at the router only, and a destination that is the host itself, are not in
   the set.
 

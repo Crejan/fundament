@@ -283,7 +283,7 @@ Each sense with where it is used. Qualify the word where the context does not.
   layer ([Base terms](#base-terms)).
 - **provider.** A service's provider ([Base terms](#base-terms)); a `site.yml` providers
   entry, an outside service of a provider type (`public-dns`, `acme`, `web-hosting`,
-  `mesh`, `offsite-backup`, `cloud`, `hosted-ldap`, `oidc-issuer`;
+  `mesh`, `offsite-backup`, `cloud`, `hosted-ldap`, `oidc-issuer`, `smtp-relay`;
   [edge.md#providers](edge.md#providers)), a cloud provider among them; the secret store's
   provider type ([../secret-store/providers.md](../secret-store/providers.md)); the device
   a segment's `pool` names ([services.md#dhcp](services.md#dhcp)).

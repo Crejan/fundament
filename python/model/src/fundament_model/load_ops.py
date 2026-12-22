@@ -25,6 +25,7 @@ from .entities import (
     VulnerabilityAck,
 )
 from .load_identity import login_of
+from .mail_relay import moved_relay_problem
 from .operations import active_contributions
 from .params import bind, parse_specs
 from .people import command_blocks
@@ -137,13 +138,13 @@ def maintenance_of(c: Check, data: Any) -> Maintenance | None:
 
 def observability_of(c: Check, data: Any) -> Observability:
     where = "observability.yml"
-    empty = Observability({}, None, None, None, {}, {}, {}, {})
+    empty = Observability({}, None, None, {}, {}, {}, {})
     if data is None or not c.mapping(data, where, (), (
             "alerting", "retention", "dashboard_roles", "packs", "diag")):
         return empty
     receivers: dict[str, Receiver] = {}
     alerting = data.get("alerting") or {}
-    digest = relay = runbook = None
+    digest = runbook = None
     if c.mapping(alerting, f"{where} alerting", (), ("receivers", "digest", "relay",
                                                       "runbook_base")):
         for name, raw in table(c, alerting, "receivers", f"{where} alerting"):
@@ -165,7 +166,8 @@ def observability_of(c: Check, data: Any) -> Observability:
         if digest is not None and not c.mapping(digest, f"{where} digest", ("receiver",),
                                                 ("schedule",)):
             digest = None
-        relay = c.text(alerting, "relay", f"{where} alerting", default=None)
+        if alerting.get("relay") is not None:
+            c.add(f"{where} alerting: {moved_relay_problem(alerting['relay'])}")
         runbook = c.text(alerting, "runbook_base", f"{where} alerting", default=None)
     retention = data.get("retention") or {}
     if not c.mapping(retention, f"{where} retention", (), RETENTION_KEYS):
@@ -186,7 +188,7 @@ def observability_of(c: Check, data: Any) -> Observability:
         if login_of(c, login, at) and c.mapping(raw, at, ("nouns",)):
             identities[login] = {"nouns": list(c.names(raw, "nouns", at))}
     diag = {"identities": identities} if identities else {}
-    return Observability(receivers, dict(digest) if digest else None, relay, runbook,
+    return Observability(receivers, dict(digest) if digest else None, runbook,
                          dict(retention), {k: str(v) for k, v in roles.items()}, packs,
                          dict(diag))
 

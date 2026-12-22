@@ -30,6 +30,7 @@ from .entities import PUBLIC_AUTH, TIERS, Estate, Receiver, Site
 from .errors import ModelError
 from .hosted import external_issuer, hosted_ldap, shared_client_ref
 from .idp import gate_services, has_issuer, idp_clients, idp_service, sso_services
+from .mail_relay import mail_relay, mail_senders
 from .memo import per_site
 from .operations import tier_of
 from .people import (
@@ -65,8 +66,9 @@ WHEN_KEYS = ("backend", "active", "key", "auth", "managed", "become", "password"
              "param", "protocol", "target", "realm_member", "cluster_member", "carrier",
              "ldap_client", "subscription",
              # hosted-dir: engine (the site's IdP) or external (a provider's issuer);
-             # groups_api and kind, a provider entry's fields
-             "issuer", "groups_api", "kind",
+             # groups_api, kind and user, a provider entry's fields (user: `true` asks that it
+             # is stated)
+             "issuer", "groups_api", "kind", "user",
              # a receiver or estate whose bot a chat service of the site writes
              "chat_server")
 IFACE_ROWS = ("wireguard",)  # interface types slots.yml keys rows by
@@ -379,7 +381,9 @@ def derived_from(site: Site) -> tuple[dict[str, tuple[DerivedSlot, str]], dict[s
             add(SITE, None, _keyed(row, repo.name), f"repository {repo.name}")
     for name, spec in site.info.providers.items():
         for row in rows.get("provider", {}).get(spec.get("type"), ()):
-            if all(spec.get(k) == v for k, v in row.when.items()):  # a provider's own fields
+            # A provider's own fields; `true` asks that the field is stated.
+            if all(bool(spec.get(k)) if v is True else spec.get(k) == v
+                   for k, v in row.when.items()):
                 add(SITE, None, _keyed(row, name), f"provider {name}")
         if spec.get("type") == "cloud":
             for account in spec.get("accounts") or {}:
@@ -738,6 +742,10 @@ def _consumed(site: Site, host: str, ref: str) -> bool:
                               for r in (f"site/estate/{e.name}/node-key",
                                         f"site/estate/{e.name}/notifier",
                                         f"site/provider/{e.provider}/{e.account}/token")}:
+        return True
+    # The login of the site's mail relay: the chat server and the alert manager read it.
+    relay = mail_relay(site)
+    if relay is not None and ref == relay.password_ref and host in mail_senders(site):
         return True
     if any(host in providers(site, s) for s in directory_services(site)):
         if ns == "account" and entity in map(ref_entity, active_accounts(site)):

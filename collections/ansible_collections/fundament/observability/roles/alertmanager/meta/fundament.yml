@@ -4,6 +4,9 @@ bound:
 - alertmanager_kit_prefix
 - alertmanager_smtp_smarthost
 - alertmanager_smtp_from
+- alertmanager_smtp_tls
+- alertmanager_smtp_user
+- alertmanager_smtp_password
 - alertmanager_email_to
 - alertmanager_user_emails
 - alertmanager_github_repo
