@@ -31,6 +31,11 @@ argument_specs:
           with none. Bound.
         choices: [starttls, implicit, none]
         default: starttls
+      alertmanager_smtp_hello:
+        type: str
+        description: The name the alert manager gives in EHLO, the host's own name; the program
+          says localhost without one, which a relay may refuse. Empty keeps its default. Bound.
+        default: ''
       alertmanager_smtp_user:
         type: str
         description: The relay's login; empty sends without one. Bound.

@@ -4000,6 +4000,7 @@ def bind_alertmanager(site: Site, host: str) -> dict[str, Any]:
         "alertmanager_kit_prefix": _level_value(site, host, KIT_PREFIX),
         "alertmanager_smtp_smarthost": relay.smarthost if relay else "",
         "alertmanager_smtp_tls": relay.tls if relay else "starttls",
+        "alertmanager_smtp_hello": host_name_fqdn(site, host) if relay else "",
         "alertmanager_smtp_user": (relay.user or "") if relay else "",
         "alertmanager_smtp_password": Lookup(relay.password_ref) if relay and relay.user else "",
         "alertmanager_smtp_from": str((digest.settings if digest else {}).get(

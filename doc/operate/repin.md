@@ -340,9 +340,11 @@ there. A row with a `user` and `tls: none` does not load. The alert manager now 
 mail it sends from `noreply@<base domain>` are the role's
 ([README](../../collections/ansible_collections/fundament/edge/roles/zulip/README.md#mail)); the
 relay must let the host send for that domain, and its SPF, DKIM and DMARC rows are the site's, in
-`dns-records.yml`. Every host that provides a `zulip` or an `alerting` service gets an implicit
-flow to the relay's host and port, which a fenced host opens only where the relay is stated by
-address.
+`dns-records.yml`. Every host that provides a `zulip` service, or an `alerting` service where the
+alert manager sends mail (a digest receiver with an addressed person), gets an implicit flow to the
+relay's host and port, which a fenced host opens only where the relay is stated by address. The
+alert manager says its host's own name in EHLO, since a relay may refuse `localhost`; its port rule
+(implicit TLS on 465 only) holds only where it sends mail.
 
 The one line a site with `alerting.relay: <host>:<port>` changes: drop it and write, in
 `site.yml`, `providers: {mail-relay: {type: smtp-relay, host: <host>, port: <port>, tls: none}}`

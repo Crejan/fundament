@@ -12,7 +12,7 @@ import jinja2
 import pytest
 import yaml
 
-from fundament_model import ModelError
+from fundament_model import ModelError, all_flows
 from fundament_model.bindings import bind_alertmanager, bind_zulip
 
 COLLECTIONS = Path(__file__).resolve().parents[2] / "collections/ansible_collections/fundament"
@@ -30,8 +30,8 @@ def _role_values(role: Path, bound: dict) -> dict:
     return {**yaml.safe_load((role / "defaults/main.yml").read_text()), **bound}
 
 
-def _alertmanager_global(site) -> dict:
-    values = _role_values(ALERTMANAGER, bind_alertmanager(site, "spoke1"))
+def _alertmanager_global(site, host: str = "spoke1") -> dict:
+    values = _role_values(ALERTMANAGER, bind_alertmanager(site, host))
     values["alertmanager_mail"] = True
     values["alertmanager_chat"] = values["alertmanager_issues"] = False
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(ALERTMANAGER / "templates")),
@@ -66,3 +66,31 @@ def test_a_relay_login_is_never_sent_without_tls(copy):
     assert glob["smtp_require_tls"] is True and glob["smtp_auth_username"] == "relay@example.org"
     assert "smtp_auth_password" not in glob and "smtp_auth_password_file" in glob
     assert _zulip_tls_lines(site) == {"EMAIL_USE_TLS": True, "EMAIL_USE_SSL": False}
+
+
+def test_a_host_gets_the_mail_flow_and_the_port_rule_only_where_it_sends_mail(copy):
+    """The alerting host sends mail only with a mail receiver of an addressed person; the chat
+    server always does. The alert manager's port-465 rule binds only where it sends mail."""
+    copy.append("services.yml", CHAT.replace(
+        "alerts:\n  type: alerting\n  provided_by: {host: spoke1}\n  segments: [remote]\n",
+        "alerts:\n  type: alerting\n  provided_by: {host: jump}\n  segments: [office]\n"))
+    copy.replace("people.yml", "wiki-account: true}", "wiki-account: true, chat: false}")
+    copy.replace("people.yml", "wiki-account: false}", "wiki-account: false, chat: false}")
+
+    def mail_flows() -> set[str]:
+        return {f.name for f in all_flows(copy.load()) if f.origin == "mail"}
+
+    assert mail_flows() == {"mail-spoke1", "mail-jump"}
+    # Google's relay asks for a unique EHLO name; the program's default is localhost.
+    assert _alertmanager_global(copy.load(), "jump")["smtp_hello"] == "jump.example.org"
+
+    copy.replace("observability.yml", "  digest: {receiver: mail, schedule: daily}\n", "")
+    assert mail_flows() == {"mail-spoke1"}
+
+    copy.replace("site.yml", OPEN, "mail-relay: {type: smtp-relay, host: mail.example.org, "
+                 "port: 2465, tls: implicit}")
+    copy.load()
+    copy.replace("observability.yml", "  receivers:\n", "  digest: {receiver: mail, "
+                 "schedule: daily}\n  receivers:\n")
+    with pytest.raises(ModelError, match="tls implicit is port 465"):
+        copy.load()

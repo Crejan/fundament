@@ -14,8 +14,6 @@ from .query import providers
 SMTP_RELAY = "smtp-relay"
 TLS_MODES = ("starttls", "implicit", "none")
 IMPLICIT_PORT = 465
-# The service types whose providers send mail through the relay.
-MAIL_SENDERS = ("zulip", "alerting")
 # A relay's login is a mail address or a plain account name: no space, no quote, no control
 # character, so it reaches a settings file and a YAML file as it stands.
 _USER = re.compile(r"[A-Za-z0-9._%+@-]+")
@@ -51,10 +49,26 @@ def mail_relay(site: Site) -> MailRelay | None:
                      spec.get("user") or None)
 
 
+def alerting_mails(site: Site) -> bool:
+    """Whether the alert manager the site states sends mail: a digest receiver with a person
+    who has an address, or the per-person home warning (the node pack's `home_mount_regex`)
+    with a person who has one. Chat receivers send none."""
+    from .operations import observability_contributions
+
+    obs = site.observability
+    digest = obs.receivers.get((obs.digest or {}).get("receiver", ""))
+    addressed = {p for p, person in site.persons.items() if person.enabled and person.mail}
+    per_person = observability_contributions(site).rules.get("node", {}).get("home_mount_regex")
+    return any(s.type == "alerting" for s in site.services.values()) and (
+        bool(digest and addressed.intersection(digest.persons)) or (bool(per_person) and
+                                                                    bool(addressed)))
+
+
 def mail_senders(site: Site) -> list[str]:
-    """The hosts that send mail: those that provide a chat server or the alerting service and
-    are not parked."""
-    return list(dict.fromkeys(h for s in site.services.values() if s.type in MAIL_SENDERS
+    """The hosts that send mail and are not parked: those that provide a chat server, and
+    those that provide the alerting service where it has a mail to send."""
+    types = ("zulip", "alerting") if alerting_mails(site) else ("zulip",)
+    return list(dict.fromkeys(h for s in site.services.values() if s.type in types
                               for h in providers(site, s.name) if not site.hosts[h].parked))
 
 
@@ -74,6 +88,7 @@ def relay_problems(site: Site) -> list[str]:
     if len(rows) > 1:
         problems.append(f"site {site.info.name}: providers {', '.join(n for n, _ in rows)} are "
                         f"all {SMTP_RELAY}; a site states one mail relay")
+    alerter_sends = bool(rows) and alerting_mails(site)
     for name, spec in rows:
         where = f"site {site.info.name} provider {name}"
         host, port, tls, user = (spec.get(k) for k in ("host", "port", "tls", "user"))
@@ -90,10 +105,11 @@ def relay_problems(site: Site) -> list[str]:
                             "state tls starttls or implicit, or no user")
         # The alert manager takes port 465 for implicit TLS and every other port for plain TCP
         # then STARTTLS: a row that says otherwise would send in the clear or never connect.
-        if tls == "implicit" and port != IMPLICIT_PORT:
+        # Only where it sends mail: the chat server takes its setting, not the port.
+        if tls == "implicit" and port != IMPLICIT_PORT and alerter_sends:
             problems.append(f"{where}: tls implicit is port {IMPLICIT_PORT}; the alert manager "
                             "reaches any other port in the clear before STARTTLS")
-        if tls in ("starttls", "none") and port == IMPLICIT_PORT:
+        if tls in ("starttls", "none") and port == IMPLICIT_PORT and alerter_sends:
             problems.append(f"{where}: port {IMPLICIT_PORT} is implicit TLS for the alert "
                             f"manager; state tls implicit, or another port for {tls}")
     return problems

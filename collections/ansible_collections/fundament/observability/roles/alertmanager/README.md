@@ -15,4 +15,6 @@ Traps:
   password is read from `/etc/alertmanager/smtp-password` (mode 0400, alertmanager), never from the
   configuration; the login goes only over TLS, so `smtp_require_tls` follows the row (true for
   starttls). Alertmanager takes port 465 for implicit TLS and every other port for plain TCP
-  then STARTTLS, so the model refuses implicit TLS on another port and STARTTLS on 465.
+  then STARTTLS, so the model refuses implicit TLS on another port and STARTTLS on 465 where this
+  role sends mail (a site whose only sender is the chat server is not held to it). The EHLO name is
+  the host's own name (`smtp_hello`); the program's default, `localhost`, is what a relay may refuse.
