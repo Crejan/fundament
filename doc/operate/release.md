@@ -35,7 +35,13 @@ what it shows, and how a site takes the release. The decision:
 - **Mayor:** names the number and the candidate: the version commit is on `agent/main`, and the
   repin notes of that number are written.
 - **The guest:** the full check (`make check`) runs on that commit; the release is made from a
-  candidate that passed it.
+  candidate that passed it. The list of the invariants whose check is a run on a trial machine
+  (not part of `make check`, hours of machine time) runs in the guest too, by a builder, on that
+  commit; each run's record line goes into the release gate's close note and into the invariant's
+  file. The list: `a_fresh_service_makes_no_state_of_its_own_before_its_newest_dump_is_loaded`,
+  `python3 tools/trial-host/restore_run.py` with the variables of its page
+  ([the run](../../tools/trial-host/README.md#the-restore-run)). It needs a trial state that holds
+  the snapshots that page names and that no builder uses at that time.
 - **Operator:** runs the script below on the Mac. Agents never tag, never move `main`, and the
   script refuses an agent session.
 

@@ -2,10 +2,12 @@
 id: a-fresh-service-is-restored-at-its-roles-restore-point-after-its-software-is-installed
 title: A fresh service is restored at its role's restore point, after its software is installed and before it makes any state of its own
 date: 2026-12-22
-status: proposed
+status: accepted
 ---
 
 # A fresh service is restored at its role's restore point, after its software is installed and before it makes any state of its own
+
+Accepted by the operator on 2026-12-22.
 
 ## Context
 
@@ -57,8 +59,10 @@ PostgreSQL, database, user and unit, so it has the same shape.
    comes from the dump, and a bot key in the store that the restored server lacks fails the run,
    named.
 
-The property the order protects, proposed and not made an invariant here (the operator decides with
-this ADR): `a_fresh_service_makes_no_state_of_its_own_before_its_newest_dump_is_loaded`. A service
+The property the order protects is an invariant of the product, decided by the operator on
+2026-12-22 with this ADR, its check one run on the trial machine
+([the file](../../invariants/a_fresh_service_makes_no_state_of_its_own_before_its_newest_dump_is_loaded.md)):
+`a_fresh_service_makes_no_state_of_its_own_before_its_newest_dump_is_loaded`. A service
 whose repository holds snapshots of its entry is installed, then loaded from the newest snapshot,
 before it makes an organisation, an account, a realm or a backup of its own. It replaces "a restored
 dump is in place when it first comes up", which held for no type whose load needs its software.
