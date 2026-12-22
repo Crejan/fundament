@@ -113,11 +113,32 @@ The designer's answer left these to the mayor; each follows the answer or the pi
 
 ### What was shown on a machine
 
-See the hand-over of the bead that built this; the machine is the trial tool's Ubuntu 26.04 chat
-host with the stand-in sftp account inside it, the product at the commit of the change, throwaway
-store. The five runs: a restore into a fresh machine, a backup unit started before the restore
-point, a rerun after a killed load and after a stop between the load and `accounts.yml`, the first
-backup after the restore, and a fresh install on an empty repository.
+The trial tool's Ubuntu 26.04 chat host (QEMU, the stand-in sftp account inside the machine), the
+product at the commit of this change, a throwaway store, the vendor's push service closed in the
+trial's proxy (no attempt reached it in any run). A chat host that states neither push value.
+
+- **A fresh install on an empty repository** reaches its end in one converge (failed 0): the restore
+  point proves the repository empty and makes the guard, the organisation and the two bots are made,
+  `backup_seed` seeds. A second converge changes only an unrelated report, and its bot check passes
+  with filled slots. Both push settings were `False` and the machine up without a restore for 72
+  minutes of this state.
+- **Restore into a fresh machine, one converge** (failed 0): a stream made on the first machine, a
+  backup run, the repository carried into the stand-in of a machine with Zulip installed and nothing
+  of its own made. The marker stream is there, the role made no organisation and no bot, the guard
+  file exists, the IdP block and the client secret are the model's and the store's, `backup_seed`
+  printed no `seed`.
+- **No backup before the restore:** on that machine before the restore point (the stand-in
+  unreachable, so the converge stopped at it), starting the backup unit fails naming the guard file.
+  The same after a load killed half-way.
+- **Reruns:** after `restore-backup` was killed during its puppet apply (the database dropped and
+  empty, the marker present, the guard absent) the next converge restores again and passes, with the
+  marker stream there and no organisation made. After a converge killed between the load and the IdP
+  block the next one restores nothing and makes no organisation.
+- **The first backup after the restore** succeeds; the repository lists three snapshots, and the
+  newest, restored into a scratch directory, holds the marker.
+- **The bot check:** a filled slot holding a key the server does not know fails the converge, naming
+  the slot and the procedure, with no key in the run's record; after the operator removes the value
+  the next converge writes the server's key.
 
 ### What is not shown
 
