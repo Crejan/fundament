@@ -452,7 +452,7 @@ Traps:
 
 ## proxmox_vm
 
-Per VM: fetch the image when absent; build the seed or the drive's key file; create when absent; grow an
+Per VM: for a VM to be created, stop at once where the node has no `/dev/kvm` (no VM is made; a node whose VMs all exist is not stopped); fetch the image when absent; build the seed or the drive's key file; create when absent; grow an
 imported disk once; attach USB at create; reconcile `hostpci` against `qm config`; start. An image of `kind:
 iso` with an `os` installs itself and powers off: the role waits for that, only after a create, then boots.
 

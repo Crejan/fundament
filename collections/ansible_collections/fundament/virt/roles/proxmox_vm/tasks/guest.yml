@@ -11,6 +11,23 @@
   ansible.builtin.set_fact:
     _vm_exists: "{{ _vmid in _vm_list.stdout_lines | map('split') | map('first') }}"
 
+# qm create succeeds without KVM and qm start then fails, leaving a VM that every later run skips
+# the create of and fails the start of. Before the image is fetched, and only for a VM to be made.
+- name: "Look for /dev/kvm before creating {{ _vm.name }}"
+  ansible.builtin.stat:
+    path: /dev/kvm
+  register: _vm_kvm
+  when: not _vm_exists
+
+- name: "Assert the node has hardware virtualization before creating {{ _vm.name }}"
+  ansible.builtin.assert:
+    that: _vm_kvm.stat.exists
+    fail_msg: >-
+      {{ inventory_hostname }} exposes no hardware virtualization to its guests (no /dev/kvm), so no VM
+      was made: look at the firmware's virtualization setting (a machine) or the provider's instance kind (a cloud VM).
+    quiet: true
+  when: not _vm_exists
+
 - name: "Read the run state of {{ _vm.name }}"
   ansible.builtin.command:
     argv: [qm, status, "{{ _vmid }}"]

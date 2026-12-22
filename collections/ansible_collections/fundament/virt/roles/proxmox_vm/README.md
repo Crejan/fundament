@@ -13,3 +13,4 @@ reconciled beyond `hostpci` and the `firewall=1` flag of their NICs (set on ever
 guest, the node's guest file in `proxmox_firewall` does the rest; taken off only beside a guest file of the product's that the model no longer fences, else left as the node holds it, and not set while a guest file stands that the product did not write). A rebuilt VM has new host keys; forgetting them on the controller is the
 operator's (a role does not delegate).
 A VM is absent where `qm list` does not name its vmid; a failed list or status read fails the run.
+A VM to be created stops the run, before its image is fetched, where the node has no `/dev/kvm`: `qm create` would succeed and `qm start` fail, leaving a VM every later run skips the create of. A VM that exists is not asked.
