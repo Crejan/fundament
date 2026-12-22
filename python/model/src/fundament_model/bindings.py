@@ -75,6 +75,7 @@ from .edge import (
 )
 from .entities import (
     ACCESS_ALL,
+    ACME_AGREEMENT,
     BACKUP_KEEP,
     BIND_KIND,
     BMC_INTERFACE,
@@ -2261,6 +2262,20 @@ def _acme_provider(site: Site) -> dict[str, Any]:
     return next(p for p in site.info.providers.values() if p.get("type") == "acme")
 
 
+def _acme_agreement(site: Site, host: str) -> bool | Refusal:
+    """The site's statement that the issuer registers an account at the CA and agrees to its
+    terms, or the refusal that says what to state. The line names the directory, not a link read
+    from it: the load reads no network, and the CA publishes its terms there."""
+    name, provider = next((n, p) for n, p in site.info.providers.items() if p.get("type") == "acme")
+    if provider.get(ACME_AGREEMENT) is True:
+        return True
+    return Refusal(
+        f"host {host}: the acme provider {name} does not state {ACME_AGREEMENT}: state true to "
+        f"register an account at {provider['directory']} and agree to that CA's terms, which its "
+        "directory document links as meta.termsOfService (RFC 8555 section 7.1.1); the converge "
+        "changes nothing on the issuer until the site says so, and a site that does not agree "
+        "drops this provider and every service with tls acme")
+
 def _location(path: str, what: str) -> dict[str, str]:
     return {"path": path, "return": what}
 
@@ -2381,6 +2396,7 @@ def bind_acme_issuer(site: Site, host: str) -> dict[str, Any]:
         "acme_issuer_dns_hook": str(provider["dns_hook"]) if challenge == "dns-01" else Refusal(
             f"service {issuer.name}: the issuer speaks dns-01, the provider says {challenge}"),
         "acme_issuer_dns_env": Lookup(f"service/{issuer.name}/dns-env"),
+        "acme_issuer_register_account_and_agree_to_terms": _acme_agreement(site, host),
         "acme_issuer_key_length": str(provider.get("key_type", "ec-256")),
         "acme_issuer_contact": str(provider.get("contact") or site.info.contact or ""),
         "acme_issuer_push": [{"primary": c.primary, "host": _reach(site, c.host),

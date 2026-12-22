@@ -148,6 +148,17 @@ issuer and the units.
 [cloud.md#the-provider-entry](cloud.md#the-provider-entry). Each provider type
 has its own secret slots ([secrets.md#entity-slots](secrets.md#entity-slots)).
 
+An `acme` provider's `register_account_and_agree_to_terms` is the site's one statement that the
+issuer registers an account at the CA, or keeps the one it has, and agrees to the CA's terms in the
+site's name; the rule is [../adr/a-vendors-terms-are-agreed-only-by-one-site-value-that-names-both.md](../adr/a-vendors-terms-are-agreed-only-by-one-site-value-that-names-both.md).
+Only `true` states it. Left out, the issuer's host has a refused input
+([findings.md#finding-refused-input](findings.md#finding-refused-input)): `fundament check` lists a
+`finding:` line naming the provider, its directory and `meta.termsOfService` of the directory
+document, where the CA publishes its terms (RFC 8555 section 7.1.1), the pre-flight refuses a
+converge of that host before anything changes, and the site's other hosts converge. `false` is
+refused at load, with the line that a site which does not agree drops the provider and every `tls:
+acme`.
+
 An `acme` provider's `dns_hook` is the ACME client's name for the DNS host's
 API, and the record `service/<issuer>/dns-env` holds the variables that hook
 reads. For the zones the product's `public-dns` drivers manage:

@@ -175,6 +175,9 @@ PROVIDER_TYPES = frozenset({"public-dns", "acme", "web-hosting", "mesh", "offsit
                             "cloud",
                             # hosted-dir: a hosted directory read over LDAP, an external issuer
                             "hosted-ldap", "oidc-issuer"})
+# The acme provider's one key by which a site registers an account at its CA and agrees to the
+# CA's terms (the rule: doc/adr, "a vendor's terms").
+ACME_AGREEMENT = "register_account_and_agree_to_terms"
 MIRROR_FAMILIES = frozenset({"debian", "rhel"})
 # What a cloud provider account is for: service VMs, booked nodes, image bakes.
 CLOUD_PURPOSES = frozenset({"service", "booking", "image"})

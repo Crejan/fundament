@@ -39,6 +39,14 @@ argument_specs:
         no_log: true
         description: What the hook reads, variable name to value. Bound to the record slot
           service/<issuer>/dns-env.
+      acme_issuer_register_account_and_agree_to_terms:
+        type: bool
+        required: true
+        description: One value that states both, no default. True lets the client register an
+          account at the CA's directory, or keep the one it has, with the contact address, and
+          agree to the CA's terms in the site's name. Anything but true stops the role before its
+          first task. Bound, the acme provider's C(register_account_and_agree_to_terms); the
+          site that leaves it out is refused by the pre-flight before anything changes.
       acme_issuer_key_length:
         type: str
         default: ec-256
@@ -100,4 +108,11 @@ argument_specs:
       acme_issuer_client_version:
         type: str
         default: "3.1.7"
-        description: The client's release tag; a host with another one gets this one installed.
+        description: The client's release number, as its installer states it; a host with
+          another one gets the client at C(acme_issuer_client_commit) installed. Raise it
+          together with the commit.
+      acme_issuer_client_commit:
+        type: str
+        default: 5567d7fe7298fd37aca53194885ba444c6678669
+        description: The 40 digit commit the client is cloned at, the one the release tag of
+          C(acme_issuer_client_version) names.

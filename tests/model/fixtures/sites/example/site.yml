@@ -10,7 +10,7 @@ mirrors: {debian: "https://mirror.example.org/debian"}
 providers:
   dns-host: {type: public-dns, driver: rfc2136}
   certs: {type: acme, directory: "https://acme.example.net/directory", dns: dns-host, dns_hook: dns_nsupdate,
-          wildcard: [office]}
+          wildcard: [office], register_account_and_agree_to_terms: true}
   webspace: {type: web-hosting, host: web.example.net, account: site, docroot: htdocs,
              transport: sftp, keep: [downloads],
              known_hosts: ["web.example.net ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleWebHostKey"]}

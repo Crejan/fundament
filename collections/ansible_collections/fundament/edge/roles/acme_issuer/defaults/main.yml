@@ -12,5 +12,8 @@ acme_issuer_push_known_hosts: /root/.ssh/known_hosts_cert_push
 acme_issuer_connect_timeout: 10
 acme_issuer_renew_days: 30
 acme_issuer_client_repo: https://github.com/acmesh-official/acme.sh.git
-# A release tag, not the default branch: a rebuilt issuer gets the client this collection ran with.
+# The release's number, which the installed client states (the installer's `--version`).
 acme_issuer_client_version: "3.1.7"
+# The commit the release tag 3.1.7 names, by which the client is cloned: a tag is no digest, a
+# rebuilt issuer gets the client this collection ran with.
+acme_issuer_client_commit: 5567d7fe7298fd37aca53194885ba444c6678669

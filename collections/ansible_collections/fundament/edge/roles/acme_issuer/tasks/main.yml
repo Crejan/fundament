@@ -2,6 +2,17 @@
 # Install acme.sh, issue and install every certificate. Runs as root inside the issuer container;
 # the container itself is the security boundary.
 
+# First of all: the client registers an account at the CA on its first issue, agreeing to the
+# CA's terms in the site's name, so nothing runs before the site has said so.
+- name: Stop unless the site agrees to the CA's terms
+  ansible.builtin.assert:
+    that: acme_issuer_register_account_and_agree_to_terms is true
+    quiet: true
+    fail_msg: >-
+      acme_issuer_register_account_and_agree_to_terms is not true: the site has not agreed to
+      the terms of the CA at {{ acme_issuer_server }}, and the client registers an account there
+      on its first issue
+
 - name: Fail if no certificate is wanted
   ansible.builtin.fail:
     msg: No service derives a certificate; a service with tls acme and a publication does.
@@ -39,8 +50,7 @@
   ansible.builtin.git:
     repo: "{{ acme_issuer_client_repo }}"
     dest: /tmp/acme.sh-src
-    depth: 1
-    version: "{{ acme_issuer_client_version }}"
+    version: "{{ acme_issuer_client_commit }}"
   # Also where another tag is installed: the installer replaces the program and its hooks in
   # place and keeps account.conf and the certificates.
   when:
@@ -54,7 +64,7 @@
   ansible.builtin.debug:
     msg: >-
       ./acme.sh --install --home /root/.acme.sh --nocron from {{ acme_issuer_client_repo }} at
-      {{ acme_issuer_client_version }}; installed now:
+      {{ acme_issuer_client_version }} ({{ acme_issuer_client_commit }}); installed now:
       {{ acme_issuer_installed.stdout_lines | default([]) | last | default('none') }}
   when: [ansible_check_mode, *acme_install_when]
   changed_when: true

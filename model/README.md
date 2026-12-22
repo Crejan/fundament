@@ -321,8 +321,8 @@ host with `managed` that states none; `doc/model/hosts.md`),
 ask for an administrator), `mirrors` (OS family `debian` or `rhel` -> package
 mirror URL; none: the distribution's own), `providers` (name -> `{type,
 ...}` with the type's fields: `public-dns` `{zone?, driver, deletes?}` (`zone`: the base domain where none is stated)
-(deletes false), `acme` `{directory, dns, dns_hook, contact?, key_type?, challenge?,
-wildcard?}` (`dns` a public-dns provider, `dns_hook` the ACME client's name for its API, `challenge` `dns-01` or
+(deletes false), `acme` `{directory, dns, dns_hook, register_account_and_agree_to_terms?, contact?, key_type?,
+challenge?, wildcard?}` (`register_account_and_agree_to_terms`: `true`, the site's agreement to the CA's terms and the account; left out is a finding on the issuer's host, `false` is refused) (`dns` a public-dns provider, `dns_hook` the ACME client's name for its API, `challenge` `dns-01` or
 `http-01`), `web-hosting` `{host, account, docroot, transport, keep?}`
 (`sftp` or `rsync`; `keep` the subdirectories other publishers own),
 `mesh` `{driver?, management?, dns?, api?, prefix?, prefix6?, members?}` (`management`: the URL the clients enrol at, none

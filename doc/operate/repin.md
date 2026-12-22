@@ -185,6 +185,33 @@ person on an app older than 12.0 gets none.
 | site, a chat server that sent usage statistics and keeps doing so | `zulip_usage_statistics: true` as well |
 | operator, a chat server whose push is now off and whose registration should end | the hand step of the role's README, after cancelling any paid plan |
 
+### The ACME issuer registers an account at the CA only where the site states that it agrees to the CA's terms
+
+acme.sh registers an account at the CA on its first issue and sends, in the site's name, that the
+site agrees to the CA's terms; before, no site value said so. The `acme` provider of `site.yml` now
+has one value that states both, `register_account_and_agree_to_terms`. `true`: the issuer registers
+an account at the provider's directory with the contact address, or keeps the one it has, agreeing to
+that CA's terms. Not stated: the issuer's host is a refused input, a `finding:` line of
+`fundament check` that names the provider, its directory and where the CA publishes its terms
+(`meta.termsOfService` of the directory document, RFC 8555 section 7.1.1), and a converge that
+targets the host is refused by the pre-flight before anything changes on it, in check mode too; the
+site's other hosts converge. `false` is refused at load: a site that does not agree to the CA's terms
+drops the provider and every service with `tls: acme`.
+
+An issuer that already holds an account stops at its next converge until the site states `true`:
+nothing on it changes, its certificates stay, and its own renewal unit keeps renewing with the
+account it has, because that runs outside the converge. With `true`, nothing new is sent to the CA.
+Every site with an `acme` provider states `true` before its first converge on this release.
+
+The client is cloned at a commit now, not a tag (`acme_issuer_client_commit`, the commit the tag
+`3.1.7` names); `acme_issuer_client_version` stays the number the installed client states. A host
+that has `3.1.7` installed is not cloned again.
+
+| Who | Step |
+|---|---|
+| site, `site.yml`, every `acme` provider | `register_account_and_agree_to_terms: true`, before the first converge on this release |
+| site, a site that does not agree to its CA's terms | drop the `acme` provider and every `tls: acme` |
+
 ### A lost chat server is restored by its own role, at its restore point
 
 A chat server whose backup repository holds a dump is now rebuilt from it by one converge:

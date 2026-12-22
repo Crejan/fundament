@@ -93,3 +93,30 @@ def copy_hosted(tmp_path: Path) -> SiteCopy:
     """hosted-dir: a copy of the site whose people live in a hosted directory."""
     shutil.copytree(SITES / "example-hosted", tmp_path / "example-hosted")
     return SiteCopy(tmp_path / "example-hosted")
+
+
+@pytest.fixture
+def preflight_refusals():
+    """What the converge pre-flight, the first action of phase 0 for every host, refuses when a
+    run targets one host of the site: `refusals(site, root, host)`."""
+    from fundament_cli.converge import preflight
+    from fundament_model.inventory import inventory
+    from fundament_model.secret_slots import run_slots
+
+    class Store:
+        def exists(self, ref):
+            return True
+
+        def walk_warnings(self):
+            return []
+
+    def refusals(site: Site, root: Path, host: str) -> list[str]:
+        inv = inventory(site)
+        tier = inv.hosts[host]["fundament_tier"]
+        run = {"site_dir": str(root), "targets": [host], "hub_only": [], "tiers": {tier: [host]},
+               "slots": list(run_slots(site, [host]))}
+        return preflight.check(site, inv, [host], run, site_dirs={str(root)},
+                               host_tiers={host: tier}, snapshot=None, checkouts=[],
+                               store=Store()).refusals
+
+    return refusals

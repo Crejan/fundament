@@ -213,3 +213,7 @@ Of this decision's form, on the snapshot of a server installed by the current ro
   `zerver/lib/push_notifications.py:1555-1564`; no vendor statement); that desktop and web
   notifications do not depend on the push service (from memory, not read in 12.1).
 - Nothing of 12.1's push flow was observed; it is read from the source and the bundled documents.
+
+## Corrections
+
+- 2026-12-22: the decision above is the first case of a rule that holds for every place that accepts a vendor's terms or registers a site with a vendor ([a-vendors-terms-are-agreed-only-by-one-site-value-that-names-both](a-vendors-terms-are-agreed-only-by-one-site-value-that-names-both.md)); its second case is the ACME issuer. Nothing of the decision changes.

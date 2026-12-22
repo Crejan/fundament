@@ -231,7 +231,7 @@ def test_edge_refusals(copy, rel, old, new, problem):
 def test_acme_needs_a_provider(copy):
     copy.replace("site.yml", '  certs: {type: acme, directory: "https://acme.example.net/'
                  'directory", dns: dns-host, dns_hook: dns_nsupdate,\n'
-                 '          wildcard: [office]}\n', "")
+                 '          wildcard: [office], register_account_and_agree_to_terms: true}\n', "")
     fails(copy, "service proxy: tls acme, but site.yml has no acme provider")
 
 
@@ -530,3 +530,36 @@ def test_an_issuer_leaves_out_planned_consumers_and_serves_the_rest(copy):
     (copy.root / "hosts" / "spoke1.yml").write_text(before)
     assert served(bind_acme_issuer(copy.load(), "acme1")) == (everyone, pushed, [])
 
+
+
+def test_acme_account_is_not_registered_without_the_sites_agreement(copy, preflight_refusals):
+    """The client registers at the CA on its first issue, so the run must stop at the pre-flight,
+    phase 0's first action, before any task of the issuer's host."""
+    issuer = copy.data("hosts/acme1.yml")  # the fixture's issuer converges no role of its own
+    issuer.update(classes=["managed"], os="debian-12")
+    copy.write("hosts/acme1.yml", issuer)
+    stated = copy.load()
+    assert bind_issuer(stated)["acme_issuer_register_account_and_agree_to_terms"] is True
+    assert not [r for r in preflight_refusals(stated, copy.root, "acme1")
+                if "register_account_and_agree_to_terms" in r]
+
+    copy.replace("site.yml", ", register_account_and_agree_to_terms: true}", "}")
+    site = copy.load()  # not set is a finding: the site loads and its other hosts converge
+    line = next(f for f in site.findings if "register_account_and_agree_to_terms" in f)
+    assert "https://acme.example.net/directory" in line and "meta.termsOfService" in line
+    stopped = [r for r in preflight_refusals(site, copy.root, "acme1")
+               if "register_account_and_agree_to_terms" in r]
+    assert stopped and line in stopped[0]
+    assert not [r for r in preflight_refusals(site, copy.root, "jump")
+                if "register_account_and_agree_to_terms" in r]
+
+    copy.replace("site.yml", 'dns_hook: dns_nsupdate,\n          wildcard: [office]}',
+                 "dns_hook: dns_nsupdate,\n          wildcard: [office], "
+                 "register_account_and_agree_to_terms: false}")
+    fails(copy, "register_account_and_agree_to_terms is true or left out")
+
+
+def bind_issuer(site):
+    from fundament_model.bindings import bind_acme_issuer
+
+    return bind_acme_issuer(site, "acme1")

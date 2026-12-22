@@ -184,3 +184,24 @@ def test_the_inventory_of_a_site_with_chat_bots_parses_through_real_ansible(chat
     assert [b["ref"] for b in seen["jump"]["bots"]] == [ALERT, NOTIFIER]
     assert seen["spoke1"]["awaited"] == awaited_slots(site, limit)
     assert BOTS & set(seen["spoke1"]["slots"])
+
+
+def test_chat_push_is_not_registered_without_the_sites_agreement(chatting, preflight_refusals):
+    """The installer registers the server at the vendor's push service, so the run must stop at
+    the pre-flight, phase 0's first action, before any task of the chat host."""
+    value = "zulip_enable_push_and_agree_to_terms"
+    for stated in (True, False):
+        stated_host = chatting.data("hosts/jump.yml")
+        stated_host["params"][f"fundament.edge.zulip.{value}"] = stated
+        chatting.write("hosts/jump.yml", stated_host)
+        site = chatting.load()
+        assert not [r for r in preflight_refusals(site, chatting.root, "jump") if value in r]
+
+    unset = chatting.data("hosts/jump.yml")
+    del unset["params"][f"fundament.edge.zulip.{value}"]
+    chatting.write("hosts/jump.yml", unset)
+    site = chatting.load()  # not set is a finding: the site loads and its other hosts converge
+    assert [f for f in site.findings if value in f and "https://zulip.com/policies/terms" in f]
+    stopped = [r for r in preflight_refusals(site, chatting.root, "jump") if value in r]
+    assert stopped and "https://zulip.com/policies/terms" in stopped[0]
+    assert not [r for r in preflight_refusals(site, chatting.root, "spoke1") if value in r]

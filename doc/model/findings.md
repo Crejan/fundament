@@ -100,7 +100,9 @@ drops such a hub and names it in the summary. Specifics:
 host's role that gets no value, because its binding returns a `Refusal`, the option is
 required and no level sets it, or a service the host provides leaves out a `role_only`
 param (`profile_table.unstated_params`). Refused by the pre-flight; the role refuses it
-too. Specifics: [inventory.md#refused-inputs](inventory.md#refused-inputs).
+too. The two values by which a site agrees to a vendor's terms are such inputs when not stated: the
+chat server's push value and the `acme` provider's `register_account_and_agree_to_terms`
+([../adr/a-vendors-terms-are-agreed-only-by-one-site-value-that-names-both.md](../adr/a-vendors-terms-are-agreed-only-by-one-site-value-that-names-both.md)). Specifics: [inventory.md#refused-inputs](inventory.md#refused-inputs).
 
 <a id="finding-full-root-grant"></a>
 ### Grant of every command

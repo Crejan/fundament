@@ -10,6 +10,7 @@ from ._parse import prefix_of
 from .dns_values import MULTI_VALUE_TYPES, record_fqdn, withdraws
 from .edge import certificate_share, certificates, is_proxy, public_records
 from .entities import (
+    ACME_AGREEMENT,
     ANY,
     AUTH_KINDS,
     RATE_CLASSES,
@@ -31,7 +32,11 @@ PUBLISH_KEYS = ("aliases", "path", "endpoint", "upstream_tls", "rate_limit", "lo
 # What a provider of each edge type states: required, optional.
 PROVIDER_FIELDS = {
     # dns_hook: the ACME client's own name for the provider's DNS API.
-    "acme": (("directory", "dns", "dns_hook"), ("contact", "key_type", "challenge", "wildcard")),
+    # register_account_and_agree_to_terms: the site's one statement that the issuer registers an
+    # account at the CA and agrees to the CA's terms; only true is a statement (not set is a
+    # finding on the issuer's host, false is refused).
+    "acme": (("directory", "dns", "dns_hook"),
+             ("contact", "key_type", "challenge", "wildcard", ACME_AGREEMENT)),
     # known_hosts, the host's key lines, a site fact the deploy pins to.
     "web-hosting": (("host", "account", "docroot", "transport"), ("keep", "known_hosts")),
     "public-dns": (("zone", "driver"), ("deletes",)),
@@ -236,6 +241,10 @@ def provider_problems(site: Site) -> list[str]:
         if kind == "acme":
             if providers.get(spec.get("dns"), {}).get("type") != "public-dns":
                 problems.append(f"{where}: dns {spec.get('dns')} is no public-dns provider")
+            if ACME_AGREEMENT in spec and spec[ACME_AGREEMENT] is not True:
+                problems.append(f"{where}: {ACME_AGREEMENT} is true or left out: a site that does "
+                                "not agree to the CA's terms drops this acme provider and every "
+                                "service with tls acme")
             if spec.get("challenge", "dns-01") not in CHALLENGES:
                 problems.append(f"{where}: challenge is one of {', '.join(sorted(CHALLENGES))}")
             if spec.get("dns_hook") == "dns_hetzner":
