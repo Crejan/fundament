@@ -38,6 +38,7 @@ from .hosted import unprivileged_client_findings
 from .hostnet import rented_vm_attachment_findings
 from .load_storage import open_nfs_shares
 from .mac_backup import mac_backup_findings
+from .mail_relay import foreign_relay_findings
 from .masquerade import tunnel_nat_surplus, tunnel_nat_unconfigured
 from .operations import tier_of
 from .pack import created_targets
@@ -570,7 +571,9 @@ def check_findings(site: Site) -> tuple[str, ...]:
     (`hosted.unprivileged_client_findings`)
     and the rented VMs that hold an attachment on a public segment
     (`hostnet.rented_vm_attachment_findings`)
-    and the artifacts fetched with no checksum to hold them against (`unchecked.unchecked_fetches`).
+    and the artifacts fetched with no checksum to hold them against (`unchecked.unchecked_fetches`)
+    and a mail relay with no login outside the site's networks
+    (`mail_relay.foreign_relay_findings`).
     One fact a role refuses several of its inputs for, or a binding refuses with a finding's
     own text, is one line. The sources are `FINDING_SOURCES`, in that order."""
     return tuple(dict.fromkeys(line for source in FINDING_SOURCES
@@ -627,4 +630,5 @@ FINDING_SOURCES = (unreachable_targets, refused_inputs, full_root, open_nfs_shar
                    offsite_findings, mac_backup_release_findings,
                    key_exchange_release_findings, tls_crl_release_findings,
                    redundant_findings, unprivileged_client_findings,
-                   rented_vm_attachment_findings, unchecked_fetches)
+                   rented_vm_attachment_findings, unchecked_fetches,
+                   foreign_relay_findings)

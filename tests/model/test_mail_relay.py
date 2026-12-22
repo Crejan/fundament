@@ -14,11 +14,12 @@ import yaml
 
 from fundament_model import ModelError, all_flows
 from fundament_model.bindings import bind_alertmanager, bind_zulip
+from fundament_model.mail_relay import foreign_relay_findings
 
 COLLECTIONS = Path(__file__).resolve().parents[2] / "collections/ansible_collections/fundament"
 ALERTMANAGER = COLLECTIONS / "observability/roles/alertmanager"
 ZULIP = COLLECTIONS / "edge/roles/zulip"
-OPEN = "mail-relay: {type: smtp-relay, host: mail.example.org, port: 25, tls: none}"
+OPEN = "mail-relay: {type: smtp-relay, host: 192.0.2.60, port: 25, tls: none}"
 LOGIN = ("mail-relay: {type: smtp-relay, host: mail.example.org, port: 587, tls: starttls, "
          "user: relay@example.org}")
 CHAT = ("chat:\n  type: zulip\n  provided_by: {host: spoke1}\n  segments: [remote]\n  publish:\n"
@@ -94,3 +95,21 @@ def test_a_host_gets_the_mail_flow_and_the_port_rule_only_where_it_sends_mail(co
                  "schedule: daily}\n  receivers:\n")
     with pytest.raises(ModelError, match="tls implicit is port 465"):
         copy.load()
+
+
+def test_a_relay_without_a_login_is_the_sites_own(copy):
+    """A relay with no login is trusted by its address, which only a relay inside a segment of
+    the site has; a name or an address elsewhere is a finding, and a login clears it."""
+    row = [OPEN]
+
+    def stated(host: str, user: str = "") -> list[str]:
+        tls, extra = ("starttls", f", user: {user}") if user else ("none", "")
+        new = f"mail-relay: {{type: smtp-relay, host: {host}, port: 25, tls: {tls}{extra}}}"
+        copy.replace("site.yml", row[0], new)
+        row[0] = new
+        return foreign_relay_findings(copy.load())
+
+    assert len(stated("mail.example.org")) == 1
+    assert len(stated("203.0.113.9")) == 1
+    assert stated("192.0.2.10") == []
+    assert stated("mail.example.org", user="relay@example.org") == []

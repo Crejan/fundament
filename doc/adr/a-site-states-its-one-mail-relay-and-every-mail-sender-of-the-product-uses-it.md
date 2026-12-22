@@ -38,9 +38,13 @@ relay login did not exist because no reader did.
    writes it only into a secrets file of its own (`email_password` in `zulip-secrets.conf`, a password
    file that only the alert manager reads), never into a settings file, a configuration or the run's
    record. A row with a `user` and `tls: none` is refused at load, and both roles refuse it again.
-5. The product's mail leaves from the base domain; the hosts that send reach the relay's host and
-   port by an implicit flow, which a fenced host opens exactly (by address; a relay stated as a name
-   has no host-side form, which the load says).
+5. The product's mail leaves from the base domain. A host sends mail where it provides a chat server,
+   or provides the alert manager and that has a mail to send (a digest receiver with an addressed
+   person, or the per-person home warning with an addressed person; chat receivers send none). Only
+   such a host gets the implicit flow to the relay's host and port, which a fenced host opens exactly
+   (by address; a relay stated as a name has no host-side form, which the load says). The alert
+   manager says its host's name in EHLO, since the program says `localhost` otherwise, which a relay
+   may refuse.
 
 The chat server's mail settings are state the role makes: they come after the restore point with its
 other settings, so a restored `/etc/zulip` never keeps an earlier server's relay.
@@ -50,8 +54,13 @@ other settings, so a restored `/etc/zulip` never keeps an earlier server's relay
 - A site with `alerting.relay` moves one line at the repin to a provider row.
 - The alert manager's template no longer holds `smtp_require_tls: false`; it follows the row. The
   alert manager takes port 465 for implicit TLS and every other port for plain TCP then STARTTLS (and
-  with a required STARTTLS it would refuse a 465 server that offers none after the handshake), so the
-  load refuses implicit TLS on another port and STARTTLS or none on 465.
+  with a required STARTTLS it would refuse a 465 server that offers none after the handshake), so
+  where the alert manager sends mail the load refuses implicit TLS on another port and STARTTLS or
+  none on 465. A site whose only sender is the chat server is not bound by it: that server takes its
+  own TLS setting, not the port.
+- The load does not refuse a relay without a `user` that is outside the site, since no site's load
+  is to break at a repin; `fundament check` lists it as a finding (a relay without a login outside
+  the site's networks), which names this decision.
 - The chat server's mail is the first sender whose login is a secret of the site; the existing scan of
   the run's record (`a_runs_record_holds_no_value_of_the_store`) covers it.
 
@@ -62,7 +71,8 @@ other settings, so a restored `/etc/zulip` never keeps an earlier server's relay
   move a second one for every site.
 - A relay that trusts the public address the provider assigned: the address changes on a rebuild, and a
   released one can go to another tenant, who could then send through the site's relay as the site's
-  domain. That is trust in the provider's assignment, not in the site.
+  domain. That is trust in the provider's assignment, not in the site. A site asked for exactly this
+  form on 2026-12-22 and dropped it for this reason: the address is not guaranteed to stay.
 - The password in `settings.py`: the block's diff reaches the run's record, as the issuer's client id
   did once; the secrets file is the place Zulip reads `email_password` from.
 

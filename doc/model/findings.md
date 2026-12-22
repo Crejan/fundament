@@ -511,6 +511,18 @@ What the product pins itself is never optional and is no finding. State the dige
 says; the line is not for `acknowledged.yml` by default.
 [../adr/a-missing-checksum-warns-and-is-a-finding-a-wrong-one-stops.md](../adr/a-missing-checksum-warns-and-is-a-finding-a-wrong-one-stops.md).
 
+<a id="finding-relay-without-login"></a>
+### A mail relay without a login outside the site's networks
+
+`mail_relay.foreign_relay_findings`: the site's `smtp-relay` provider states no `user` and its host
+is a name, or an address outside every segment of the site. A relay is trusted without a login only
+where it is the site's own, stated by an address inside one of the site's segments and reached over
+the tunnel; a relay elsewhere is reached with a login over TLS, since one that trusts a public
+address the provider assigned trusts an address that may go to another tenant. Listed only: no
+site's load breaks at a repin. State a `user` over TLS, or the address of the site's own relay.
+[operations.md#the-mail-relay](operations.md#the-mail-relay),
+[../adr/a-site-states-its-one-mail-relay-and-every-mail-sender-of-the-product-uses-it.md](../adr/a-site-states-its-one-mail-relay-and-every-mail-sender-of-the-product-uses-it.md).
+
 ## What `fundament check` prints
 
 `fundament_cli.check.check`, one line each, by prefix:

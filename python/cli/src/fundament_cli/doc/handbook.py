@@ -563,6 +563,8 @@ SOURCES: dict[str, tuple[Kind, ...]] = {
     "rented_vm_attachment_findings": (("A rented VM that holds an attachment on a public segment",
                                       "rented-vm-attachment", None),),
     "unchecked_fetches": (("An artifact fetched with no checksum", "unchecked-fetch", None),),
+    "foreign_relay_findings": (("A mail relay without a login outside the site's networks",
+                                "relay-without-login", None),),
 }
 
 

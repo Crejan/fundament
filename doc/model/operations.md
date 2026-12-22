@@ -171,6 +171,9 @@ whose message names the row to write instead.
   no login: state `tls: none` with no `user`. A relay outside the site is reached with a login over
   TLS. A relay that trusts the public address the provider assigned is not a form of the product:
   the address changes on a rebuild and a released one can go to another tenant.
+  The load does not refuse a relay without a `user` outside the site; `fundament check` lists it as
+  a finding, [a relay without a login outside the site's networks](findings.md#finding-relay-without-login).
+  A relay stated by a name has no address to compare with the site's segments and is listed too.
 
 ## Vulnerabilities
 

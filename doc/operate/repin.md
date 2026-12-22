@@ -378,6 +378,11 @@ The one line a site with `alerting.relay: <host>:<port>` changes: drop it and wr
 `site.yml`, `providers: {mail-relay: {type: smtp-relay, host: <host>, port: <port>, tls: none}}`
 (or `starttls` where the relay offers it; port 465 is `implicit`).
 
+A relay with no `user` whose host is a name, or an address outside every segment of the site, is a
+finding of `fundament check` ("a relay without a login outside the site's networks"), listed only:
+state a `user` over TLS, or the address of a relay of the site's own
+([findings](../model/findings.md#finding-relay-without-login)).
+
 | Who | Step |
 |---|---|
 | site, a site with `alerting.relay` | move it to an `smtp-relay` provider of `site.yml` before the first converge on this release |

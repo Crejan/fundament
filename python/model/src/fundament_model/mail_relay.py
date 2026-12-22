@@ -115,6 +115,25 @@ def relay_problems(site: Site) -> list[str]:
     return problems
 
 
+def foreign_relay_findings(site: Site) -> list[str]:
+    """A relay with no login that is not the site's own: its host is a name, or an address
+    outside every segment of the site. Only the site's own relay, reached by an address inside
+    a segment, is trusted by its address; a relay elsewhere is reached with a login over TLS.
+    Listed only: no site's load breaks at a repin."""
+    relay = mail_relay(site)
+    if relay is None or relay.user:
+        return []
+    if is_address(relay.host):
+        address = ipaddress.ip_address(relay.host)
+        nets = [net for seg in site.segments.values() for net in (seg.prefix, seg.prefix6) if net]
+        if any(address.version == net.version and address in net for net in nets):
+            return []
+    return [f"site {site.info.name} provider {relay.name}: a relay without a login outside the "
+            f"site's networks ({relay.host}); state a `user` over TLS, or an address of a "
+            "segment of the site (the ADR "
+            "a-site-states-its-one-mail-relay-and-every-mail-sender-of-the-product-uses-it)"]
+
+
 def moved_relay_problem(relay: Any) -> str:
     """The one line for `alerting.relay` of observability.yml, which the provider row replaced."""
     host, _, port = str(relay).rpartition(":")
