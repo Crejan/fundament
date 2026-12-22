@@ -23,8 +23,9 @@ argument_specs:
           digits, as the vendor states it beside the file (its .run.sha256sum) or as `sha256sum`
           prints it for a file that has been looked at. Empty takes the one the role pins for the
           versions it vouches for (the default one); any other version, or a file at another URL
-          that is not the vendor's byte for byte, needs it, and the run stops before it changes
-          anything where there is none.
+          that is not the vendor's byte for byte, leaves the installer unchecked where it is empty;
+          the download warns and `fundament check` lists a finding. A file that does not match
+          stops the download before the distribution's driver is purged.
       nvidia_desktop_seat_force:
         type: bool
         default: false

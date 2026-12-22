@@ -72,7 +72,9 @@ only. `prompt_guests(site, node)` lists those guests in startup order.
   `pveam` file name with its archive suffix
   (`debian-13-standard_13.1-2_amd64.tar.zst`), a prefix without the suffix
   (`debian-13-standard`), which the node resolves to the newest name its
-  template index offers, or a URL, checked against `sha256` where it is set.
+  template index offers, or a URL, checked against `sha256` where it is set; a URL without one is fetched unchecked, the
+  converge warns and `fundament check` lists a finding
+  ([findings.md](findings.md#finding-unchecked-fetch)).
   The mirror drops older point releases, so an exact name goes stale; a prefix
   does not ([../virt.md#lxc_container](../virt.md#lxc_container)).
   **The image follows the OS** (`guests.image_of(site, host)`), never the reverse.

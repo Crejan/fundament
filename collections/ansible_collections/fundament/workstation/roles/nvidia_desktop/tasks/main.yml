@@ -11,16 +11,16 @@
       Both list: {{ nvidia_desktop_supported | join(', ') }}
     quiet: true
 
-# Before any change: the installer is checked against this digest at its download, which comes
+# Before any change: a digest that is no sha256 stops the run. None at all is the site's to leave
+# out (the download warns); the installer is checked against one at its download, which comes
 # before the purge of the distribution's driver.
-- name: Refuse an installer that has no sha256 to be checked against
+- name: Refuse an installer sha256 that is not 64 lowercase hex digits
   ansible.builtin.assert:
-    that: nvidia_desktop_expected_sha256 is match('^[0-9a-f]{64}\\Z')
+    that: nvidia_desktop_expected_sha256 is match('^([0-9a-f]{64})?\\Z')
     quiet: true
     fail_msg: >-
-      nvidia_desktop_driver_version {{ nvidia_desktop_driver_version }} has no sha256 the role pins,
-      and nvidia_desktop_driver_sha256 is empty or not 64 lowercase hex digits: the vendor states it
-      at https://download.nvidia.com/XFree86/Linux-x86_64/{{ nvidia_desktop_driver_version }}/NVIDIA-Linux-x86_64-{{ nvidia_desktop_driver_version }}.run.sha256sum;
+      nvidia_desktop_driver_sha256 is not 64 lowercase hex digits: the vendor states it at
+      https://download.nvidia.com/XFree86/Linux-x86_64/{{ nvidia_desktop_driver_version }}/NVIDIA-Linux-x86_64-{{ nvidia_desktop_driver_version }}.run.sha256sum;
       state it as nvidia_desktop_driver_sha256
 
 - name: Blacklist nouveau

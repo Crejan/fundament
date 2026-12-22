@@ -15,6 +15,15 @@
     path: "/srv/pxe/http/ubuntu/{{ pxe_server_medium.release }}/.extracted-{{ pxe_server_medium.version }}"
   register: pxe_server_extracted
 
+- name: Warn that the Ubuntu live-server ISO is fetched without a checksum
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: {{ pxe_server_medium.url }} is fetched unchecked: its image row states no sha256;
+      state the digest of the file you looked at beside its source in virt.yml
+  when:
+    - not pxe_server_medium.sha256
+    - not (ansible_check_mode and pxe_server_tree is changed)
+
 - name: Download the Ubuntu live-server ISO
   ansible.builtin.get_url:
     url: "{{ pxe_server_medium.url }}"

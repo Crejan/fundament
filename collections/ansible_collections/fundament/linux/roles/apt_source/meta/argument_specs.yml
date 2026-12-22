@@ -49,7 +49,9 @@ argument_specs:
         type: str
         default: ""
         description: The sha256 of the text at apt_source_key_url (64 hex digits). Set, the
-          run refuses any other key before it writes it; empty takes the key as the vendor serves it.
+          run refuses any other key before it writes it; empty takes the key as the vendor serves it
+          (the run warns that it is fetched unchecked, and `fundament check` lists a finding where
+          a role's input is empty).
       apt_source_keyring:
         type: str
         default: ""

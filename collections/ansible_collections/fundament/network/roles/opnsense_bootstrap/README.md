@@ -11,7 +11,8 @@ other than the pinned one.
 Traps: the script is run as root and replaces the base system, so it is fetched against a sha256 that
 the box checks (`sha256 -q` on the appliance) before it runs: the role pins the vendor's tag of its default
 release (`vars/main.yml`), a mismatch removes the file and stops the play, and a site's own
-`opnsense_bootstrap_url` states its digest as `opnsense_bootstrap_sha256` or stops before any change. The
+`opnsense_bootstrap_url` states its digest as `opnsense_bootstrap_sha256`; without one the script is fetched unchecked, the run
+prints a warning line and `fundament check` lists a finding. The
 vendor states no digest and its tags are unsigned, so the pin is first-use trust. The image has no Python and discovery hangs instead of failing, so everything before the
 reboot is `raw` and the interpreter is pinned. A box that is OPNsense without a config stops the
 run, never a re-seed. A seed's `<gateways>` item that fails validation is deleted by a migration to

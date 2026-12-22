@@ -44,7 +44,7 @@ wherever the config file holds it, a snapshot's section too.
 A dry run of a guest that does not exist yet announces its template and `pct create`, then skips the
 guest (no config to read, no `pct exec`): its reconcile, start, bootstrap and firewall show in the
 first dry run after the real run created it.
-The image's `source` is a URL (with `sha256`), an exact `pveam` name (with its archive suffix, `.tar.`)
+The image's `source` is a URL (with `sha256`; without it the template is fetched unchecked and the run warns), an exact `pveam` name (with its archive suffix, `.tar.`)
 or a prefix without one: the mirror drops older point releases, so a pinned name goes stale. A prefix
 takes a cached file starting with it (the node keeps what it has), else, after `pveam update`, the newest
 name by version order that `pveam available --section system` offers; let it name one release line

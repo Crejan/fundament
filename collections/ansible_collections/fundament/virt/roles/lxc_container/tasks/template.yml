@@ -2,6 +2,13 @@
 # An image source is a URL, an exact pveam name (with its archive suffix, `.tar.`), or a
 # pveam name without one: a prefix, resolved to the newest name the node's index offers. The
 # mirror drops a release's older point releases, so a pinned name goes stale.
+- name: "Warn that the template {{ _ct.image.name }} is fetched without a checksum"
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: {{ _ct.image.source }} is fetched unchecked: image {{ _ct.image.name }} states no
+      sha256; state the digest of the file you looked at beside its source in virt.yml
+  when: "'://' in _ct.image.source and not _ct.image.sha256"
+
 - name: "Download the template {{ _ct.image.name }} from its URL"
   ansible.builtin.get_url:
     url: "{{ _ct.image.source }}"

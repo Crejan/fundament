@@ -7,16 +7,16 @@
 # login come after, so that the model's values win over whatever a restored /etc/zulip carried.
 # Without an issuer Zulip keeps its own login. The registration at the vendor's push service is the
 # last step, so that a refusal there leaves a server that is otherwise complete.
-# Before the first change: a version without a sha256 stops the run here, not at the download.
-- name: Refuse an installer version that has no sha256
+# Before the first change: a digest that is no sha256 stops the run here. No digest at all is the
+# site's to leave out (the download warns); a wrong one stops the download itself.
+- name: Refuse an installer sha256 that is not 64 lowercase hex digits
   ansible.builtin.assert:
-    that: (zulip_installer_sha256 or zulip_pinned_sha256.get(zulip_version, "")) is match("^[0-9a-f]{64}\Z")
+    that: zulip_expected_sha256 is match("^([0-9a-f]{64})?\Z")
     quiet: true
     fail_msg: >-
-      zulip_version {{ zulip_version }} has no sha256 the role pins, and zulip_installer_sha256 is
-      empty or not 64 lowercase hex digits: download zulip-server-{{ zulip_version }}.tar.gz from
-      {{ zulip_installer_url }}/, look at it, run `sha256sum` on the file and state the digest as
-      fundament.edge.zulip.zulip_installer_sha256 beside the version
+      zulip_installer_sha256 is not 64 lowercase hex digits: run `sha256sum` on the file
+      zulip-server-{{ zulip_version }}.tar.gz from {{ zulip_installer_url }}/ and state the digest
+      as fundament.edge.zulip.zulip_installer_sha256 beside the version
 
 # Before the first change too: the statistics go to the push service, which a site that did not
 # state it has not accepted.
@@ -127,11 +127,21 @@
     - not zulip_marker.stat.exists
     - zulip_finished.rc | default(1) != 0
 
-- name: Download the pinned installer
+- name: Warn that the installer is fetched without a checksum
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: zulip-server-{{ zulip_version }}.tar.gz is fetched unchecked: the role pins no sha256
+      for zulip_version {{ zulip_version }} and zulip_installer_sha256 states none; state the digest
+      of a download you looked at as fundament.edge.zulip.zulip_installer_sha256
+  when:
+    - not zulip_deployment.stat.exists
+    - zulip_expected_sha256 | length == 0
+
+- name: Download the installer
   ansible.builtin.get_url:
     url: "{{ zulip_installer_url }}/zulip-server-{{ zulip_version }}.tar.gz"
     dest: "/root/zulip-server-{{ zulip_version }}.tar.gz"
-    checksum: "sha256:{{ zulip_installer_sha256 or zulip_pinned_sha256[zulip_version] }}"
+    checksum: "{{ ('sha256:' ~ zulip_expected_sha256) if zulip_expected_sha256 else omit }}"
     mode: "0644"
   when: not zulip_deployment.stat.exists
   register: zulip_installer

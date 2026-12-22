@@ -496,6 +496,21 @@ the interface and the segment. Name the provider-assigned port in `default_route
 attachment and no segment for it. Listed only.
 [hosts.md#uplink-and-default-route](hosts.md#uplink-and-default-route).
 
+<a id="finding-unchecked-fetch"></a>
+### An artifact fetched with no checksum
+
+`unchecked.unchecked_fetches`: an image row of `virt.yml` that names a URL and no `sha256`, and a
+host whose role fetches with no digest the product or the site holds: the chat server's installer
+of a `zulip_version` other than the role's, the remote desktop bundle of a `dcv_server_package_url`,
+the GPU driver's installer of another version or URL, the appliance bootstrap script of another
+URL, the diagnostics package of a `diag_wheel` with no `diag_wheel_sha256`, and a repository key whose `mesh_peer_key_sha256` or `step_ca_apt_key_sha256` is emptied.
+One line per row, or per host and artifact. The site loads and the converge goes on: the task that
+fetches prints one warning line saying that the artifact is fetched unchecked and where its checksum
+is stated. A checksum that is wrong always stops the task before anything of the artifact is used.
+What the product pins itself is never optional and is no finding. State the digest where the line
+says; the line is not for `acknowledged.yml` by default.
+[../adr/a-missing-checksum-warns-and-is-a-finding-a-wrong-one-stops.md](../adr/a-missing-checksum-warns-and-is-a-finding-a-wrong-one-stops.md).
+
 ## What `fundament check` prints
 
 `fundament_cli.check.check`, one line each, by prefix:

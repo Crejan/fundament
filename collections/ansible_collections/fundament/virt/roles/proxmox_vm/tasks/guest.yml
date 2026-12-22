@@ -36,6 +36,16 @@
   check_mode: false
   when: _vm_exists
 
+- name: "Warn that the image of {{ _vm.name }} is fetched without a checksum"
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: {{ _source }} is fetched unchecked: image {{ _vm.image.name }} states no sha256; state
+      the digest of the file you looked at beside its source in virt.yml
+  when:
+    - not _vm_exists
+    - "'://' in _source"
+    - not _vm.image.sha256
+
 - name: "Fetch the image of {{ _vm.name }}"
   ansible.builtin.get_url:
     url: "{{ _source }}"

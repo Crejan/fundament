@@ -60,8 +60,8 @@ argument_specs:
         type: str
         default: ""
         description: The bundle's checksum; empty takes the role's for its own bundle (the vendor's
-          published one); a URL a site names needs its own, and an install without a checksum stops
-          before the download.
+          published one); a URL a site names without one is fetched unchecked (the download warns
+          and `fundament check` lists a finding). A bundle that does not match stops the install.
       dcv_server_token_verifier_port:
         type: int
         default: 9999

@@ -25,6 +25,22 @@
 # The digest is checked here, on the box, between the fetch and the run: the controller never sees
 # the file, and a script that is not the pinned one is removed and stops the play. sha256(1) is
 # FreeBSD's own. Run by /bin/sh, since the image's login shell is not one the braces are safe in.
+- name: Warn that opnsense-bootstrap is fetched without a checksum
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: {{ opnsense_bootstrap_url }} is fetched unchecked and run as root: the role pins no
+      sha256 for this URL and opnsense_bootstrap_sha256 states none; state the digest of a download
+      you looked at as fundament.network.opnsense_bootstrap.opnsense_bootstrap_sha256
+  when: opnsense_bootstrap_expected_sha256 | length == 0
+
+- name: Fetch opnsense-bootstrap without a checksum
+  ansible.builtin.raw: "fetch -o {{ opnsense_bootstrap_script }} {{ opnsense_bootstrap_url }}"
+  args:
+    executable: /bin/sh
+  register: opnsense_bootstrap_fetch_unchecked
+  changed_when: true
+  when: opnsense_bootstrap_expected_sha256 | length == 0
+
 - name: Fetch opnsense-bootstrap and check it against its sha256
   ansible.builtin.raw: >-
     fetch -o {{ opnsense_bootstrap_script }} {{ opnsense_bootstrap_url }} &&
@@ -36,6 +52,7 @@
     executable: /bin/sh
   register: opnsense_bootstrap_fetch
   changed_when: true
+  when: opnsense_bootstrap_expected_sha256 | length > 0
 
 # -y answers every prompt and, without -f, /conf is left alone, so the seed
 # survives. It deletes every package and replaces base and kernel, then reboots.

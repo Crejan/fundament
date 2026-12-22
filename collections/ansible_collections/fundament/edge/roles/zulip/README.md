@@ -149,8 +149,9 @@ never finished, remove the link as root (`rm /home/zulip/deployments/current`) a
 the installer is meant to be retried.
 
 Traps: the installer tarball is fetched against a sha256 (`vars/main.yml` pins the one of the default
-version, `zulip_installer_sha256` states another's), and a version without one stops the run before
-its first change. The vendor publishes no checksum or signature, so the pinned value is first-use trust
+version, `zulip_installer_sha256` states another's). A version without one is fetched unchecked: the
+download task warns and `fundament check` lists a finding; a digest the file does not match stops the
+download. The vendor publishes no checksum or signature, so the pinned value is first-use trust
 until the operator has compared it once with a download he has looked at (`sha256sum` of the file). What
 the installer then fetches itself (apt packages, Python wheels, node) is the vendor's and is not pinned
 here. `zulip_version` is bumped only in lockstep with the live server, and a restore installs it;

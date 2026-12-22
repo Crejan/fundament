@@ -8,6 +8,7 @@ import hashlib
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import urllib.request
 from dataclasses import dataclass
@@ -107,7 +108,11 @@ def fetch(url: str, sha256: str | None) -> Path:
         with urllib.request.urlopen(url) as response, partial.open("wb") as out:
             shutil.copyfileobj(response, out, 1 << 20)
         partial.rename(target)
-    if sha256 and _sha256(target) != sha256:
+    if not sha256:
+        print(f"[!] WARNING: {target.name} is used unchecked: the image row states no sha256; "
+              "state the digest of the file you looked at beside its source in virt.yml",
+              file=sys.stderr)
+    elif _sha256(target) != sha256:
         raise BuildError(f"{target}: sha256 differs from the image row's; remove the file")
     return target
 

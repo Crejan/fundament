@@ -68,6 +68,7 @@ from .query import (
 )
 from .resolve import host_addresses, router, site_addresses
 from .slot_reads import unkeyed_appliances, unread_slots
+from .unchecked import unchecked_fetches
 from .vulns import unpulled_findings
 
 # The remote connection that runs a guest's tasks through `pct` on its node, and the
@@ -568,7 +569,8 @@ def check_findings(site: Site) -> tuple[str, ...]:
     and the unprivileged containers that run the hosted directory's client
     (`hosted.unprivileged_client_findings`)
     and the rented VMs that hold an attachment on a public segment
-    (`hostnet.rented_vm_attachment_findings`).
+    (`hostnet.rented_vm_attachment_findings`)
+    and the artifacts fetched with no checksum to hold them against (`unchecked.unchecked_fetches`).
     One fact a role refuses several of its inputs for, or a binding refuses with a finding's
     own text, is one line. The sources are `FINDING_SOURCES`, in that order."""
     return tuple(dict.fromkeys(line for source in FINDING_SOURCES
@@ -625,4 +627,4 @@ FINDING_SOURCES = (unreachable_targets, refused_inputs, full_root, open_nfs_shar
                    offsite_findings, mac_backup_release_findings,
                    key_exchange_release_findings, tls_crl_release_findings,
                    redundant_findings, unprivileged_client_findings,
-                   rented_vm_attachment_findings)
+                   rented_vm_attachment_findings, unchecked_fetches)

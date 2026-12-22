@@ -12,7 +12,7 @@
   ansible.builtin.debug:
     msg: >-
       uv venv --clear /opt/diag-tools/venv on {{ diag_kit_prefix }}/current/venv/bin/python, then
-      uv pip install {{ diag_wheel | basename }} (sha256 {{ diag_wheel_sha256 }}; installed
+      uv pip install {{ diag_wheel | basename }} (sha256 {{ diag_wheel_hash }}; installed
       {{ (diag_marker_text.content | b64decode | trim) if diag_marker.stat.exists else '(none)' }})
   when: ansible_check_mode
   changed_when: true
@@ -32,7 +32,7 @@
 
 - name: Record what is installed
   ansible.builtin.copy:
-    content: "{{ diag_wheel_sha256 }}\n"
+    content: "{{ diag_wheel_hash }}\n"
     dest: /opt/diag-tools/venv/.wheel-sha256
     owner: root
     group: root

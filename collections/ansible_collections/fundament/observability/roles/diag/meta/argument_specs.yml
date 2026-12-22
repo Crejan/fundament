@@ -9,7 +9,8 @@ argument_specs:
         default: ''
       diag_wheel_sha256:
         type: str
-        description: Its sha256.
+        description: Its sha256, 64 lowercase hex digits. Empty installs the package unchecked, with a
+          warning, and `fundament check` lists a finding; a wheel that does not match stops the run.
         default: ''
       diag_kit_prefix:
         type: path

@@ -51,7 +51,7 @@ argument_specs:
         type: str
         default: ""
         description: The sha256 of the script at opnsense_bootstrap_url, 64 lowercase hex digits, checked on
-          the appliance before the script runs. Needed for any other URL; empty takes the role's pin of the default.
+          the appliance before the script runs. Empty takes the role's pin of the default; for any other URL it leaves the script unchecked (the run warns and `fundament check` lists a finding). A script that does not match stops the play.
       opnsense_bootstrap_script: {type: path, default: /root/opnsense-bootstrap.sh, description: Kept; it records which mirror and release the box came from.}
       opnsense_bootstrap_log: {type: path, default: /var/log/opnsense-bootstrap.log, description: The run ends in a reboot, so this file is all that survives it.}
       opnsense_bootstrap_boot_timeout: {type: int, default: 1800, description: First boot imports the config, relinks the kernel and raises the interfaces.}

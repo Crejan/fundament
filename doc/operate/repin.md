@@ -121,6 +121,34 @@ stale items stay until deleted by hand, as before.
 | site, a box with a seed prefix | state `opnsense_converge_tag` of the site's own before the first delete |
 | site, nothing stale on the box | nothing; the report says `delete set: 0 item(s)` |
 
+### A missing checksum loads and warns, a wrong one stops
+
+One rule for every artifact whose checksum a site or an image row may leave out: the model loads,
+the converge of that host goes on and prints one warning line at the task that fetches (the artifact,
+that it is fetched unchecked, where its checksum is stated), and `fundament check` lists one finding
+per artifact and host or image row ([the finding](../model/findings.md#finding-unchecked-fetch)). A
+checksum the file does not match stops the task before anything of the artifact is used. The places:
+
+| Artifact | Where the checksum is stated | Missing, before | Missing, now |
+|---|---|---|---|
+| the chat server's installer of a `zulip_version` the role does not pin | `zulip_installer_sha256` | stops before the first change | warns, finding |
+| the remote desktop bundle of a site's own `dcv_server_package_url` | `dcv_server_package_sha256` | stops before the download | warns, finding |
+| the GPU driver's installer of another version or URL | `nvidia_desktop_driver_sha256` | stops before the first change | warns, finding |
+| the appliance bootstrap script of another URL | `opnsense_bootstrap_sha256` | stops before the first change | warns, finding |
+| the diagnostics package a site names (`diag_wheel`, a controller path or an https URL) | `diag_wheel_sha256` | stops before the first change | warns, finding | stops (fetch, or the hash of the file on the host) |
+| the image of a guest (VM or container template) and the installer media | `sha256` of the image row in `virt.yml` | loaded in silence | warns, finding |
+| the hypervisor installer image of the boot service | `sha256` of its image row | loaded in silence | warns, finding |
+| the bootable installer built on the controller (`fundament iso`) | `sha256` of its image row | loaded in silence | warns on stderr, finding |
+| a repository key (`apt_source`) whose caller states no key sha256 | the caller's key sha256 input (`mesh_peer_key_sha256`, `step_ca_apt_key_sha256`) | loaded in silence | warns, finding |
+
+The five roles that stopped (the first five rows) are loosened by the operator's decision of 2026-12-22. What the product
+pins itself (a digest in the repository, a role default or its table) is never optional.
+
+| Who | Step |
+|---|---|
+| site, a finding "fetched without a checksum" | state the digest where the line says; it is not for `acknowledged.yml` by default |
+| operator | nothing |
+
 ### The host kit's uv lives in the kit's prefix
 
 `host_kit_uv_bin` now defaults to `/opt/fundament/bin/uv`, no longer `/usr/local/bin/uv`: the
@@ -388,7 +416,8 @@ until the restore point passed, naming the guard file: that is the intended sign
 `fundament.edge.zulip` fetches the installer tarball against a sha256: the role pins the one of its
 default `zulip_version` (12.1), and a site that states another `zulip_version` states the digest
 beside it as `fundament.edge.zulip.zulip_installer_sha256` (a host or class `params` value). Without
-one the converge stops at its first task, before any change, naming the command. The vendor
+one the installer is fetched unchecked: the download task prints a warning line and `fundament check` lists
+a finding ([the rule](#a-missing-checksum-loads-and-warns-a-wrong-one-stops)). The vendor
 publishes no checksum or signature, so the pinned value is first-use trust: it is what the vendor's
 archive and the release asset of its GitHub release both gave. What the installer fetches by itself
 (apt packages, Python wheels, node) is the vendor's and is not pinned.
@@ -420,8 +449,9 @@ role pins the one of its default `nvidia_desktop_driver_version` (580.178.04), t
 states beside the file. The download and its check now come before the purge of the distribution's
 driver, so a refused file leaves the seat as it was. A site that states another version, or a
 `nvidia_desktop_driver_url` that serves other bytes, states the digest as
-`nvidia_desktop_driver_sha256`; without one the role stops at its first task, before any change,
-naming the vendor's `.sha256sum` URL. `nvidia_desktop_driver_url` is checked as https at load, as
+`nvidia_desktop_driver_sha256`; without one the installer is fetched unchecked, with a warning line at
+the download and a finding of `fundament check` (the vendor states the digest beside the file, in its
+`.run.sha256sum`). `nvidia_desktop_driver_url` is checked as https at load, as
 every URL option is.
 
 | Who | Step |
@@ -448,7 +478,8 @@ URLs and pass.
   pinned one is removed and the play stops. The vendor states no digest and its tags are unsigned: the
   pin is first-use trust, the digest of the tag's file on 2026-12-21. A site that states another
   `opnsense_bootstrap_url` states `opnsense_bootstrap_sha256` beside it (`sha256sum` of a download looked
-  at); without one the role stops before its first change.
+  at); without one the script is fetched unchecked and run as root: the run warns and `fundament check`
+  lists a finding.
 - `zulip_installer_url` is an https URL without the trailing slash (default
   `https://download.zulip.com/server`); the role appends `/zulip-server-<version>.tar.gz`, as before. The
   load checks it.
@@ -590,16 +621,18 @@ whose last run installed the desktop has its crash reporter, error tracker and f
 purged by the first converge of this release (one change in `base`) and keeps its desktop. Nothing
 is required of a site.
 
-### The DCV bundle of Ubuntu 24.04 comes from the vendor, and no bundle is fetched unchecked
+### The DCV bundle of Ubuntu 24.04 comes from the vendor
 
 `dcv_server` took the 24.04 bundle from a third party's mirror with no checksum, and fetched
 whatever a site's own `dcv_server_package_url` named the same way. Now the 24.04 row is the vendor's
 own 2025.0 `ubuntu2404` bundle with the checksum the vendor publishes beside it, and an install
-whose bundle has no 64-digit sha256 stops before the download with one line. An installed seat is
+whose bundle has no sha256 (a site's own URL without `dcv_server_package_sha256`) fetches it unchecked,
+with a warning line at the download and a finding of `fundament check`; a bundle that does not match
+stops before anything of it is unpacked. An installed seat is
 not reinstalled (the install is skipped where `nice-dcv-server` and `nice-xdcv` are there); a new
 24.04 seat gets the vendor's file. A site that sets `dcv_server_package_url` states
 `dcv_server_package_sha256` beside it (`sha256sum` of the file it looked at); one that sets neither
-sees nothing.
+sees nothing. Without the digest the bundle is installed unchecked, as the warning says.
 
 ### Grafana sends no usage counters and checks for no updates
 

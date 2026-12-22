@@ -10,11 +10,19 @@
     mode: "0755"
   register: nvidia_desktop_dir
 
+- name: Warn that the installer is fetched without a checksum
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: {{ nvidia_desktop_url }} is fetched unchecked and run as root: the role pins no
+      sha256 for it and nvidia_desktop_driver_sha256 states none; state the digest the vendor
+      publishes beside the file as fundament.workstation.nvidia_desktop.nvidia_desktop_driver_sha256
+  when: nvidia_desktop_expected_sha256 | length == 0
+
 - name: Download the installer
   ansible.builtin.get_url:
     url: "{{ nvidia_desktop_url }}"
     dest: /opt/nvidia/nvidia-installer.run
-    checksum: "sha256:{{ nvidia_desktop_expected_sha256 }}"
+    checksum: "{{ ('sha256:' ~ nvidia_desktop_expected_sha256) if nvidia_desktop_expected_sha256 else omit }}"
     force: true
     owner: root
     group: root

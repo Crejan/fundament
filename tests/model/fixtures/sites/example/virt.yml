@@ -18,6 +18,7 @@ images:
     os: rhel-9
     arch: amd64
     source: http://images.example.org/rocky-9-default.tar.xz
+    sha256: "7342cb83db5fcef5701864a7f4e8df1a3c3071fce684c6361c82288a16995f62"
     version: "9"
     cloud_init: none
   debian-ct:
@@ -25,6 +26,7 @@ images:
     os: debian-12
     arch: amd64
     source: http://images.example.org/debian-12-standard.tar.zst
+    sha256: "5ab76f076ba14d991ed8e7a76f7c3b6564dda816f90e848af4ce26bdd400e295"
     version: "12"
     cloud_init: none
   debian-cloud:
@@ -43,5 +45,6 @@ images:
     os: ubuntu-24.04-server
     arch: amd64
     source: http://images.example.org/ubuntu-24.04.5-live-server-amd64.iso
+    sha256: "2701c9abc047f27bd76d27f1b80b8ae3455fcfa9e84354a20ab6400bfcf3c709"
     version: "24.04.5"
     cloud_init: none

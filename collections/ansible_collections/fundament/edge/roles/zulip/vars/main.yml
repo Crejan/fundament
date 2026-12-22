@@ -8,6 +8,7 @@ zulip_accounts_dir: /run/fundament-zulip-accounts
 # for the tarball (first-use trust; the operator compares it once, see the README).
 zulip_pinned_sha256:
   "12.1": 320a3a4126a1bdd1166d0f716c38f396bf7c9dcba1febcaba26d39b15afff229
+zulip_expected_sha256: "{{ zulip_installer_sha256 or zulip_pinned_sha256.get(zulip_version, '') }}"
 # What the installer is told about the vendor's push service. Only a site that states
 # zulip_enable_push_and_agree_to_terms true accepts the vendor's terms and registers; a site that
 # states false passes the flags that leave both off, and the statistics stay off unless the site

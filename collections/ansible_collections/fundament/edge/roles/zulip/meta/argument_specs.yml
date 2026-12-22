@@ -25,8 +25,9 @@ argument_specs:
         default: ""
         description: The sha256 of the installer tarball of zulip_version, 64 lowercase hex digits,
           as `sha256sum zulip-server-<version>.tar.gz` prints it for a download the operator has
-          looked at. Empty takes the one the role pins for its own default version; any other
-          version needs it, and the run stops before it changes anything where there is none.
+          looked at. Empty takes the one the role pins for its own default version; for any other
+          version it leaves the tarball unchecked (the download warns and `fundament check`
+          lists a finding). A digest the file does not match stops the download.
       zulip_installer_url:
         type: str
         default: "https://download.zulip.com/server"

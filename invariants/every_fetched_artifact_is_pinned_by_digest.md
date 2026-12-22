@@ -1,7 +1,9 @@
 # Every fetched artifact is pinned by a digest
 
 Every key, archive and program a converge fetches is checked against a sha256 that the product
-pins or the site states, before it is written or run.
+pins or the site states, before it is written or run. Where a site or an image row may leave the
+sha256 out and does, the fetch loads and warns, and `fundament check` lists a finding; a sha256 the
+file does not match always stops.
 
 ## Decided
 
@@ -24,23 +26,24 @@ It is reported, one line per hit: `pins: <file>:<line>: <what is fetched>: <why 
 then the count. The exit code is 0 whatever the scan finds, and so it is where a file cannot be
 read (`pins: not scanned: <file>: <reason>`). A hit holds no landing and no release. This is the
 operator's decision, not a gap. A hit is repaired as ordinary work: the product pins the digest,
-or the role takes the digest from the site.
+or the role takes the digest from the site, or the fetch warns where the site leaves it out.
 
 ## What it covers
 
 - `get_url` without a checksum, with a checksum left out where the site states no digest
   (`omit`), or whose checksum comes from a role variable that is empty by default with nothing in
-  the role that stops on it.
+  the role that stops on it; the last two are no hit where the task file warns (a `debug` task whose
+  text says `unchecked`).
 - `uri` that writes the response to a file, `unarchive` of a URL, `apt`, `package` or `pip` of a
   URL: none of them takes a checksum.
 - `uri` that fetches text a task then writes (an apt key) where no assert of the file compares
   its sha256, or one that applies only where a digest is stated.
-- A caller of `fundament.linux.apt_source` that names a key URL without a key sha256.
 - A command that runs `curl` or `wget`, clones with `git clone` by a name, or pipes into a shell.
 - `git` by anything but a 40 digit commit id: a tag is no digest.
 - In Python: `urlopen` or `open_url` in a function that writes what it read to a file,
   `urlretrieve`, and `curl`, `wget` or `git clone` called as a program, in a function that
-  compares no sha256 or sha512, or only `if sha256 and ...`.
+  compares no sha256 or sha512, or only `if sha256 and ...` and does not warn (a string of the
+  function says `unchecked`).
 
 ## What it does not cover
 
@@ -58,13 +61,13 @@ or the role takes the digest from the site.
   product pins; a bundle whose vendor publishes no sha256 is pinned by the site after it looked at
   the file (the remote desktop bundle of a site's own URL).
 - A checksum whose value is wrong: the scan reads that a digest is demanded, not that it matches
-  the artifact.
+  the artifact. The run stops on it, and a missing one is the finding `unchecked_fetches` lists
+  ([findings](../doc/model/findings.md#finding-unchecked-fetch)).
 - A fetch the scan cannot read: a module of another collection, a command assembled from a
   variable, a fetch in a file type it does not parse.
 
 ## Open
 
-Whether the operator's "only warn" also means that a converge, at run time, warns instead of
-stopping where a site names a URL of its own without a checksum. Today those places stop before
-the fetch (the chat installer of another version, the DCV bundle of a site's own URL). The
-mayor asks the operator; until the answer the roles stay as they are.
+Nothing. The operator decided on 2026-12-22 that a missing checksum loads and warns everywhere and
+is a finding of `fundament check`, and that a wrong one always stops
+([the record](../doc/adr/a-missing-checksum-warns-and-is-a-finding-a-wrong-one-stops.md)).

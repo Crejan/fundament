@@ -71,7 +71,7 @@ argument_specs:
       pxe_server_proxmox_iso_sha256:
         type: str
         required: true
-        description: The hypervisor iso row's checksum. Bound.
+        description: The hypervisor iso row's checksum. Bound. Empty fetches the iso unchecked, with a warning.
       pxe_server_automation_key:
         type: str
         required: true

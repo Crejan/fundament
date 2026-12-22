@@ -1,8 +1,17 @@
 ---
-- name: Refuse a package without its hash
+# No hash is the site's to leave out (the package is installed unchecked, with a warning); one that
+# is no sha256, or that the file does not match, stops the run.
+- name: Refuse a package hash that is no sha256
   ansible.builtin.assert:
-    that: diag_wheel_sha256 is match('^[0-9a-f]{64}\\Z')
-    fail_msg: diag_wheel_sha256 must be the wheel's sha256.
+    that: diag_wheel_sha256 is match('^([0-9a-f]{64})?\\Z')
+    fail_msg: diag_wheel_sha256 must be the wheel's sha256, 64 lowercase hex digits.
+
+- name: Warn that the package is installed without a checksum
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: {{ diag_wheel }} is installed unchecked: diag_wheel_sha256 states no hash; state the
+      sha256 of the wheel you looked at as fundament.observability.diag.diag_wheel_sha256
+  when: diag_wheel_sha256 | length == 0
 
 # First: a failed check must leave nothing behind.
 - name: Read the effective sshd configuration
@@ -62,7 +71,7 @@
   ansible.builtin.get_url:
     url: "{{ diag_wheel }}"
     dest: "{{ diag_prefix }}/{{ diag_wheel | basename }}"
-    checksum: "sha256:{{ diag_wheel_sha256 }}"
+    checksum: "{{ ('sha256:' ~ diag_wheel_sha256) if diag_wheel_sha256 else omit }}"
     mode: "0644"
   when:
     - diag_wheel is match('https://')
@@ -93,7 +102,14 @@
   ansible.builtin.assert:
     that: diag_wheel_stat.stat.checksum == diag_wheel_sha256
     fail_msg: The wheel on the host does not hash to diag_wheel_sha256.
-  when: *diag_wheel_there
+  when:
+    - *diag_wheel_there
+    - diag_wheel_sha256 | length > 0
+
+# The marker names the wheel that is installed: the stated hash, else the file's own.
+- name: Name the hash of the wheel
+  ansible.builtin.set_fact:
+    diag_wheel_hash: "{{ diag_wheel_sha256 or ((diag_wheel_stat.stat | default({})).checksum | default('')) }}"
 
 - name: Read the installed hash
   ansible.builtin.stat:
@@ -110,7 +126,7 @@
 # On the kit's interpreter, which the unprivileged account can read: never under root's home.
 - name: Install the package
   ansible.builtin.include_tasks: install.yml
-  when: not diag_marker.stat.exists or (diag_marker_text.content | b64decode | trim) != diag_wheel_sha256
+  when: not diag_marker.stat.exists or (diag_marker_text.content | b64decode | trim) != diag_wheel_hash
 
 - name: Link the arming program
   ansible.builtin.file:

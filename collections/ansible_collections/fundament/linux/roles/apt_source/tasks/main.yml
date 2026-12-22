@@ -68,6 +68,14 @@
   check_mode: false
   when: apt_source_key_url | length > 0
 
+- name: "Warn that the signing key of {{ apt_source_name }} is fetched without a checksum"
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: the signing key of {{ apt_source_name }} at {{ apt_source_key_url }} is fetched
+      unchecked: no key sha256 is stated (the caller's {{ apt_source_name }} key sha256 input);
+      state the digest of the key you looked at
+  when: apt_source_key_url | length > 0 and apt_source_key_sha256 | length == 0
+
 # The pin is the product's: a key the vendor rotates is a change of the product, not of a run.
 - name: "Refuse a signing key of {{ apt_source_name }} that is not the pinned one"
   ansible.builtin.assert:

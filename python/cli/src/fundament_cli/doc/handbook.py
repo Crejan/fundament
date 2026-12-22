@@ -562,6 +562,7 @@ SOURCES: dict[str, tuple[Kind, ...]] = {
                                       "client", "unprivileged-directory-client", None),),
     "rented_vm_attachment_findings": (("A rented VM that holds an attachment on a public segment",
                                       "rented-vm-attachment", None),),
+    "unchecked_fetches": (("An artifact fetched with no checksum", "unchecked-fetch", None),),
 }
 
 

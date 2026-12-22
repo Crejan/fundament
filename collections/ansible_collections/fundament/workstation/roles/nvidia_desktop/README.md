@@ -9,8 +9,9 @@ Inputs: `nvidia_desktop_driver_version`, `_driver_url`, `_driver_sha256`, `_seat
 Traps: the installer is refused unless its file has the sha256 the role pins for the driver version
 (a table in `vars/main.yml`, one row for each version the product vouches for: the default one), or
 that `nvidia_desktop_driver_sha256` states, which a site sets for another version or a file at
-another URL that is not the vendor's. A version with neither stops the role before its first change,
-and a refused file stops it before the distribution's driver is purged. The URL is checked as https at
+another URL that is not the vendor's. A version with neither is fetched unchecked: the download warns
+and `fundament check` lists a finding. A file that does not match stops the download, before the
+distribution's driver is purged. The URL is checked as https at
 load. The source rebooted here. The product never does: while nouveau holds the GPU the role raises
 the reboot flag and ends, and the converge after the reboot installs. A driver change ends the
 console session: on a busy seat (`fundament.workstation.seat_probe`) the role reports and ends

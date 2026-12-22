@@ -22,7 +22,11 @@ host; this page says what it stops and where to look.
   and the advisories no converge refuses: a forward no flow admits, a tunnel source NAT
   ([../model/loading.md#the-stages](../model/loading.md#the-stages), step 8), a policy kind in `check` or
   `manual` mode with relations no row holds, an `implicit_off` name no flow carries
-  ([../model/policy.md#policy-modes](../model/policy.md#policy-modes)). Also from `check` itself:
+  ([../model/policy.md#policy-modes](../model/policy.md#policy-modes)), and an artifact a converge
+  fetches with no checksum to hold it against: an image row without `sha256`, a version or URL of
+  the site's own without its digest. The converge warns and goes on; state the digest where the line
+  says ([../model/findings.md#finding-unchecked-fetch](../model/findings.md#finding-unchecked-fetch)).
+  Also from `check` itself:
   `policy.lock` differing or missing, `policy.proposed.yml` out of date
   ([../model/policy.md#policylock](../model/policy.md#policylock)).
 - `role:` a site role fails the tree check or the declaration and surface check
