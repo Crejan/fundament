@@ -71,19 +71,23 @@
   when: not (ansible_check_mode and ufw_base_install is changed)
   notify: "ufw_base: reload ufw"
 
-# ufw's own dry run says which rules it holds already ("Skipping"), the comparison the
-# real run's changed_when reads; the debug names each rule the real run adds. The words of a
-# rule are built twice: the surface check reads only an argv that starts as a literal list.
+# Every rule carries the mark `fundament:ufw_base:<sha1 of its words>`: the role recognises its own
+# by the prefix and tells a stated one by the hash, with no reading of ufw's formatting. ufw's own
+# dry run says which rules it holds already ("Skipping"); one it holds under another comment is
+# "updated" in place, which is how a rule of an older release is marked without a gap. The words
+# of a rule are built once, for the dry run, the announcement and the real run.
 - name: Ask ufw which of the host's rules it would add
   ansible.builtin.command:
     argv: "{{ ['ufw', '--dry-run'] + _ufw_base_rule }}"
   vars: &ufw_base_rule_vars
-    _ufw_base_rule: >-
+    _ufw_base_words: >-
       {{ [item.0.rule | default('allow')]
          + (['in', 'on', item.0.interface] if item.0.interface is defined else [])
          + ([] if item.0.proto | default('tcp') == 'any' else ['proto', item.0.proto | default('tcp')])
          + ['from', item.1, 'to', 'any']
          + (['port', item.0.port | string] if item.0.port is defined else []) }}
+    _ufw_base_rule: >-
+      {{ _ufw_base_words + ['comment', 'fundament:ufw_base:' ~ (_ufw_base_words | join(' ') | hash('sha1'))[:12]] }}
   loop: &ufw_base_rules_loop "{{ ufw_base_rules | subelements('from') }}"
   loop_control: &ufw_base_rules_label
     label: >-
@@ -99,8 +103,8 @@
 - name: Say which of the host's rules the real run adds
   ansible.builtin.debug:
     msg: >-
-      ufw {{ _ufw_base_rule | join(' ') }}:
-      {{ 'added' if _ufw_base_new | bool else 'held already, skipped' }}
+      ufw {{ _ufw_base_words | join(' ') }}:
+      {{ 'added or marked' if _ufw_base_new | bool else 'held already, skipped' }}
   vars:
     <<: *ufw_base_rule_vars
     _ufw_base_new: >-
@@ -111,19 +115,69 @@
   when: ansible_check_mode
   changed_when: _ufw_base_new | bool
 
-# ufw skips a rule it holds, and rules it no longer gets stay: a removed flow is removed by hand.
+# The stated rules are written first, so that no window opens without the ssh accept; what the
+# model no longer states is deleted after them.
 - name: Apply the host's rules
   ansible.builtin.command:
-    argv: >-
-      {{ ['ufw', item.0.rule | default('allow')]
-         + (['in', 'on', item.0.interface] if item.0.interface is defined else [])
-         + ([] if item.0.proto | default('tcp') == 'any' else ['proto', item.0.proto | default('tcp')])
-         + ['from', item.1, 'to', 'any']
-         + (['port', item.0.port | string] if item.0.port is defined else []) }}
+    argv: "{{ ['ufw', _ufw_base_rule[0]] + _ufw_base_rule[1:] }}"
+  vars: *ufw_base_rule_vars
   loop: *ufw_base_rules_loop
   loop_control: *ufw_base_rules_label
   register: ufw_base_applied
   changed_when: "'Skipping' not in ufw_base_applied.stdout"
+
+# After the writes: a rule the role marked and the model no longer states is stale; a stated one
+# held without the mark is marked by now, so what stays unmarked is not the role's.
+- name: Read the rules ufw holds
+  ansible.builtin.command:
+    argv: [ufw, show, added]
+  register: ufw_base_held
+  changed_when: false
+  check_mode: false
+  when: not (ansible_check_mode and ufw_base_install is changed)
+
+- name: Say which marked rules the real run deletes
+  ansible.builtin.debug:
+    msg: "ufw delete {{ _ufw_base_delete | join(' ') }}"
+  vars: &ufw_base_stale_vars
+    _ufw_base_marks: >-
+      {{ (ufw_base_planned if ansible_check_mode else ufw_base_applied).results | default([])
+         | map(attribute='cmd') | map('last') | list }}
+    _ufw_base_held_lines: "{{ ufw_base_held.stdout_lines | default([]) | select('match', '^ufw ') | list }}"
+    _ufw_base_stale: >-
+      {{ _ufw_base_held_lines | select('search', " comment 'fundament:ufw_base:[0-9a-f]+'$")
+         | reject('search', "comment '(" ~ _ufw_base_marks | join('|') ~ ")'$") | list }}
+    _ufw_base_delete: >-
+      {{ item | regex_replace('^ufw ', '') | regex_replace(" comment '[^']*'$", '') | split(' ') }}
+  loop: &ufw_base_stale_loop "{{ _ufw_base_stale }}"
+  loop_control:
+    label: "{{ item }}"
+  when: ansible_check_mode
+  changed_when: true
+
+- name: Delete the marked rules the model no longer states
+  ansible.builtin.command:
+    argv: "{{ ['ufw', 'delete'] + _ufw_base_delete }}"
+  vars: *ufw_base_stale_vars
+  loop: *ufw_base_stale_loop
+  loop_control:
+    label: "{{ item }}"
+  register: ufw_base_deleted
+  changed_when: "'Rule deleted' in ufw_base_deleted.stdout"
+
+# Never deleted: ssh access of a host may hang on one.
+- name: List the rules that do not carry the mark
+  ansible.builtin.debug:
+    msg: >-
+      ufw holds {{ _ufw_base_unmarked | length }} rule(s) the role did not write or an older release
+      wrote: delete by hand if the model no longer states them: {{ _ufw_base_unmarked | join('; ') }}
+  vars:
+    _ufw_base_unmarked: >-
+      {{ ufw_base_held.stdout_lines | default([]) | select('match', '^ufw ')
+         | reject('search', " comment 'fundament:ufw_base:[0-9a-f]+'$") | list }}
+  when:
+    - not (ansible_check_mode and ufw_base_install is changed)
+    - _ufw_base_unmarked | length > 0
 
 - name: Read whether the firewall is active
   ansible.builtin.command:

@@ -247,6 +247,16 @@ tests = [
     "tests/model/test_model_hub_rules.py",
 ]
 
+# The role ufw_base against the guest's own ufw and iptables in a namespace.
+[groups.live_ufw_rules]
+areas = [
+    "collections/ansible_collections/fundament/linux/roles/ufw_base/*",
+    "tests/core/ufw_base_namespace.py",
+]
+tests = [
+    "tests/core/test_ufw_base_live.py",
+]
+
 # The callback's output on plays of its own: no case loads a site, so no model file is named.
 [groups.live_compact_output]
 stops_at = ["python/model/*"]

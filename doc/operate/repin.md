@@ -480,6 +480,32 @@ provider's address is never a model value, and the placeholder reached the traff
 hub's firewall and its guests' firewalls. Name the provider-assigned port in `default_route` and
 drop the attachment and the segment. Nothing refuses; a site without the shape sees nothing.
 
+### A host's firewall deletes the rules the role wrote and the model no longer states
+
+`ufw_base` was additive: a flow the model dropped or narrowed left its rule on the host for good.
+Now every rule the role writes carries the ufw comment `fundament:ufw_base:<hash of its words>`,
+the stated rules are written first, and a rule that carries the mark and is not stated is deleted,
+by `ufw delete`, after them. A rule without the mark is never deleted.
+
+The first converge on this release finds only unmarked rules, because an older release wrote none:
+each one the model still states is marked in place (ufw reports it updated, the run counts it as
+changed, no rule is removed and none is missing at any moment), and nothing else is touched. What the
+role then lists, in one line of its output, is every rule ufw holds that is not marked: an operator's
+own, another role's, or one an older release wrote for a flow that has gone. It deletes none of them,
+since the access of a host may hang on one: read the list, and `ufw delete <rule>` by hand for each
+rule the model no longer states. A rule that was added by hand for a service the model does not state
+stays, and is listed on every converge. `fundament converge --check` prints the rules to add or
+mark, the marked rules it would delete and the unmarked ones; on the first converge it also lists the
+rules the real run will mark, so the real run's list is the one to read.
+
+A converge refuses before any change a host whose rules hold no NIC-wide port 22 rule, as before. It
+does not compare the address the converge connects from with the rules it deletes: a site that drops
+the admin source it is connecting from loses that rule in the same run.
+
+| Who | Step |
+|---|---|
+| site, every host with `ufw_base` | after the first converge on this release, read the unmarked rules in its output and delete by hand the ones the model does not state |
+
 ## 0.8.0
 
 ### A short-lived cloud VM is born with a key the controller made

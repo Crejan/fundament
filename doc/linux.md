@@ -1482,7 +1482,7 @@ One row per input a site sets; the role default applies where a row is left unse
 
 | Input | Set in | What it is |
 |---|---|---|
-| Flows to each host's ssh service and other ports | `policy.yml` `flows` | `ufw_base_rules` derives from them (bound). `ufw_base` refuses to enable without a NIC-wide port 22 rule or an all-ports rule |
+| Flows to each host's ssh service and other ports | `policy.yml` `flows` | `ufw_base_rules` derives from them (bound). `ufw_base` refuses to enable without a NIC-wide port 22 rule or an all-ports rule, and deletes the rules it marked that the flows no longer state (its README) |
 | `ufw_base_enabled` (bool, default true) | class or host | Enable the firewall; false applies the rules and leaves it off, and the load reports each class or host that sets it (doc/model/policy.md, The firewall on the endpoints) |
 | Group `ssh-forwarding-open` | `policy.yml` `groups` | Segments whose sessions keep `-R`; absent, no host writes the Match block |
 | Group `ssh-forwarding-closed` | `policy.yml` `groups` | Segments or hosts negated out of the open set; hosts of class `bastion` are negated without being listed |

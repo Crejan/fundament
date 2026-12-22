@@ -113,7 +113,6 @@ Stays until removed by hand or by an explicit input:
 | What | Held by | Why it stays |
 |---|---|---|
 | DHCP reservation, Unbound override per live name, rules, aliases, NAT and forwards derived for the host | the appliance | `opnsense_plan` only creates and updates; nothing is pruned ([../enroll.md#adopt](../enroll.md#adopt), traps) |
-| An allow rule for a flow that named the host, once the flow is removed | every host with `ufw_base` | ufw is additive: `ufw delete` by hand ([../linux.md](../linux.md)) |
 | The host's entry and its hostgroup memberships | the directory | binds only add; `ipa host-del` and `ipa hostgroup-remove-member` by hand ([../identity.md](../identity.md)) |
 | The host's key line in `/root/.ssh/known_hosts` | a Proxmox cluster node | the `known_hosts` module only adds |
 | The host's records in a public DNS zone | the cloud DNS provider | a record that vanishes from the model stays until the site lists it under `remove` in `dns-records.yml` (and the public-dns provider sets `deletes: true`); nothing derives that row from a host leaving |
@@ -122,7 +121,7 @@ Stays until removed by hand or by an explicit input:
 | The dynamic public names of a cloud node | the public DNS zone | `fundament.cloud.delete_cloud_vm` withdraws them, also where the provider holds no instance any more |
 | A mesh peer, setup key or group of a NetBird account | the mesh provider | `mesh_inventory` only reads the account and reports what the model does not derive |
 
-The converge's `--check` of the appliance and of a ufw host reports nothing for an item it no longer
+The converge's `--check` of the appliance reports nothing for an item it no longer
 derives, so no plan shows these before the removal. Not looked at: the appliance's rules and aliases
 derived from a flow that named the host (the fixture hosts that carry such a flow cannot be
 removed without removing the flow too), and the roles of other collections than those named.

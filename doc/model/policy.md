@@ -1007,7 +1007,8 @@ user-ports:
 ```
 
 The range covers the product's own listeners on the hosts too (a metrics exporter, a remote
-desktop). Splitting it around them would not hold, since `ufw_base` only adds rules, so the
+desktop). Splitting it around them would not hold, since ufw's rule order stands only at the
+first insert, so the
 load reports instead, one line per flow, service and port, the sources the class flow
 admits beyond the service's own flows (`firewalls.class_port_surplus`). A deny to the
 service, which sorts first, narrows one port again:

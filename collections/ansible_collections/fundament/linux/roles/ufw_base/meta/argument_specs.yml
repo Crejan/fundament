@@ -5,8 +5,9 @@ argument_specs:
     short_description: The default-deny host firewall
     description:
       - Installs ufw, sets deny incoming and allow outgoing, applies the host's complete
-        rule set and enables the firewall, refusing to enable it without a NIC-wide SSH
-        rule. Containers get theirs from the hypervisor instead.
+        rule set, deletes the rules it marked earlier that the set no longer holds, lists the
+        rules that carry no mark and enables the firewall, refusing to enable it without a
+        NIC-wide SSH rule. Containers get theirs from the hypervisor instead.
     options:
       ufw_base_enabled:
         type: bool

@@ -408,7 +408,7 @@ STALE_OK: dict[tuple[str, str], str] = {
                     "Run the role against the play target in check mode")},
     **{("linux.ufw_base", name): "ufw's dry run and status do not read /etc/default/ufw"
        for name in ("Ask ufw which of the host's rules it would add",
-                    "Read whether the firewall is active")},
+                    "Read the rules ufw holds", "Read whether the firewall is active")},
     ("observability.diag", "Derive the entrance"):
         "the program derives it from the installed environment, not from the sudoers file",
 }

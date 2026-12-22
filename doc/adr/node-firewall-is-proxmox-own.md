@@ -89,3 +89,5 @@ holds that choice and the design built around it. Home text:
   guest the model does not fence. For a guest that states `outbound: fenced` the node writes its
   guest file and the guest's NICs carry `firewall=1`; the decision (the node's firewall is
   Proxmox's own, inbound stays in the guest) stands.
+- 2026-12-22: `ufw_base` is no longer additive: it deletes the rules it marked that the model no
+  longer states. The other reasons for rejecting it on a node stand.
