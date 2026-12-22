@@ -657,17 +657,17 @@ def _profiles(c: Check, data: Any, product: bool
 
 
 def _roles(c: Check, data: Any, where: str) -> dict[str, RoleSpec]:
-    """roles.yml: role -> {params, bound?, secrets?}, in the declaration form."""
+    """roles.yml: role -> {params, bound?, secrets?, unstated?}, in the declaration form."""
     out: dict[str, RoleSpec] = {}
     if not isinstance(data, dict):
-        c.add(f"{where}: a mapping of role name to {{params, bound?, secrets?}}")
+        c.add(f"{where}: a mapping of role name to {{params, bound?, secrets?, unstated?}}")
         return out
     for name, spec in data.items():
         here = f"{where} role {name}"
         if not isinstance(name, str) or not ROLE.fullmatch(name):
             c.add(f"{here}: not a collection role name <namespace>.<collection>.<role>")
             continue
-        if not c.mapping(spec, here, ("params",), ("bound", "secrets")):
+        if not c.mapping(spec, here, ("params",), ("bound", "secrets", "unstated")):
             continue
         params = parse_specs(c, spec["params"], here)
         for option in params:
@@ -679,7 +679,8 @@ def _roles(c: Check, data: Any, where: str) -> dict[str, RoleSpec]:
             if option not in params:
                 c.add(f"{here}: bound names {option}, which the role does not declare")
         out[str(name)] = RoleSpec(str(name), params, frozenset(bound),
-                                  secrets=dict(spec.get("secrets") or {}))
+                                  secrets=dict(spec.get("secrets") or {}),
+                                  unstated=dict(spec.get("unstated") or {}))
     return out
 
 

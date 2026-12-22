@@ -8,5 +8,6 @@ interfaces:
 params:
   # site-roles: the chat server's administrator.
   fundament.edge.zulip.zulip_admin_email: admin@example.org
+  fundament.edge.zulip.zulip_enable_push_and_agree_to_terms: false
   fundament.edge.zulip.zulip_organization_name: Example
   fundament.edge.zulip.zulip_organization_owner: {email: admin@example.org, full_name: Example Admin}

@@ -2,7 +2,7 @@
 id: a-chat-server-registers-at-the-vendors-push-service-only-where-the-site-states-it
 title: A chat server registers at the vendor's push service and accepts its terms only where the site states it
 date: 2026-12-22
-status: proposed
+status: accepted
 ---
 
 # A chat server registers at the vendor's push service and accepts its terms only where the site states it
@@ -54,22 +54,38 @@ only, never run):
 
 ## Decision
 
+Accepted by the operator on 2026-12-22 with the change that builds it. The form is the operator's:
+one site value whose name states both things, because fundament accepting the terms is what makes the
+install automatable, the user sets the flag to true on purpose, and where it is not set the step stops
+and points at the flag and the terms.
+
 1. The role never accepts a vendor's terms and never registers a site's server anywhere unless the
-   site states it. Two options of the role, site values in the form of `zulip_admin_email`
-   (`fundament.edge.zulip.<option>`):
-   - `zulip_push_notifications` (bool, default `false`). `true` states the site's acceptance of the
-     vendor's Terms of Service, Privacy Policy and Rules of Use for the Mobile Push Notification
-     Service in the name of `zulip_admin_email`, that the server is registered there with its public
-     name and that address, and that more than ten users need a paid plan of the vendor.
+   site states it, and it has no silent default either way. Two options of the role, site values in the
+   form of `zulip_admin_email` (`fundament.edge.zulip.<option>`):
+   - `zulip_enable_push_and_agree_to_terms` (bool, required, no default). `true` states the site's
+     acceptance of the vendor's Terms of Service for the Mobile Push Notification Service in the name
+     of `zulip_admin_email`, that the server is registered there with its public name and that
+     address, and that more than ten users need a paid plan of the vendor. `false` installs without
+     push and accepts nothing. Not stated, the run is refused before it changes anything, on every
+     converge and in check mode, fresh host or installed: the option is required, which is this
+     repository's mechanism for a value only the site can state (the host is a refused input and the
+     pre-flight refuses the run), and the role's `meta/fundament.yml` adds to that refusal the one
+     line that names the value in the form a site states it and links the terms
+     (<https://zulip.com/policies/terms>, the one link the installer's prompt names). The stop is not
+     only before the installer: the role holds the two service lines of `settings.py` on every
+     converge, and would otherwise switch an installed server's push off, or leave it on, without a
+     word of the site. The earlier option `zulip_push_notifications` is gone without an alias; a model
+     that still states it does not load, because a host `params` key no role declares is a load
+     problem.
    - `zulip_usage_statistics` (bool, default `false`). The vendor needs only the basic metadata for
-     the service; the statistics are an extra the site may give. `true` without
-     `zulip_push_notifications` is refused by the role's first tasks, before any change (the model
-     has no check between two parameters of a role, so the role's guard is where this repository
-     refuses such a pair).
+     the service; the statistics are an extra the site may give. Stating nothing sends nothing and
+     accepts nothing. `true` without `zulip_enable_push_and_agree_to_terms: true` is refused by the
+     role's first tasks, before any change (the model has no check between two parameters of a role,
+     so the role's guard is where this repository refuses such a pair).
 2. The installer's arguments follow the values: push true passes `--push-notifications
    --agree-to-terms-of-service`, false passes `--no-push-notifications`; statistics false passes
    `--no-submit-usage-statistics` (the installer takes it with either push flag).
-3. The two values are held on every converge, not at install only: the role replaces the one
+3. The two service settings are held on every converge, not at install only: the role replaces the one
    assignment each of `ZULIP_SERVICE_PUSH_NOTIFICATIONS` and
    `ZULIP_SERVICE_SUBMIT_USAGE_STATISTICS` in `/etc/zulip/settings.py` in place (the installer's own
    line, or the template's commented one; appended only where there is none), so the file never holds
@@ -85,11 +101,11 @@ only, never run):
    12.0 gets no push notifications, instead of content in clear through the vendor. The role never
    sets it back.
 5. The role never runs `register_server --deactivate`: it cannot be undone without the vendor's
-   support. A site that was installed with the registration and now states nothing gets both settings
-   off at its next converge (the server stops forwarding and uploading) and one line saying that the
-   registration made earlier stays at the vendor and that deactivating it is the operator's hand step,
-   which the role's README names. The repin note says: a site that keeps mobile notifications states
-   `zulip_push_notifications: true` before it converges on this release.
+   support. A server installed with the registration whose site now states `false` gets both
+   settings off at its next converge (the server stops forwarding and uploading) and one line saying
+   that the registration made earlier stays at the vendor and that deactivating it is the operator's
+   hand step, which the role's README names. The repin note says: every site with a chat server
+   states the value before it converges on this release.
 6. `zulip_admin_email` stays a site value of its own. (Binding it from the site's `contact` is a
    separate question and not taken up here.)
 
@@ -118,52 +134,74 @@ dump of the backup.
 
 ## Consequences
 
-- A new chat server and a rebuilt one register nowhere until its site says so. A site that wants
-  mobile notifications gains one line in its host's `params` and a decision it never took explicitly
-  before (the terms, and the price above ten users).
-- An existing server loses push at its first converge on this release unless the site states it
-  first (the repin note).
-- The role's inputs grow by two booleans, and the registration marker is the only new state on the host.
+- A new chat server and a rebuilt one are refused until its site states the value, and register
+  nowhere unless it states `true`. A site that wants mobile notifications gains one line in its host's
+  `params` and a decision it never took explicitly before (the terms, and the price above ten users);
+  a site that does not want them states `false`.
+- An existing server converges on this release only where its site states the value; one that states
+  `true` keeps push, one that states `false` loses it (the repin note).
+- The role's inputs grow by two booleans, the registration marker is the only new state on the host,
+  and `meta/fundament.yml` gains the key `unstated`, the line a refused required option adds to its
+  refusal.
 - A test or trial must never reach the vendor's push service: the trial host's README now says a name
   that registers, accepts terms or takes telemetry is never allowed from a trial.
 
 ### What was shown on a machine
 
-Ubuntu 26.04 machine of the trial tool, a site copy whose chat host states neither value, product at
-the commit of this change, `--other-release`. The trial's proxy had the vendor's push name closed
-(no entry in either allow list); no `register_server` was run on it in any form.
+Ubuntu 26.04 machine of the trial tool, a site copy whose chat host stated no value, then the value
+this decision names. The trial's proxy had the vendor's push name closed (no entry in either allow
+list); no `register_server` was run on it in any form.
 
-- **A server installed by the old role, push and statistics on, one converge of this change** (record
+Of the form this decision replaces (two values, silent default off), at the commit before this change:
+
+- **A server installed by the old role, push and statistics on, one converge** (record
   `20261222T002140Z-c1a5`, ok 364, changed 6, failed 0): both settings go from `True` to `False`
   (the two lines of `/etc/zulip/settings.py` are the only assignments of each, `grep -c` 2), the
   one-line report of the registration made earlier is printed, Zulip restarts (`zulip-django` up),
   and no organisation has the end-to-end requirement set. A second converge (`20261222T003819Z-7af1`,
-  ok 362, changed 1, failed 0) reports nothing changed for this role; its one change is another role's
-  (an SSSD report on a machine without a directory).
-- **The hour mark.** After the first converge the server's `update_analytics_counts` ran at 01:05:03
-  UTC (`/var/log/zulip/analytics.log`). `vm/proxy.log` of the machine holds no connection to the push
-  name after the converge started (00:21 UTC); its last entry is a refusal at 00:10:27 UTC, the old
-  settings' hourly upload, before the converge.
+  ok 362, changed 1, failed 0) reports nothing changed for this role.
+- **The hour mark.** After that converge the server's `update_analytics_counts` ran at 01:05:03
+  UTC (`/var/log/zulip/analytics.log`) and `vm/proxy.log` holds no connection to the push name after
+  the converge started.
 - **A first install from a fresh machine, nothing stated** (record `20261222T014327Z-ddaa`, ok 388,
-  changed 89, failed 0; the machine had run two attempts of the same converge that stopped at the
-  backup role's repository check, an unrelated stand-in key, before the zulip role ran): the installer
-  ran with `--no-push-notifications --no-submit-usage-statistics`; its log (`/var/log/zulip/install.log`)
-  has no `register_server` and writes both lines as `False`; the settings file holds exactly those two
-  assignments; no registration file exists; the proxy log has no connection to the push name.
-- **Check mode with push true** (record `20261222T000650Z-c53d`, failed 0): the dry run changes the
-  statistics line in its diff, says that the real run registers the server once, and the
-  `register_server` task is skipped; no connection to the push name followed. The rendered argv of the
-  installer for the three value pairs was printed with the role's own expression and fixture values
-  (neutral names): `--no-push-notifications --no-submit-usage-statistics`; `--push-notifications
-  --agree-to-terms-of-service --no-submit-usage-statistics`; `--push-notifications
-  --agree-to-terms-of-service`. Statistics true without push stops at the second task of the role
-  (shown with an Ansible run of that task).
+  changed 89, failed 0): the installer ran with `--no-push-notifications
+  --no-submit-usage-statistics`, its log has no `register_server` and writes both lines as `False`,
+  and no registration file exists. The installer's flags did not change with this decision.
+
+Of this decision's form, on the snapshot of a server installed by the current role (both lines
+`False`), with the installed product of this change:
+
+- **Not stated, a converge** (record `20261222T121507Z-dd9b`): refused by the pre-flight, nothing
+  ran on the host (`failures=1`, `changed=0`, `ok=0`). The line, verbatim: `host chat:
+  fundament.edge.zulip.zulip_enable_push_and_agree_to_terms is required and no level sets it: state
+  true to accept the Zulip Terms of Service (https://zulip.com/policies/terms) and register the
+  server for mobile push notifications, or false to install without push and accept nothing; the
+  converge changes nothing on this host until the site says which (decision 51: the host has a
+  refused input)`. After it the checksum and modification time of `/etc/zulip/settings.py`, the
+  Zulip service's start time and the files under `/var/lib/fundament-zulip*` were as before.
+- **Not stated, check mode** (record `20261222T121523Z-d595`): the same refusal, `changed=0`,
+  `ok=0`.
+- **`false` stated** (record `20261222T121554Z-54fc`, ok 369, changed 3, failed 0): none of the
+  three changes is of this role (package lists, an SSSD report, the backup role's host key pin); the
+  role's 42 tasks changed nothing, and the settings file and the service were as before.
+- **`true` stated, check mode only** (record `20261222T123238Z-1b6b`, changed 6, failed 0): the
+  diff shows the push line going to `True`, the role says that the real run registers the server once,
+  and the `register_server`, record and installer tasks are skipped. `vm/proxy.log` has no new line
+  during the run (3511 lines before and after, none for the push name in the hours of the runs).
+- **The installer's argument list**, rendered with the role's own expression: true and statistics
+  false `--push-notifications --agree-to-terms-of-service --no-submit-usage-statistics`; true and
+  true `--push-notifications --agree-to-terms-of-service`; false and false `--no-push-notifications
+  --no-submit-usage-statistics`.
+- **An old name in a model**: a host `params` key of `zulip_push_notifications` is a load problem
+  (`role fundament.edge.zulip declares no option zulip_push_notifications`), shown on a copy of the
+  example fixture site.
 
 ### Not shown, and not verified
 
-- Nothing with push true ran: not the registration, not the single `register_server` run, not the
-  organisations' end-to-end setting, not statistics true. They are first shown on a real site by its
-  operator. What was shown for that path: a dry run with the value true changes nothing on the host
+- Nothing with push true ran for real: not the registration, not the single `register_server` run,
+  not the organisations' end-to-end setting, not statistics true. A fresh install with this decision's
+  values was not run either (the installer's flags are those of the earlier form, shown there). They
+  are first shown on a real site by its operator. What was shown for that path: a dry run with the value true changes nothing on the host
   and contacts nobody (the `register_server` task is skipped by Ansible's check mode, and the task
   before it says what the real run does), and the rendered installer arguments.
 - The vendor's terms page was read only in part (the fetch cut it at about 40,000 of 54,000

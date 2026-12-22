@@ -212,16 +212,18 @@ refused. Bound as well: `zulip_bots`, the slots this server writes. Site values:
 sign-in at the issuer states), `zulip_version` (in lockstep with the live server: a restore installs
 it), `zulip_installer_sha256` (the tarball's digest; empty takes the one the role pins for its default
 version, any other version needs it and the run stops before its first change without it),
-`zulip_oidc_display_name`, `zulip_push_notifications` and `zulip_usage_statistics` (both default
-false).
+`zulip_oidc_display_name`, `zulip_enable_push_and_agree_to_terms` (required, true or false) and
+`zulip_usage_statistics` (default false).
 
 The vendor's push service: the role never accepts the vendor's terms and never registers the server
-there unless the site states it. `zulip_push_notifications: true` accepts the vendor's Terms of
-Service, Privacy Policy and Rules of Use for its Mobile Push Notification Service in the name of
+there unless the site states it, and has no default either way: `zulip_enable_push_and_agree_to_terms`
+is required, and a host that does not state it is refused before the run changes anything, with a
+line that names the value and links the terms. `true` accepts the vendor's Terms of
+Service (<https://zulip.com/policies/terms>) for its Mobile Push Notification Service in the name of
 `zulip_admin_email`, registers the server with its public name and that address, sends the basic
 metadata of each organisation every hour, needs a paid plan above ten users, and has every
-organisation require end-to-end encrypted notifications. `zulip_usage_statistics: true` (refused
-without it) adds the usage statistics. The two settings are held on every converge; a registration
+organisation require end-to-end encrypted notifications; `false` installs without push and accepts
+nothing. `zulip_usage_statistics: true` (refused unless the first is true) adds the usage statistics. The two settings are held on every converge; a registration
 made earlier is never deactivated by the role (the hand step is in the
 [role's README](../collections/ansible_collections/fundament/edge/roles/zulip/README.md#switching-push-off)).
 Record: [the ADR](adr/a-chat-server-registers-at-the-vendors-push-service-only-where-the-site-states-it.md).

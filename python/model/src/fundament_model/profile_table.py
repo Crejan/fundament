@@ -601,8 +601,10 @@ def level_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
                 found = None if value is None else Param(value, "derived")
             if found is None:
                 if spec.required:
-                    out[key] = Param(bindings.Refusal(
-                        f"host {host}: {key} is required and no level sets it"), "default")
+                    why = f"host {host}: {key} is required and no level sets it"
+                    if hint := role.unstated.get(option):
+                        why += f": {hint}"
+                    out[key] = Param(bindings.Refusal(why), "default")
                     continue
                 found = Param(spec.default, "default")
             value = check_value(c, spec, found.value, f"host {host} {key}")

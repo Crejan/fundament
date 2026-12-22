@@ -300,7 +300,8 @@ def test_a_pushed_certificate_reaches_where_the_chat_server_reads_it(copy):
     copy.replace("people.yml", "wiki-account: true}", "wiki-account: true, chat: false}")
     copy.replace("people.yml", "wiki-account: false}", "wiki-account: false, chat: false}")
     copy.append("hosts/spoke1.yml", "params:\n  fundament.edge.zulip.zulip_admin_email: "
-                "chat-admin@example.org\n")
+                "chat-admin@example.org\n"
+                "  fundament.edge.zulip.zulip_enable_push_and_agree_to_terms: false\n")
     key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOdl2FUmF7jzWqd3GpD4c0hWk1Q4b3s0NMNgYlFvC3Lc issuer"
     (copy.root / "public" / "account" / "cert-push").mkdir(parents=True)
     (copy.root / "public" / "account" / "cert-push" / "ssh-key.pub").write_text(key + "\n")
@@ -335,7 +336,8 @@ def test_a_push_consumer_without_the_caller_key_is_a_finding(copy):
     copy.replace("people.yml", "wiki-account: true}", "wiki-account: true, chat: false}")
     copy.replace("people.yml", "wiki-account: false}", "wiki-account: false, chat: false}")
     copy.append("hosts/spoke1.yml", "params:\n  fundament.edge.zulip.zulip_admin_email: "
-                "chat-admin@example.org\n")
+                "chat-admin@example.org\n"
+                "  fundament.edge.zulip.zulip_enable_push_and_agree_to_terms: false\n")
     found = [f for f in copy.load().findings if "cert-push/ssh-key.pub is missing" in f]
     assert found and "fundament secret init account/cert-push/ssh-key" in found[0]
 

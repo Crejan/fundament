@@ -22,7 +22,7 @@
       check mode: the real run makes the organisation {{ zulip_organization_name }} where the
       server has none, and the bots of
       {{ zulip_bots_empty | default([]) | map(attribute='ref') | join(', ') or 'no empty slot' }}{{
-      ', and has each organisation require end-to-end encrypted push notifications' if zulip_push_notifications else '' }}
+      ', and has each organisation require end-to-end encrypted push notifications' if zulip_enable_push_and_agree_to_terms else '' }}
   changed_when: zulip_bots_empty | default([]) | length > 0
   when: ansible_check_mode
 
@@ -67,7 +67,7 @@
           {{ {'organization': zulip_organization_name, 'owner': zulip_organization_owner,
               'bots': zulip_bots_empty | default([]), 'check': zulip_bots_filled,
               'dir': zulip_accounts_dir,
-              'require_e2ee_push': zulip_push_notifications} | to_json }}
+              'require_e2ee_push': zulip_enable_push_and_agree_to_terms} | to_json }}
       register: zulip_accounts
       changed_when: "'fundament: made' in zulip_accounts.stdout or 'fundament: set' in zulip_accounts.stdout"
 

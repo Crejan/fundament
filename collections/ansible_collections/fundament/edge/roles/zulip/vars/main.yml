@@ -9,10 +9,11 @@ zulip_accounts_dir: /run/fundament-zulip-accounts
 zulip_pinned_sha256:
   "12.1": 320a3a4126a1bdd1166d0f716c38f396bf7c9dcba1febcaba26d39b15afff229
 # What the installer is told about the vendor's push service. Only a site that states
-# zulip_push_notifications accepts the vendor's terms and registers; every other run passes the
-# flags that leave both off, and the statistics stay off unless the site states them as well.
+# zulip_enable_push_and_agree_to_terms true accepts the vendor's terms and registers; a site that
+# states false passes the flags that leave both off, and the statistics stay off unless the site
+# states them as well. A site that states nothing never gets here (the option is required).
 zulip_installer_service_args: >-
-  {{ (['--push-notifications', '--agree-to-terms-of-service'] if zulip_push_notifications
+  {{ (['--push-notifications', '--agree-to-terms-of-service'] if zulip_enable_push_and_agree_to_terms
       else ['--no-push-notifications'])
      + ([] if zulip_usage_statistics else ['--no-submit-usage-statistics']) }}
 # Written once the registration succeeded, with the name and address it was made for: a changed

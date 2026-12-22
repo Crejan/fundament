@@ -39,6 +39,7 @@ def chat_service(copy, name: str, host: str, volume: str | None = None,
     stated = copy.data(f"hosts/{host}.yml")
     stated.setdefault("params", {}).update({
         "fundament.edge.zulip.zulip_admin_email": "admin@example.org",
+        "fundament.edge.zulip.zulip_enable_push_and_agree_to_terms": False,
         "fundament.edge.zulip.zulip_organization_name": "Example",
         "fundament.edge.zulip.zulip_organization_owner": {
             "email": "admin@example.org", "full_name": "Example Admin"}})

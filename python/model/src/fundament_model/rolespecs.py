@@ -131,9 +131,11 @@ def role_entry(name: str, specs: Any, extra: Any, problems: list[str]) -> dict[s
         if parsed is not None:
             params[option] = parsed
     extra = extra or {}
-    if not isinstance(extra, dict) or not set(extra) <= {"url", "signed", "bound", "secrets"}:
+    if not isinstance(extra, dict) or not set(extra) <= {"url", "signed", "bound", "secrets",
+                                                                   "unstated"}:
         problems.append(f"{where}: meta/fundament.yml is {{url: [option], signed: [option], "
-                        "bound: [option], secrets: {option: slot key}}")
+                        "bound: [option], secrets: {option: slot key}, "
+                        "unstated: {option: what to state}}")
         extra = {}
     bound = extra.get("bound") or []
     for option in bound:
@@ -151,6 +153,16 @@ def role_entry(name: str, specs: Any, extra: Any, problems: list[str]) -> dict[s
             problems.append(f"{where}: secrets names {option}, which the role does not declare "
                             "or sets another way")
     options = main.get("options") or {}
+    unstated = extra.get("unstated") or {}
+    if not isinstance(unstated, dict):
+        problems.append(f"{where}: unstated is a mapping of option to the line its refusal adds")
+        unstated = {}
+    for option, line in unstated.items():
+        if option not in params or "default" in (options[option] or {}):
+            problems.append(f"{where}: unstated names {option}, which the role does not "
+                            "declare as required, without a default")
+        elif not isinstance(line, str) or not line.strip() or "\n" in line:
+            problems.append(f"{where}: unstated {option}: one line of text")
     for option in extra.get("url") or []:
         # Ansible has no url type: the option stays a str there and the model checks it.
         if option not in params or (options[option] or {}).get("type", "str") != "str":
@@ -168,6 +180,8 @@ def role_entry(name: str, specs: Any, extra: Any, problems: list[str]) -> dict[s
         if option not in (extra.get("url") or []):
             problems.append(f"{where}: signed names {option}, which url does not list")
     entry: dict[str, Any] = {"params": params}
+    if unstated:
+        entry["unstated"] = {str(k): str(v) for k, v in unstated.items()}
     if bound:
         entry["bound"] = sorted(bound)
     if secrets:

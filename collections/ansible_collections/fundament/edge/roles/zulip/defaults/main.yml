@@ -4,7 +4,6 @@
 zulip_version: "12.1"
 zulip_installer_sha256: ""
 zulip_installer_url: "https://download.zulip.com/server"
-zulip_push_notifications: false
 zulip_usage_statistics: false
 zulip_oidc_issuer: ""
 zulip_oidc_client_id: ""

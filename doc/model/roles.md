@@ -472,6 +472,16 @@ the build and at load:
 
 `roles.yml` carries the set as `bound` per role.
 
+### Unstated options
+
+A required option that only the site can state, and that a bare "required and no level sets it" does
+not explain, gets the line its refusal adds: `unstated: {option: line}` in `meta/fundament.yml`.
+The option is declared in `meta/argument_specs.yml` as `required: true`, without a default, and the
+line is one line of text. The host's refused-input finding and the pre-flight's refusal then read
+`<role>.<option> is required and no level sets it: <line>`. The first user is
+`fundament.edge.zulip.zulip_enable_push_and_agree_to_terms`, whose line names the vendor's terms.
+`roles.yml` carries the mapping as `unstated` per role.
+
 ## Role names
 
 A role name is a collection role name, `<namespace>.<collection>.<role>`:

@@ -16,7 +16,8 @@ external issuer (client id the service name), `zulip_bots`, and the entries of t
 reprovisions (`zulip_restore_kit`, `zulip_restore_preserve`, `zulip_restore_lock_wait`). Site values: `zulip_admin_email`,
 `zulip_organization_name`, `zulip_organization_owner` (all required), `zulip_version`, `zulip_installer_sha256`,
 `zulip_installer_url` (an https URL without a trailing slash, checked at load), `zulip_oidc_display_name`,
-`zulip_push_notifications` and `zulip_usage_statistics` (both false unless stated).
+`zulip_usage_statistics` (false unless stated) and `zulip_enable_push_and_agree_to_terms` (required, true or
+false: see below).
 
 ## The restore point
 
@@ -40,16 +41,21 @@ key (the operator removes the slot's value and converges, as
 
 ## The vendor's push service
 
-The role never accepts a vendor's terms and never registers a server unless the site states it.
-`zulip_push_notifications: true` states the site's acceptance of the vendor's Terms of Service,
-Privacy Policy and Rules of Use for the Mobile Push Notification Service, in the name of
-`zulip_admin_email`. The server is then registered at the vendor with its public name and that address,
+The role never accepts a vendor's terms and never registers a server unless the site states it, and
+it has no default either way. `zulip_enable_push_and_agree_to_terms` is required and states both
+at once. Not stated, the run is refused before anything changes (the pre-flight names the value and
+links the vendor's terms, <https://zulip.com/policies/terms>; check mode too, on a fresh host and
+on an installed one, since the role holds the two push lines of `settings.py` on every converge).
+`true` states the site's acceptance of the vendor's Terms of Service for the Mobile Push
+Notification Service, in the name of `zulip_admin_email`. The server is then registered at the vendor with its public name and that address,
 the vendor gets the basic metadata of each organisation every hour, a site of more than ten users
 needs a paid plan, and every organisation requires end-to-end encrypted notifications (an app older
 than 12.0 gets none, where it would otherwise send content in clear through the vendor).
-`zulip_usage_statistics: true` adds the usage statistics and is refused without the first. Both
-false: the installer gets `--no-push-notifications --no-submit-usage-statistics`, and a site loses
-only push notifications to the official mobile apps.
+`zulip_usage_statistics: true` adds the usage statistics and is refused unless the first is true;
+stating nothing sends nothing. `false`, and statistics false: the installer gets
+`--no-push-notifications --no-submit-usage-statistics`, and a site loses only push notifications to
+the official mobile apps. A server installed earlier with push on and now stated `false` gets both
+lines off; its registration stays at the vendor (see "Switching push off").
 
 Every converge holds `ZULIP_SERVICE_PUSH_NOTIFICATIONS` and `ZULIP_SERVICE_SUBMIT_USAGE_STATISTICS` in
 `/etc/zulip/settings.py` to the two values: the line the installer wrote is replaced in place, so the
@@ -61,8 +67,8 @@ dry run registers nothing and contacts nobody.
 
 ### Switching push off
 
-A site that stated push before this role held the values (every earlier server was installed with
-both on) and states nothing now gets both settings off at its next converge: the server stops
+A server of an earlier release was installed with both on. A site that states
+`zulip_enable_push_and_agree_to_terms: false` for it gets both settings off at its next converge: the server stops
 forwarding and uploading, and the mobile apps get no notifications. The converge says in one line
 that a registration made earlier stays at the vendor. The role never deactivates it, because that
 cannot be undone without the vendor's support. Deactivating, and asking the vendor to delete what it

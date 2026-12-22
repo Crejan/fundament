@@ -159,23 +159,29 @@ the repository are stopped. Nothing is required of a site otherwise.
 ### The chat server registers at the vendor's push service only where the site states it
 
 `fundament.edge.zulip` no longer accepts the vendor's terms or registers the server for mobile push
-notifications on every site. Two site values (a host or class `params` value, both default `false`):
-`fundament.edge.zulip.zulip_push_notifications: true` states the site's acceptance of the vendor's
-Terms of Service, Privacy Policy and Rules of Use for its Mobile Push Notification Service in the name
-of `zulip_admin_email` (the server is registered there with its public name and that address; more
-than ten users need a paid plan of the vendor), and `fundament.edge.zulip.zulip_usage_statistics: true`
-adds the server's usage statistics (refused without the first). A site that keeps mobile
-notifications states `zulip_push_notifications: true` BEFORE it converges on this release, else the
-converge switches them off: both settings in `/etc/zulip/settings.py` go to `False`, the server stops
-forwarding and uploading, and the converge says in one line that the registration made earlier stays
-at the vendor. The role never deactivates it; the operator's hand step is in the
+notifications on every site, and it has no default either way. One site value, a host or class
+`params` value, states both: `fundament.edge.zulip.zulip_enable_push_and_agree_to_terms`. `true`
+states the site's acceptance of the vendor's Terms of Service (<https://zulip.com/policies/terms>) for
+its Mobile Push Notification Service in the name of `zulip_admin_email`, and registers the server
+there with its public name and that address (more than ten users need a paid plan of the vendor);
+`false` installs without push and accepts nothing. Every site with a chat server states the value,
+true or false, BEFORE its first converge on this release: without it the run is refused before it
+changes anything, with one line that names the value and links the terms. The value replaces the
+earlier `zulip_push_notifications`, which is gone; a model that still states it does not load, and
+the finding names it. `fundament.edge.zulip.zulip_usage_statistics: true` adds the server's usage
+statistics (default false, refused unless the first is true).
+
+A server installed by an earlier release with push on that states `true` keeps it; one that states
+`false` gets both settings in `/etc/zulip/settings.py` set to `False` at its next converge: the server
+stops forwarding and uploading, and the converge says in one line that the registration made earlier
+stays at the vendor. The role never deactivates it; the operator's hand step is in the
 [role's README](../../collections/ansible_collections/fundament/edge/roles/zulip/README.md#switching-push-off).
-Where push is stated, every organisation also requires end-to-end encrypted notifications: a person
-on an app older than 12.0 gets none. The usage statistics are off unless stated.
+Where push is stated true, every organisation also requires end-to-end encrypted notifications: a
+person on an app older than 12.0 gets none.
 
 | Who | Step |
 |---|---|
-| site, a chat server that keeps mobile notifications | `zulip_push_notifications: true` in the host's `params`, before the first converge on this release |
+| site, every chat server | `zulip_enable_push_and_agree_to_terms: true` or `false` in the host's `params`, before the first converge on this release |
 | site, a chat server that sent usage statistics and keeps doing so | `zulip_usage_statistics: true` as well |
 | operator, a chat server whose push is now off and whose registration should end | the hand step of the role's README, after cancelling any paid plan |
 

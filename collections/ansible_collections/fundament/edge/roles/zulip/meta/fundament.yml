@@ -14,5 +14,11 @@ bound:
   - zulip_restore_kit
   - zulip_restore_preserve
   - zulip_restore_lock_wait
+# A required input the site states itself: the pre-flight's refusal names it and adds the line.
+unstated:
+  zulip_enable_push_and_agree_to_terms: >-
+    state true to accept the Zulip Terms of Service (https://zulip.com/policies/terms) and register
+    the server for mobile push notifications, or false to install without push and accept nothing;
+    the converge changes nothing on this host until the site says which
 url:
   - zulip_installer_url

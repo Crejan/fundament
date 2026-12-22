@@ -257,6 +257,9 @@ class RoleSpec:
     # A site role's option -> the key of a slot its host's class declares
     # (meta/fundament.yml `secrets`): a secret param, set by no level.
     secrets: dict[str, str] = field(default_factory=dict)
+    # A required option -> what its refusal says a site states (meta/fundament.yml `unstated`),
+    # for an input the site must state itself and that a bare "required" does not explain.
+    unstated: dict[str, str] = field(default_factory=dict)
 
     @property
     def written(self) -> frozenset[str]:
