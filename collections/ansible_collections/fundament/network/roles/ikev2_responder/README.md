@@ -23,6 +23,14 @@ Traps:
   (`Permission denied` from `swanctl --load-all`, audit: `failed protocol match`); no rule of the local
   file helps, since the parser compiles the profile against the older features Debian pins. The role
   writes `abi <abi/4.0>,` at the head of the profile and loads it, unless the profile names an abi.
+- `swanctl` prints `plugin '<name>': failed to load` lines at every call, and that is expected. The
+  role leaves `load` of `/etc/strongswan.d/swanctl.conf` unset, so swanctl tries the list compiled into
+  it (read from Debian's strongSwan 6.0.1), which names plugins the packages do not ship (for example
+  `ldap`, `pkcs11`, `pkcs12`, `pgp`, `gmp`, `curve25519`, `chapoly`, `curl`, `test-vectors`; the hashes and
+  ciphers come from `openssl`). Which names are in the lines also depends on whether apt installed the
+  recommended `libstrongswan-standard-plugins`. A line for a plugin the model needs would show as a
+  failure of `swanctl --load-all` itself, which the role checks. Not limited by a `load` line, since a
+  list that drops a plugin the daemon's credentials need is a behaviour change no host has shown safe.
 - macOS sends no certificate request, so `send_cert` is `always`; strongSwan's default sends none
   and the Mac fails with "No certificate payload received". Never reset it.
 - With a signer (`_crl`) strongSwan runs only while a current revocation list is held, since it

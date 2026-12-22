@@ -363,9 +363,17 @@
       changed_when: true
       register: network_interfaces_apply_job
 
-    - name: Reset SSH connection
-      ansible.builtin.meta: reset_connection
+# A meta task takes no condition (Ansible ignores a `when`, also one inherited from a block, and
+# warns), so it stands between two blocks. On a run that applied nothing it only closes the
+# controller's ssh master, which the next task opens again: one reconnect.
+- name: Reset SSH connection
+  ansible.builtin.meta: reset_connection
 
+- name: Wait for the host after netplan apply
+  when:
+    - *netplan_apply_when
+    - not ansible_check_mode
+  block:
     - name: Wait for host to come back after interface rename
       ansible.builtin.wait_for_connection:
         connect_timeout: 10
