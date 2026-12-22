@@ -76,6 +76,9 @@
 # A site that keeps the kit's uv at the system path itself has nothing to link.
 - name: Put the kit's uv on the system path
   when: developer_uv_bin != '/usr/local/bin/uv'
+  vars:
+    developer_uv_replaced: >-
+      {{ ansible_check_mode and developer_uv_path.stat.exists and not developer_uv_path.stat.islnk }}
   block:
     - name: Look at the kit's uv
       ansible.builtin.stat:
@@ -115,17 +118,18 @@
         - not developer_uv_path.stat.islnk
         - developer_uv_path.stat.checksum == developer_uv_kit.stat.checksum | default('x')
 
+    # A dry run has not removed the kit's former copy, which the link would refuse to replace.
     - name: Say what the real run does with uv
       ansible.builtin.debug:
-        msg: "check mode: the kit's uv is not at {{ developer_uv_bin }} yet; the real run links it at /usr/local/bin/uv"
-      when: ansible_check_mode and not developer_uv_kit.stat.exists
+        msg: "check mode: the real run links the kit's uv ({{ developer_uv_bin }}) at /usr/local/bin/uv"
+      when: ansible_check_mode and (not developer_uv_kit.stat.exists or developer_uv_replaced)
 
     - name: Link the kit's uv
       ansible.builtin.file:
         src: "{{ developer_uv_bin }}"
         dest: /usr/local/bin/uv
         state: link
-      when: developer_uv_kit.stat.exists
+      when: developer_uv_kit.stat.exists and not developer_uv_replaced
 
 # rustup is bootstrapped from the vendor's released rustup-init, pinned by version and sha256 for
 # the host's target triple, and only where it is not there yet: a converged host fetches nothing.
