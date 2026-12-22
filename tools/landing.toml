@@ -236,6 +236,7 @@ tests = [
 ]
 
 # The hub firewall's own tasks and the proxmox role's nat save, with real iptables in a namespace.
+# Holds the invariant the_hubs_firewall_admits_only_what_the_model_states.
 [groups.live_hub_rules]
 areas = [
     "collections/ansible_collections/fundament/cloud/roles/cloud_hub_firewall/*",
@@ -249,6 +250,7 @@ tests = [
 ]
 
 # The role ufw_base against the guest's own ufw and iptables in a namespace.
+# Holds the invariant a_hosts_firewall_admits_only_what_the_model_states.
 [groups.live_ufw_rules]
 areas = [
     "collections/ansible_collections/fundament/linux/roles/ufw_base/*",

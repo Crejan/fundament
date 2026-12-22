@@ -2,7 +2,7 @@
 id: a-vendors-terms-are-agreed-only-by-one-site-value-that-names-both
 title: The product accepts a vendor's terms, or registers a site with a vendor, only through one site value whose name states both
 date: 2026-12-22
-status: proposed
+status: accepted
 ---
 
 # The product accepts a vendor's terms, or registers a site with a vendor, only through one site value whose name states both
@@ -31,7 +31,7 @@ the step stops and points at the value and the terms.
 
 ## Decision
 
-Proposed. The rule:
+Accepted by the operator on 2026-12-22, both boundaries included. The rule:
 
 1. The product accepts a vendor's terms, or registers a site with a vendor, only through one site
    value whose name states both. Its states are `true`, `false` and not set, and it has no default
@@ -154,5 +154,5 @@ runner registration with a vendor.
 - A role that accepts or registers adds one required input and one test of the property; nothing
   else of the rule is code.
 - Places 3 to 7 stay as they are: the operator's act at the vendor is the credential.
-- The two boundaries are proposals and wait for the operator. Until then no role is built on
-  either beyond what the survey found.
+- The two boundaries are accepted with the rule. No role is built on either beyond what the survey
+  found.
