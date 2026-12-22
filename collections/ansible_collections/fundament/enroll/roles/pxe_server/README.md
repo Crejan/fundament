@@ -20,4 +20,6 @@ per-host user-data holds the install passphrase and root hash, readable on the s
 disarm (accepted, replaced at enrolment). The hypervisor ISO is keyed on the file, not its version.
 The bare-metal user-data wipes the largest disk, which may be a data disk. From 26.04 the install
 names `clevis-dracut`, never `clevis-initramfs`, which would replace dracut. memtest86+ 8 ships
-one image, served under both names.
+one image, served under both names. The installer's `geoip` is false: the stated archive is the
+primary and no country mirror is chosen; the installer still asks the distribution's geolocation
+service once for the time zone, which no setting stops.

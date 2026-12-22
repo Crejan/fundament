@@ -6,6 +6,7 @@ Inputs: `meta/argument_specs.yml`. Bound from the model: `grafana_prometheus_url
 
 Traps:
 
+- The server's usage reporting, update checks (Grafana and plugins) and feedback links are off in the configuration: they would contact the vendor with no word of the site. A new Grafana may add a setting of its own; the names were read at 13.4.0.
 - A bind-mounted data directory lands root-owned over the package's: the role re-owns it.
 - The admin password only takes effect on first start.
 - A dashboard id with no file here is reported, not rendered.

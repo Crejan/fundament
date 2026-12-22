@@ -40,7 +40,8 @@ autoinstall:
         uri: http://archive.ubuntu.com/ubuntu
       - arches: [default]
         uri: http://ports.ubuntu.com/ubuntu-ports
-    geoip: true
+    # Off: the primary above is the one to use, not a country mirror found by the host's address.
+    geoip: false
 
   # 6. UPDATES (Speed optimization)
   refresh-installer:

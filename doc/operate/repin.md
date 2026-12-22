@@ -425,6 +425,20 @@ not reinstalled (the install is skipped where `nice-dcv-server` and `nice-xdcv` 
 `dcv_server_package_sha256` beside it (`sha256sum` of the file it looked at); one that sets neither
 sees nothing.
 
+### Grafana sends no usage counters and checks for no updates
+
+The server's configuration now sets `reporting_enabled`, `check_for_updates`,
+`check_for_plugin_updates` and `feedback_links_enabled` to false: no usage counters go to the
+vendor, the interface no longer asks it for a newer Grafana or newer plugins, and it shows no
+feedback links. The first converge of this release rewrites the file and restarts Grafana once.
+Nothing is required of a site.
+
+### The Ubuntu autoinstall installs from the stated archive, not a country mirror
+
+`geoip` is false in both autoinstall templates: a host installed after this release takes packages
+from the primary archive the template states, no longer from the country mirror the installer
+chose by the host's address. Nothing is required of a site; a host already installed is not touched.
+
 ## 0.8.0
 
 ### A short-lived cloud VM is born with a key the controller made
