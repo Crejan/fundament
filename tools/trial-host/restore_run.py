@@ -179,10 +179,11 @@ def probe(marker: str, make: bool = False) -> dict[str, str]:
     return found
 
 
-def snapshots_of_entry() -> list[str]:
-    """Ids, oldest first: the table's first column, for the rows that are a snapshot."""
-    text = on_machine(f"fundament-backup snapshots {ENTRY}")
-    return [row.split()[0] for row in text.splitlines() if re.match(r"^[0-9a-f]{8}\s", row)]
+def repository_snapshots() -> set[str]:
+    """The ids of the snapshots the repository holds, read from its own files in the stand-in:
+    before the converge the machine's known_hosts line for the stand-in is not the one its own
+    stand-in presents, so no restic call reaches it yet."""
+    return set(on_machine(f"ls {REPOSITORY}/{ENTRY}/snapshots").split())
 
 
 def holds_marker(snapshot: str, marker: str) -> bool:
@@ -255,10 +256,13 @@ def the_run(host: str, work: Path, log: Path) -> None:
     before = probe(marker, make=True)
     expect(before["marker"] == "1" and before["realms"] == "1" and int(before["bots"]) > 0,
            "the installed machine has its organisation, its bots and the marker")
+    held = repository_snapshots()
     code, _ = machine_status("systemctl start backup-chat.service")
     expect(code == 0, "the backup unit ran on the installed machine")
-    newest = snapshots_of_entry()[-1]
-    expect(holds_marker(newest, marker), "the newest snapshot holds the marker")
+    made = repository_snapshots() - held
+    expect(len(made) == 1, "the backup unit made one snapshot")
+    newest = made.pop()
+    expect(holds_marker(newest[:8], marker), "the newest snapshot holds the marker")
     carried = work / "repository.tar"
     with carried.open("wb") as out:
         done = ssh(f"tar -C {REPOSITORY} -cf - {ENTRY}", out=out)
@@ -271,7 +275,7 @@ def the_run(host: str, work: Path, log: Path) -> None:
     on_machine(f"rm -rf {REPOSITORY}/{ENTRY}")
     done = ssh(f"tar -C {REPOSITORY} -xf -", data=carried.read_bytes())
     expect(done.returncode == 0, "the repository is carried in")
-    carried_ids = snapshots_of_entry()
+    carried_ids = repository_snapshots()
     expect(newest in carried_ids, "the stand-in holds the newest snapshot of the installed machine")
 
     # c. before the restore, the backup of a never-restored service refuses and names the guard
@@ -290,16 +294,15 @@ def the_run(host: str, work: Path, log: Path) -> None:
     made = made_by_the_role(ansible_log)
     expect(made == 0, f"the role made no organisation and no bot (made count {made})")
     expect(machine_status(f"test -e {GUARD}")[0] == 0, "the guard file exists")
-    expect(snapshots_of_entry() == carried_ids, "no seed was made (the repository holds the same "
-           "snapshots as carried in)")
+    expect(repository_snapshots() == carried_ids, "no seed was made (the repository holds the "
+           "same snapshots as carried in)")
 
     # e. the first backup after it
     code, _ = machine_status("systemctl start backup-chat.service")
     expect(code == 0, "the first backup after the restore ran")
-    ids = snapshots_of_entry()
-    fresh = [i for i in ids if i not in carried_ids]
+    fresh = repository_snapshots() - carried_ids
     expect(len(fresh) == 1, "the first backup made one new snapshot")
-    expect(holds_marker(fresh[0], marker), "the new snapshot holds the marker")
+    expect(holds_marker(fresh.pop()[:8], marker), "the new snapshot holds the marker")
 
 
 def interrupt(*_: object) -> None:
