@@ -125,6 +125,29 @@ names a repository without one).
 | site, `site.yml`, a provider that states `person_backups.port` | move it to the provider's `port`; the load refuses the block's own with `port is the provider's own`; a provider whose `person_backups` named another port than the hosts use is not one provider any more |
 | site, `site.yml`, a `zfs-host` provider whose ssh answers on another port | state `port` on the provider; its repositories' `known_hosts` line is the one `ssh-keyscan -p <port> <host>` prints |
 
+### A cloud hub's firewall admits only what the model states
+
+`cloud_hub_firewall` used to add a rule for every flow, source and path and never deleted one: a
+flow the model dropped or a source it narrowed stayed on the hub, and the saved rule files brought it
+back at every boot. It now owns chains of its own (`fundament-hub-in`, `fundament-hub-fwd`, both
+families) and rebuilds them from the model on every converge in one commit, with the policies. The
+first converge on this release also retires the rules of the old form from the built-in `INPUT` and
+`FORWARD` (a `-D` for each, after the new chains and the jump stand): everything except the jump to
+the new chains, the fallback door's tagged rule, a jump to a chain of another writer and a rule on a
+container runtime's interface (`docker0`, `br-` and 12 hex digits). A rule that another writer put
+directly into `INPUT` or `FORWARD`, with no chain of its own, goes too.
+
+Run the converge of a hub with `--check` first: it prints the rules to add and the rules to retire.
+What to look at in the retired ones: a rule for a flow, a scrape source or an admin source the model
+no longer states is the point of the change; a rule you do not recognise and want kept needs a chain
+of its own and a jump from `INPUT` or `FORWARD` (that jump stays). The wg_fallback_ssh watchdog
+also deletes tagged rules of an older port from `INPUT` on its next tick.
+
+| Who | Step |
+|---|---|
+| site, a cloud hub that has carried an earlier release | run its converge with `--check` once, read the list of retired rules, then the real run; a rule of another writer you want kept moves into a chain of its own first |
+| site, a hub with no rule of the old form | nothing; the first converge only builds the chains |
+
 ### The first backup of a service entry runs after its service
 
 The seed backup of an entry whose repository holds nothing (the first backup, so that a reprovision

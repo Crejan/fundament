@@ -1362,6 +1362,9 @@ converge arrives at the provider's address; the role runs in phase `access`, bef
 default-drop, installs `iptables`, takes the watchdog's first tick and waits for it, so a run that
 fails anywhere later is run again from the controller
 ([operate/first-install.md#a-converge-that-fails](operate/first-install.md#a-converge-that-fails)).
+Every tick the watchdog deletes the `INPUT` rules that carry its tag and are not its current rule, so a changed
+port leaves no old door; on a hub, the hub firewall keeps that tagged rule when it retires the rules of its old
+form ([cloud.md](cloud.md#cloud_hub_firewall)).
 SSH on keys only is the host's own `sshd` policy; the door adds no account and no source rule,
 since the controller's public address is not a model value (the existing door is built so). The
 firewall's own state is the answer on every tick, so a role that removes the rule is survivable. The

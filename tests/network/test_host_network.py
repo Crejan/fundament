@@ -297,6 +297,32 @@ def test_the_door_follows_the_one_peer_and_is_enforced_every_tick():
     assert w.handshake_age(["peer 0"], "peer", 100.0) is None
 
 
+def test_a_door_of_an_older_setting_leaves_no_rule_behind():
+    """A changed port leaves no old door: every INPUT rule of the door's tag that is not the
+    current spec is deleted, a rule of another tag is left to its writer."""
+    w = _watchdog()
+    tag = "fundament-wg-fallback"
+    rows = [f"-A INPUT -p tcp -m tcp --dport 2222 -m comment --comment {tag} -j ACCEPT",
+            f"-A INPUT -p tcp -m tcp --dport 22 -m comment --comment {tag} -j ACCEPT",
+            f"-A INPUT -p tcp -m tcp --dport 22 -m comment --comment {tag} -j ACCEPT",
+            "-A INPUT -p tcp -m tcp --dport 2200 -m comment --comment other-writer -j ACCEPT"]
+
+    class Firewall:
+        def lines(self, *argv):
+            assert argv == ("-S", "INPUT")
+            return list(rows)
+
+        def succeeded(self, *argv):
+            assert argv[:2] == ("-D", "INPUT")
+            rows.remove(next(row for row in rows if row.split()[2:] == list(argv[2:])))
+            return True
+
+    w.IptablesBackend(Firewall(), 22, tag).retire()
+    assert rows == [f"-A INPUT -p tcp -m tcp --dport 22 -m comment --comment {tag} -j ACCEPT",
+                    "-A INPUT -p tcp -m tcp --dport 2200 -m comment --comment other-writer "
+                    "-j ACCEPT"]
+
+
 def _stub(path: Path, body: str) -> str:
     path.write_text("#!/bin/sh\n" + body)
     path.chmod(0o755)

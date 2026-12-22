@@ -300,7 +300,22 @@ bound as rows of the second family, beside the IPv4 ones. The rule files the boo
 (`rules.v4`, `rules.v6`) are written by `netfilter-persistent save` at the end of the role wherever
 they do not hold the live filter table, not only where a task changed something.
 
-Traps: `README.md` of the role. Order is the rule set; the default-drop policy lands last, and the rule files the
+The role states the hub's filter rules and nothing else: they stand in chains of its own
+(`fundament-hub-in`, `fundament-hub-fwd`, in both families), rebuilt from the inputs on every converge in one
+`iptables-restore --noflush` with the policies of the built-in chains and one jump to each chain. A flow, a
+source or a path the model drops or narrows leaves the host with that converge, and the rule files the
+boot restores follow. The input chain must hold the accept for ssh over the tunnel: a render without it is
+refused before anything is read or changed. `_door_comment` is the comment of the fallback door's rule
+([network.md](network.md#tunnels)), empty where the host has no door.
+
+The first converge of this form retires what the old form left in `INPUT` and `FORWARD` (rules added one by
+one and never deleted): after the new chains and the jump stand, each rule goes by `-D` with the spec
+`iptables-save` prints, except the jump to the role's chains, the door's tagged rule, a jump to a chain of
+another writer and a rule on a container runtime's interface. A dry run (`--check`) lists what is added
+and what is retired; that list is what to read on a hub before the real run
+([operate/repin.md](operate/repin.md#a-cloud-hubs-firewall-admits-only-what-the-model-states)).
+
+Traps: `README.md` of the role. The rule files the
 boot restores are saved before the role ends, since the next role may reboot the host. A hub is reached
 only over its tunnel once this ran: confirm SSH from a second session before closing the first. It does not
 assert the live WireGuard port against the listen port; a config without one takes a random port at every

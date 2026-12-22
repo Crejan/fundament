@@ -11,6 +11,7 @@ cloud_hub_firewall_resolver: []
 cloud_hub_firewall_guest_bridge: ""
 cloud_hub_firewall_guest_egress: []
 cloud_hub_firewall_legacy_tables: false
+cloud_hub_firewall_door_comment: ""
 # node_exporter's own port.
 cloud_hub_firewall_metrics_port: 9100
 cloud_hub_firewall_metrics_sources: []

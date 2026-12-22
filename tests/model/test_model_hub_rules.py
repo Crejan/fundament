@@ -1,6 +1,6 @@
-"""What a cloud hub's firewall does with the IPv6 of its host, and what the files its boot restores
-hold: the role's own tasks, and the proxmox role's save of the nat table, against real iptables in
-a user and network namespace."""
+"""What a cloud hub's firewall does with the IPv6 of its host, what the files its boot restores hold
+and whether the hub admits only what the model states: the role's own tasks, and the proxmox role's
+save of the nat table, against real iptables in a user and network namespace."""
 
 from __future__ import annotations
 
@@ -66,8 +66,11 @@ def hub(tmp_path_factory) -> dict:
                                                  "from": ["198.51.100.0/26"]}]}
     persist = (FIREWALL / "tasks/persist.yml").read_text().replace("/etc/iptables", str(files))
     (scratch / "persist.yml").write_text(persist)
-    rules = [t for t in yaml.safe_load((FIREWALL / "tasks/main.yml").read_text())
-             if "iptables" in yaml.safe_dump(t)]
+    tasks = yaml.safe_load((FIREWALL / "tasks/main.yml").read_text())
+    names = [t["name"] for t in tasks]
+    # From the render to the save: the tasks that read inputs and the tables, nothing of the host.
+    rules = tasks[names.index("Render the hub's rules from the inputs"):
+                  names.index("Save the rules the boot restores")]
     nat = [t for t in yaml.safe_load(NAT.read_text().replace("/etc/iptables", str(files)))
            if t.get("name") in SAVE_NAT]
     assert len(nat) == len(SAVE_NAT)
@@ -78,8 +81,14 @@ def hub(tmp_path_factory) -> dict:
             "table": "nat", "chain": "POSTROUTING", "source": "198.51.100.0/26",
             "jump": "MASQUERADE"}}],
         "nat_save": nat}
+    door = "fundament-wg-fallback"
     plan = {
         "rules": _play(scratch / "rules.yml", rules, inputs),
+        "migrate": _play(scratch / "migrate.yml", rules + steps["persist"],
+                         {**inputs, "cloud_hub_firewall_door_comment": door}),
+        "refused": _play(scratch / "refused.yml", rules + steps["persist"],
+                         {**inputs, "cloud_hub_firewall_door_comment": door,
+                          "cloud_hub_firewall_ssh_interface": ""}),
         "scenarios": [{"name": name, "playbook": _play(
             scratch / f"{name}.yml", [t for step in order for t in steps[step]], inputs)}
             for name, order in SCENARIOS.items()],
@@ -112,3 +121,42 @@ def test_a_cloud_hub_drops_ipv6_it_does_not_serve_and_its_default_drop_stands_af
     for scenario in SCENARIOS:
         assert hub["saved"][scenario] == {"rules.v4": ["INPUT"],
                                           "rules.v6": ["FORWARD", "INPUT"]}, scenario
+
+
+def test_the_hubs_firewall_admits_only_what_the_model_states(hub):
+    """The property, against real iptables and ip6tables: from filter tables that hold the rules of
+    the old form (a flow, a scrape source and a forward the inputs no longer name; a ban chain of
+    another writer with its jump; the fallback door's tagged rule; a container runtime's rules; an
+    IPv6 accept), one converge leaves the role's own chains as the inputs render them, the built-in
+    chains with the jump to them and the three rules of other writers only, and neither the live
+    tables nor the files the boot restores hold a stale rule; a second converge changes nothing.
+    An input with no accept for ssh over the tunnel is refused with the tables as they were."""
+    migration = hub["migration"]
+    after, files = migration["after"], migration["files"]
+
+    def chain(table, name):
+        return [line for line in table.splitlines() if line.startswith(f"-A {name} ")]
+
+    assert chain(after["iptables"], "INPUT") == [
+        "-A INPUT -j fundament-hub-in",
+        "-A INPUT -p tcp -m tcp --dport 22 -m comment --comment fundament-wg-fallback -j ACCEPT",
+        "-A INPUT -p tcp -m tcp --dport 22 -j f2b-sshd"]
+    assert chain(after["iptables"], "FORWARD") == [
+        "-A FORWARD -j fundament-hub-fwd", "-A FORWARD -i docker0 -o docker0 -j ACCEPT"]
+    assert chain(after["ip6tables"], "INPUT") == ["-A INPUT -j fundament-hub-in"]
+    assert ":INPUT DROP" in after["iptables"] and ":FORWARD DROP" in after["ip6tables"]
+    assert "-A fundament-hub-in -i lo -p tcp -m tcp --dport 22 -j ACCEPT" in after["iptables"]
+    own = [*chain(after["iptables"], "fundament-hub-in"),
+           *chain(after["iptables"], "fundament-hub-fwd")]
+    assert own and not any(word in line for line in own
+                           for word in ("a-flow-the-model-dropped", "198.51.100.7", "192.0.2.9"))
+    for text in [*after.values(), *files.values()]:
+        assert "a-flow-the-model-dropped" not in text
+        assert "198.51.100.7" not in text
+        assert "--dport 80 " not in text
+    assert ":INPUT DROP" in files["rules.v4"] and ":INPUT DROP" in files["rules.v6"]
+    assert migration["second_run_changed"] == 0
+
+    assert migration["refused"], migration["refusal"]
+    assert "no accept for ssh over the tunnel" in migration["refusal"]
+    assert migration["refused_left_the_tables"]

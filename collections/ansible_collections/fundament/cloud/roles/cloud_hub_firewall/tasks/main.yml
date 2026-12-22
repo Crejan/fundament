@@ -1,7 +1,6 @@
 ---
-# Rule order IS the rule set. FORWARD ACCEPTs insert rather than append, so an
-# entry added after the first run still lands ahead of the spoke DROP instead of
-# behind it, where it would match nothing. The INPUT policy is applied last.
+# The filter rules are the role's own chains, rendered whole from the inputs and committed in one
+# step (below); the default-drop policy is in that commit, with the accept for ssh over the tunnel.
 
 # Routing belongs with the rules that scope it, and this role runs before the
 # container runtime: a play that aborts later still leaves a hub that forwards
@@ -105,323 +104,137 @@
 - name: Say that a dry run cannot compare the rules yet
   ansible.builtin.debug:
     msg: >-
-      check mode: iptables is not installed yet; the real run adds the forward and input rules
-      and then the default-drop input policy
+      check mode: iptables is not installed yet; the real run renders the hub's chains, commits
+      them with the policies and the jumps in one step, and retires nothing there was no rule for
   when: ansible_check_mode and cloud_hub_firewall_install is changed
 
-# FORWARD policy deliberately stays ACCEPT. Incus keeps its bridge rules in its
-# own nftables table, so a DROP policy here would cut container egress without
-# anything in the Incus config changing to explain it.
-- name: Forward - allow established/related return traffic
-  ansible.builtin.iptables:
-    chain: FORWARD
-    ctstate: [ESTABLISHED, RELATED]
-    jump: ACCEPT
-    action: insert
-    rule_num: 1
+# The rule set is the role's own chains (fundament-hub-in, fundament-hub-fwd, and their IPv6 pair),
+# rendered whole from the inputs and committed in one `iptables-restore --noflush` with the policies
+# of the built-in chains and one jump to each chain: a rule the model dropped or narrowed leaves the
+# host with the next converge, and there is no moment in which the policy drops and the accept for
+# ssh over the tunnel is missing. The render is refused, before anything is read or committed, where
+# it holds no such accept. FORWARD stays ACCEPT in IPv4: Incus keeps its bridge rules in its own
+# nftables table, so a DROP policy would cut container egress with nothing in its configuration to
+# explain it; node traffic is scoped by the explicit DROP on the spoke subnet.
+- name: Render the hub's rules from the inputs
+  ansible.builtin.set_fact:
+    cloud_hub_firewall_rendered: "{{ hub_inputs | fundament.cloud.hub_firewall_rules }}"
+  vars:
+    hub_inputs:
+      ssh_interface: "{{ cloud_hub_firewall_ssh_interface }}"
+      ssh_port: "{{ cloud_hub_firewall_ssh_port }}"
+      management: "{{ cloud_hub_firewall_management }}"
+      wg_ports: "{{ cloud_hub_firewall_wg_ports }}"
+      listeners: "{{ cloud_hub_firewall_listeners }}"
+      pool_flows: "{{ cloud_hub_firewall_pool_flows }}"
+      metrics_sources: "{{ cloud_hub_firewall_metrics_sources }}"
+      metrics_port: "{{ cloud_hub_firewall_metrics_port }}"
+      resolver: "{{ cloud_hub_firewall_resolver }}"
+      guest_bridge: "{{ cloud_hub_firewall_guest_bridge }}"
+      forward_allow: "{{ cloud_hub_firewall_forward_allow }}"
+      admin_sources: "{{ cloud_hub_firewall_admin_sources }}"
+      spoke_subnet: "{{ cloud_hub_firewall_spoke_subnet }}"
+      guest_egress: "{{ cloud_hub_firewall_guest_egress }}"
+
+- name: Read the IPv4 filter table as it stands
+  ansible.builtin.command:
+    argv: [iptables-save, -t, filter]
+  register: cloud_hub_firewall_standing4
+  changed_when: false
+  check_mode: false
   when: &hub_iptables_there not (ansible_check_mode and cloud_hub_firewall_install is changed)
 
-- name: Forward - allow the declared paths through the hub
-  ansible.builtin.iptables:
-    chain: FORWARD
-    source: "{{ src }}"
-    destination: "{{ item.0.dest }}/32"
-    jump: ACCEPT
-    action: insert
-  loop: "{{ cloud_hub_firewall_forward_allow | subelements('from') }}"
-  loop_control:
-    label: "{{ src }} -> {{ item.0.dest }}"
-  vars:
-    src: "{{ item.1 }}"
-  when: *hub_iptables_there
-
-- name: Forward - admins may reach nodes
-  ansible.builtin.iptables:
-    chain: FORWARD
-    source: "{{ item }}"
-    destination: "{{ cloud_hub_firewall_spoke_subnet }}"
-    jump: ACCEPT
-    action: insert
-  loop: "{{ cloud_hub_firewall_admin_sources }}"
-  when: *hub_iptables_there
-
-- name: Forward - drop anything else a node initiates (node to node, node to site)
-  ansible.builtin.iptables:
-    chain: FORWARD
-    source: "{{ cloud_hub_firewall_spoke_subnet }}"
-    jump: DROP
-    action: append
-  when: *hub_iptables_there
-
-# The guests of a Proxmox hub leave through the host's NAT and nowhere else: what the NAT does not
-# translate (a guest to the tunnel, to the spokes, to the backbone) would carry a private source
-# no peer routes back, and what a peer does route back would be a path the flows never stated.
-# Appended behind the established and the declared paths, which are inserted ahead of it.
-- name: Forward - drop what a guest sends anywhere but out of the host's NAT
-  ansible.builtin.iptables:
-    chain: FORWARD
-    source: "{{ item.source }}"
-    out_interface: "!{{ item.out_interface }}"
-    jump: DROP
-    action: append
-  loop: "{{ cloud_hub_firewall_guest_egress }}"
-  loop_control:
-    label: "{{ item.source }} not out of {{ item.out_interface }}"
-  when: *hub_iptables_there
-
-# node_exporter binds the WG address, never the public one; scope 9100 here
-# because the hub has no ufw. ACCEPT is inserted before the DROP so the
-# ordering holds whatever the INPUT policy is.
-- name: Metrics - allow the scrape sources to reach node_exporter
-  ansible.builtin.iptables:
-    chain: INPUT
-    protocol: tcp
-    destination_port: "{{ cloud_hub_firewall_metrics_port }}"
-    source: "{{ item }}"
-    jump: ACCEPT
-    action: insert
-    rule_num: 1
-  loop: "{{ cloud_hub_firewall_metrics_sources }}"
-  when: *hub_iptables_there
-
-- name: Metrics - drop any other attempt to reach node_exporter
-  ansible.builtin.iptables:
-    chain: INPUT
-    protocol: tcp
-    destination_port: "{{ cloud_hub_firewall_metrics_port }}"
-    jump: DROP
-    action: append
-  when: *hub_iptables_there
-
-# Allow-list first, default-drop policy LAST. On a host with no out-of-band
-# console, applying the policy before the ACCEPT rules is unrecoverable.
-- name: Input - allow loopback
-  ansible.builtin.iptables:
-    chain: INPUT
-    in_interface: lo
-    jump: ACCEPT
-  when: *hub_iptables_there
-
-- name: Input - allow established/related return traffic
-  ansible.builtin.iptables:
-    chain: INPUT
-    ctstate: [ESTABLISHED, RELATED]
-    jump: ACCEPT
-  when: *hub_iptables_there
-
-# Tunnel-scoped, so the public listener exists only while the fallback door has its own
-# tagged rule in place. Untagged, so that role never matches it.
-- name: Input - allow SSH over the tunnel
-  ansible.builtin.iptables:
-    chain: INPUT
-    in_interface: "{{ cloud_hub_firewall_ssh_interface }}"
-    protocol: tcp
-    destination_port: "{{ cloud_hub_firewall_ssh_port }}"
-    jump: ACCEPT
-  when: *hub_iptables_there
-
-# A hub that is a Proxmox node: its management (web interface, SPICE proxy) is bound to the
-# tunnel address (fundament.virt.proxmox_listeners) and admitted here to the model's sources, on the
-# tunnel interface alone.
-- name: Input - allow the management ports over the tunnel
-  ansible.builtin.iptables:
-    chain: INPUT
-    in_interface: "{{ cloud_hub_firewall_ssh_interface }}"
-    protocol: "{{ item.0.proto }}"
-    destination_port: "{{ item.0.port }}"
-    source: "{{ item.1 }}"
-    jump: ACCEPT
-  loop: "{{ cloud_hub_firewall_management | subelements('from') }}"
-  loop_control:
-    label: "{{ item.0.proto }} {{ item.0.port }} from {{ item.1 }}"
-  when: *hub_iptables_there
-
-- name: Input - allow WireGuard (nodes and backbone peers dial in)
-  ansible.builtin.iptables:
-    chain: INPUT
-    protocol: udp
-    destination_port: "{{ item }}"
-    jump: ACCEPT
-  loop: "{{ cloud_hub_firewall_wg_ports }}"
-  when: *hub_iptables_there
-
-# The IKEv2 responder's endpoints (IKE, NAT traversal, ESP) as the model's flows to its
-# service state them; the responder role renders its own forward chain.
-- name: Input - allow the IKEv2 responder's listeners
-  ansible.builtin.iptables:
-    chain: INPUT
-    protocol: "{{ item.0.proto }}"
-    destination_port: "{{ item.0.port | default(omit) }}"
-    source: "{{ item.1 }}"
-    jump: ACCEPT
-  loop: "{{ cloud_hub_firewall_listeners | subelements('from') }}"
-  loop_control:
-    label: "{{ item.0.proto }} {{ item.0.port | default('') }} from {{ item.1 }}"
-  when: *hub_iptables_there
-
-# What the flows of the site allow a pool the host terminates IKEv2 for to reach on the host itself
-# (the controller's ssh, a scrape). A pool's decrypted traffic enters here on the public interface
-# with the pool's address, as does the same address forged from outside: only the policy match, "came
-# out of an ESP tunnel", tells them apart. The iptables module has no policy match, so the rule is
-# checked and inserted by hand. Inserted ahead of the metrics port's drop, where the pool's scrape
-# has to pass; what a pool's flows do not name stays dropped by the policy below.
-- name: Say that the real run looks for the pool flows' rules once iptables is installed
-  ansible.builtin.debug:
-    msg: "iptables -C INPUT, per pool flow: iptables is installed first, the rules inserted after it"
-  when: ansible_check_mode and cloud_hub_firewall_install is changed
-  changed_when: false
-
-- name: Input - look for the rules of the pool flows
+- name: Read the IPv6 filter table as it stands
   ansible.builtin.command:
-    argv: "{{ ['iptables', '-w', '-C', 'INPUT'] + hub_pool_rule }}"
-  vars: &hub_pool_vars
-    hub_pool_rule: >-
-      {{ (['-p', item.proto] if item.proto is defined else [])
-      + ['-s', item.from | join(','), '-d', item.to | join(',')]
-      + (['--dport', item.port] if item.port is defined else [])
-      + ['-m', 'policy', '--dir', 'in', '--pol', 'ipsec', '--mode', 'tunnel',
-         '-m', 'comment', '--comment', item.flow, '-j', 'ACCEPT'] }}
-    # A flow whose rule is not there: a read that did not run (check mode on a host iptables
-    # is not installed on yet) counts as missing.
-    hub_pool_missing: >-
-      {{ ((cloud_hub_firewall_pool_found.results | rejectattr('rc', 'defined') | list)
-      + (cloud_hub_firewall_pool_found.results | selectattr('rc', 'defined')
-      | rejectattr('rc', 'eq', 0) | list)) | map(attribute='item') | list }}
-  loop: "{{ cloud_hub_firewall_pool_flows }}"
-  loop_control:
-    label: "{{ item.flow }}"
-  register: cloud_hub_firewall_pool_found
+    argv: [ip6tables-save, -t, filter]
+  register: cloud_hub_firewall_standing6
   changed_when: false
-  failed_when: cloud_hub_firewall_pool_found.rc not in [0, 1]
   check_mode: false
-  when: not (ansible_check_mode and cloud_hub_firewall_install is changed)
+  when: *hub_iptables_there
 
-- name: Say what the real run inserts for the pool flows
+# What the converge does, per family: the rules to add and to drop in the role's chains, the rules
+# outside the keep list that it retires from INPUT and FORWARD. A dry run prints it before each step;
+# the real run does it. Where the tables cannot be read yet (a dry run before iptables is installed)
+# the plan is empty.
+- name: Plan the changes of the filter tables
+  ansible.builtin.set_fact:
+    cloud_hub_firewall_plan:
+      v4: "{{ (cloud_hub_firewall_standing4.stdout | fundament.cloud.hub_firewall_plan(
+        cloud_hub_firewall_rendered.v4, cloud_hub_firewall_door_comment))
+        if cloud_hub_firewall_standing4 is not skipped else hub_no_plan }}"
+      v6: "{{ (cloud_hub_firewall_standing6.stdout | fundament.cloud.hub_firewall_plan(
+        cloud_hub_firewall_rendered.v6, cloud_hub_firewall_door_comment))
+        if cloud_hub_firewall_standing6 is not skipped else hub_no_plan }}"
+  vars:
+    hub_no_plan: {restore: "", commit: [], retire: []}
+
+# Chains, jumps and policies in one commit per family: the ssh accept is in it, so the policy and
+# the accept land together.
+- name: Say what the real run commits to the IPv4 chains
   ansible.builtin.debug:
-    msg: "iptables -w -I INPUT 1 {{ hub_pool_rule | join(' ') }}"
-  vars: *hub_pool_vars
-  loop: "{{ hub_pool_missing }}"
+    msg: "{{ cloud_hub_firewall_plan.v4.commit | join('\n') }}"
+  when:
+    - ansible_check_mode
+    - cloud_hub_firewall_plan.v4.restore | length > 0
+  changed_when: true
+
+- name: Commit the hub's IPv4 chains, jumps and policies
+  ansible.builtin.command:
+    argv: [iptables-restore, -w, --noflush]
+    stdin: "{{ cloud_hub_firewall_plan.v4.restore }}"
+  changed_when: true
+  when: cloud_hub_firewall_plan.v4.restore | length > 0
+
+- name: Say what the real run commits to the IPv6 chains
+  ansible.builtin.debug:
+    msg: "{{ cloud_hub_firewall_plan.v6.commit | join('\n') }}"
+  when:
+    - ansible_check_mode
+    - cloud_hub_firewall_plan.v6.restore | length > 0
+  changed_when: true
+
+- name: Commit the hub's IPv6 chains, jumps and policies
+  ansible.builtin.command:
+    argv: [ip6tables-restore, -w, --noflush]
+    stdin: "{{ cloud_hub_firewall_plan.v6.restore }}"
+  changed_when: true
+  when: cloud_hub_firewall_plan.v6.restore | length > 0
+
+# After the new chains and the jump stand, the rules of the old form go: one by one, with the spec
+# `iptables-save` printed. A built-in chain is never flushed.
+- name: Say which IPv4 rules the real run retires
+  ansible.builtin.debug:
+    msg: "{{ (['iptables', '-w', '-D', item.chain] + item.args) | join(' ') }}"
+  loop: "{{ cloud_hub_firewall_plan.v4.retire }}"
   loop_control:
-    label: "{{ item.flow }}"
+    label: "{{ item.line }}"
   when: ansible_check_mode
   changed_when: true
 
-- name: Input - allow the pool flows, through the responder only
+- name: Retire the IPv4 rules outside the keep list from INPUT and FORWARD
   ansible.builtin.command:
-    argv: "{{ ['iptables', '-w', '-I', 'INPUT', '1'] + hub_pool_rule }}"
-  vars: *hub_pool_vars
-  loop: "{{ hub_pool_missing }}"
+    argv: "{{ ['iptables', '-w', '-D', item.chain] + item.args }}"
+  loop: "{{ cloud_hub_firewall_plan.v4.retire }}"
   loop_control:
-    label: "{{ item.flow }}"
+    label: "{{ item.line }}"
+  changed_when: true
 
-# The resolver of this host, for the clients the flows name that do not come through the
-# responder (a pool's are among the pool flows above): each on the interface of the address asked.
-- name: Input - allow the resolver's clients
-  ansible.builtin.iptables:
-    chain: INPUT
-    in_interface: "{{ item.0.interface }}"
-    protocol: "{{ item.0.proto }}"
-    source: "{{ item.1 }}"
-    destination: "{{ item.0.to }}"
-    destination_port: "{{ item.0.port }}"
-    jump: ACCEPT
-  loop: "{{ cloud_hub_firewall_resolver | subelements('from') }}"
+- name: Say which IPv6 rules the real run retires
+  ansible.builtin.debug:
+    msg: "{{ (['ip6tables', '-w', '-D', item.chain] + item.args) | join(' ') }}"
+  loop: "{{ cloud_hub_firewall_plan.v6.retire }}"
   loop_control:
-    label: "{{ item.0.proto }} {{ item.0.port }} on {{ item.0.interface }} from {{ item.1 }}"
-  when: *hub_iptables_there
+    label: "{{ item.line }}"
+  when: ansible_check_mode
+  changed_when: true
 
-# Incus' own table accepts these, which does not lift this chain's drop: without them a guest
-# gets no lease and resolves nothing.
-- name: Input - allow DHCP and DNS from the guests of the Incus bridge
-  ansible.builtin.iptables:
-    chain: INPUT
-    in_interface: "{{ cloud_hub_firewall_guest_bridge }}"
-    protocol: "{{ item.proto }}"
-    destination_port: "{{ item.port }}"
-    jump: ACCEPT
-  loop: "{{ [{'proto': 'udp', 'port': '67'}, {'proto': 'udp', 'port': '53'},
-             {'proto': 'tcp', 'port': '53'}] if cloud_hub_firewall_guest_bridge else [] }}"
+- name: Retire the IPv6 rules outside the keep list from INPUT and FORWARD
+  ansible.builtin.command:
+    argv: "{{ ['ip6tables', '-w', '-D', item.chain] + item.args }}"
+  loop: "{{ cloud_hub_firewall_plan.v6.retire }}"
   loop_control:
-    label: "{{ item.proto }} {{ item.port }}"
-  when: *hub_iptables_there
-
-- name: Input - allow ICMP (ping / PMTU discovery)
-  ansible.builtin.iptables:
-    chain: INPUT
-    protocol: icmp
-    jump: ACCEPT
-  when: *hub_iptables_there
-
-- name: Input - default-drop policy (LAST, after the allow-list)
-  ansible.builtin.iptables:
-    chain: INPUT
-    policy: DROP
-  when: *hub_iptables_there
-
-# IPv6: a rented VM has a global address the IPv4 rules do not cover, and every listener on `[::]`
-# (rpcbind, the web interface and the proxies of Proxmox) is open to the internet on it. The hub
-# serves nothing over IPv6, so nothing is admitted but what the host needs to keep its address
-# and its route, and the policy is DROP. No flow of the model names an IPv6 source or destination
-# for the hub today; one that did would need a row here per family (see the README).
-# Same order as above: allow-list first, policy last.
-- name: IPv6 input - allow loopback
-  ansible.builtin.iptables:
-    ip_version: ipv6
-    chain: INPUT
-    in_interface: lo
-    jump: ACCEPT
-  when: *hub_iptables_there
-
-- name: IPv6 input - allow established/related return traffic
-  ansible.builtin.iptables:
-    ip_version: ipv6
-    chain: INPUT
-    ctstate: [ESTABLISHED, RELATED]
-    jump: ACCEPT
-  when: *hub_iptables_there
-
-# Neighbour discovery and the router's advertisement keep the address and the route; the error
-# types keep path MTU discovery alive. The kernel itself drops a neighbour or router message whose
-# hop limit is not 255. No echo request: the hub answers no ping over IPv6.
-- name: IPv6 input - allow the ICMPv6 a host needs to keep its address and route
-  ansible.builtin.iptables:
-    ip_version: ipv6
-    chain: INPUT
-    protocol: ipv6-icmp
-    icmp_type: "{{ item }}"
-    jump: ACCEPT
-  loop: [destination-unreachable, packet-too-big, time-exceeded, parameter-problem,
-         router-advertisement, neighbour-solicitation, neighbour-advertisement]
-  when: *hub_iptables_there
-
-# A provider that hands the address out by DHCPv6 answers from a link-local address to the
-# client's port; conntrack does not match a reply to a multicast request.
-- name: IPv6 input - allow the DHCPv6 reply of the link
-  ansible.builtin.iptables:
-    ip_version: ipv6
-    chain: INPUT
-    protocol: udp
-    source: fe80::/10
-    destination: fe80::/10
-    source_port: "547"
-    destination_port: "546"
-    jump: ACCEPT
-  when: *hub_iptables_there
-
-- name: IPv6 input - default-drop policy (LAST, after the allow-list)
-  ansible.builtin.iptables:
-    ip_version: ipv6
-    chain: INPUT
-    policy: DROP
-  when: *hub_iptables_there
-
-# Nothing is routed over IPv6: forwarding is off, and the policy keeps it so if a package turns it on.
-- name: IPv6 forward - default-drop policy
-  ansible.builtin.iptables:
-    ip_version: ipv6
-    chain: FORWARD
-    policy: DROP
-  when: *hub_iptables_there
+    label: "{{ item.line }}"
+  changed_when: true
 
 # One saver for what the boot restores, last: whatever was applied above, by this run or by an
 # earlier one that never saved, the file ends up holding the live rules with the default drop.

@@ -403,7 +403,9 @@ def _door_tick(task):
 
 
 def _default_drop(task):
-    return task.get("ansible.builtin.iptables", {}).get("policy") == "DROP"
+    """The commit that sets the hub's policies with its chains, the accept for ssh among them."""
+    return task.get("ansible.builtin.command", {}).get("argv") == [
+        "iptables-restore", "-w", "--noflush"]
 
 
 def _ufw_enable(task):

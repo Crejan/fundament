@@ -14,3 +14,4 @@ bound:
   - cloud_hub_firewall_guest_bridge
   - cloud_hub_firewall_guest_egress
   - cloud_hub_firewall_legacy_tables
+  - cloud_hub_firewall_door_comment

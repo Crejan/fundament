@@ -6,6 +6,14 @@ replay, so the class `cloud-hub` leaves `ufw_base` off.
 
 Inputs: bound from the model (`bind_cloud_hub_firewall`), see `meta/argument_specs.yml`.
 
+The role owns chains of its own in the filter tables, `fundament-hub-in` and `fundament-hub-fwd`, in
+both families, and states what the model says in them and nowhere else. Every converge renders them
+from the inputs and commits them with `iptables-restore --noflush` (`ip6tables-restore`), in one
+step: the chain emptied and refilled, exactly one jump to it in `INPUT` or `FORWARD`, and the policies
+of the built-in chains. A flow, a source or a path the model drops or narrows leaves the host with
+that converge; a render that holds no accept for ssh over the tunnel is refused before anything is
+read or committed, and no moment exists in which the policy drops and that accept is missing.
+
 Traps:
 
 - systemd-resolved's LLMNR and mDNS responders are switched off by a drop-in (`resolved.conf.d`), because the
@@ -20,19 +28,32 @@ Traps:
   (`fundament.core.iptables_persisted`; the `proxmox` role asks it of the nat table), whether or not a task
   changed: a save that never ran, or the other writer saving before these rules stood, still leaves the
   default drop in `rules.v4` and `rules.v6`.
-- The default-drop `INPUT` policy is applied last. On a host with no console, applying it first is an
-  outage with no way back.
+- The default-drop `INPUT` policy is in the same commit as the chain that holds the accept for ssh over
+  the tunnel; the role never sets it in a step of its own. On a host with no console, a policy without
+  that accept is an outage with no way back.
+- The first converge of this form retires the rules of the old form, which an earlier release added
+  one by one and never deleted. After the new chains and the jump stand, every rule of the built-in
+  `INPUT` and `FORWARD` goes except a keep list, one `-D` each with the spec `iptables-save` prints
+  (a built-in chain is never flushed): the jump to the role's own chains; the fallback door's rule
+  (`cloud_hub_firewall_door_comment`, its comment); a jump to a chain another writer owns (a ban
+  chain, say); a rule on a container runtime's interface (`docker0`, `br-<12 hex>`). The policies
+  are no rule. A dry run (`--check`) prints the plan, rule by rule: what is added to the chains, what
+  leaves them, what is retired from the built-in chains; read it before the real run on a hub that
+  has carried an earlier release. A rule another writer put into `INPUT` or `FORWARD` directly,
+  without a jump and without being a runtime's, is retired too: it belongs in a chain of its own.
 - On a host of class `hypervisor` the legacy tables (`iptables-legacy`, `ip6tables-legacy`) are selected before
   the first rule: Debian's default is nftables, and `pve-firewall.service` selects the legacy ones at every
   start, which would leave this role's rules in a second ruleset and save a file from the wrong one. A host
   that already holds rules under nftables keeps them there; a hub is built whole, not converted.
-- `FORWARD` stays `ACCEPT`: node traffic is scoped by an explicit DROP on the spoke subnet. Incus keeps
-  its bridge rules in its own nftables table, and a DROP policy cuts container egress with nothing in
-  its configuration to explain it.
-- Rule order is task order; a `FORWARD` ACCEPT inserts, so an entry added later lands ahead of the DROP.
+- `FORWARD` stays `ACCEPT` in IPv4: node traffic is scoped by an explicit DROP on the spoke subnet. Incus
+  keeps its bridge rules in its own nftables table, and a DROP policy cuts container egress with
+  nothing in its configuration to explain it.
+- Rule order is the render's: the declared paths and the admins' paths stand ahead of the DROP of the
+  spoke subnet, and the guests' egress DROP behind them.
 - SSH is admitted on the tunnel interface only: the host's WireGuard interface on its tunnel segment. The
-  public door belongs to the fallback role; this role never flushes `INPUT` and never matches a rule
-  carrying that role's comment tag. Where the host has that role, it runs before this one, in the same phase.
+  public door belongs to the fallback role, whose tagged rule stays in `INPUT` and is the one rule of
+  the built-in chain this role keeps by its comment; the role never flushes `INPUT` or `FORWARD`. Where
+  the host has that role, it runs before this one, in the same phase.
 - A published container port needs a `forward_allow` row: a packet DNAT'd by a proxy device is forwarded
   and never traverses `INPUT`.
 - A host that is also the site's IKEv2 responder (`fundament.network.ikev2_responder`) has its IKE, NAT
@@ -42,10 +63,9 @@ Traps:
 - What the flows allow a pool of that responder to reach on the host itself (`pool_flows`: the controller's
   ssh, a scrape) is admitted in `INPUT` for a packet that came out of an IPsec tunnel only. A pool's
   decrypted traffic enters on the public interface with the pool's address, as does the same address
-  forged from outside; only the policy match tells them apart, and the iptables module has none, so the
-  rules are checked with `iptables -C` and inserted by `iptables -I` as commands. A rule for a flow the
-  model dropped stays until it is deleted by hand, as for the role's other rules. The ESP packet itself
-  is admitted by the listeners, before it is decrypted.
+  forged from outside; only the policy match tells them apart, so each rule carries it and the flow's
+  name as its comment. A flow the model dropped leaves the chain with the next converge. The ESP packet
+  itself is admitted by the listeners, before it is decrypted.
 - A hub that is also a Proxmox node admits its web interface and SPICE proxy on the tunnel interface
   only, to the sources of the model's `pve-management` flows (`cloud_hub_firewall_management`); the
   daemons are bound to the tunnel address by `fundament.virt.proxmox_listeners`, so a rule here is

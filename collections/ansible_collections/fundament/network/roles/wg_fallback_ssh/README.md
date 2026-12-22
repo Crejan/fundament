@@ -22,6 +22,10 @@ takes one tick, which shuts public SSH where the responder runs. While the marke
 work on the host never needs a new connection after the shutting; a converge that died leaves the door
 open for that long.
 
+Every tick the watchdog also deletes each `INPUT` rule that carries its tag and is not the current
+spec (the port and the tag as set now), so a changed port leaves no old door. A changed tag leaves the
+old rule to the host's firewall role, which keeps only the rule of the tag it is bound to.
+
 Traps: one peer decides, a hub also carries other peers. The desired state is enforced on every
 tick and read back from the firewall, so a role that removes the `ufw` rule is survivable. The
 state file stays on `/run`. `ufw_base` deletes an unscoped SSH rule, the `ufw` door among them: the

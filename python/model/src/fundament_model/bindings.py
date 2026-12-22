@@ -1843,6 +1843,7 @@ def bind_keycloak(site: Site, host: str) -> dict[str, Any]:
 
 # fundament.cloud: the tunnel hub's firewall, the node image.
 HUB_FIREWALL = "fundament.cloud.cloud_hub_firewall"
+FALLBACK_DOOR = "fundament.network.wg_fallback_ssh"
 
 
 def _hub_estate(site: Site, host: str) -> Any:
@@ -1970,7 +1971,8 @@ def bind_cloud_hub_firewall(site: Site, host: str) -> dict[str, Any]:
     """The host's WireGuard listen ports, the interface on its backbone segment, the node pool
     of the estate it anchors, the admin sources, the paths nodes may take through it (the
     tunnel's destinations), who may scrape it, who may ask its resolver, the bridge of its Incus
-    guests and what a pool the host terminates reaches on it.
+    guests and what a pool the host terminates reaches on it, and the comment of the fallback door's
+    rule, which the role leaves where it stands.
     IPv4 alone: every row is an IPv4 one. The role drops IPv6 whole, as no flow of the model names
     an IPv6 source or destination for the hub: one that did would need the rows below (the
     listeners, the ssh and the resolver's, the forwards) in both families, and the bindings
@@ -1991,7 +1993,13 @@ def bind_cloud_hub_firewall(site: Site, host: str) -> dict[str, Any]:
                and r.proto == "tcp" and r.ports.first <= port <= r.ports.last
                for s in r.sources}
     bridge = incus_bridge(site, host)
+    from .profile_table import level_values  # profile_table imports the catalogue, which imports us
+
+    # The rule the fallback door keeps in INPUT is the one thing of the old form that stays where
+    # the hub's own chains stand; a host without the door has none.
+    door = level_values(site, host)[0].get(f"{FALLBACK_DOOR}.wg_fallback_ssh_comment")
     return {
+        "cloud_hub_firewall_door_comment": door.value if door is not None else "",
         "cloud_hub_firewall_resolver": _resolver_rows(site, host),
         "cloud_hub_firewall_guest_egress": _guest_egress(site, host),
         "cloud_hub_firewall_guest_bridge": bridge.interface if bridge else "",

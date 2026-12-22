@@ -8,9 +8,13 @@ the tasks of the two writers that scenario runs, in order). The rule files are i
 `files` instead of `/etc/iptables`, which the playbooks name too, and `netfilter-persistent save`
 is a script that does what the Debian package's plugins do (`iptables-save` and `ip6tables-save`
 into `rules.v4` and `rules.v6`).
+The plan's `migration` is a hub that holds the rules of the old form (one by one, never deleted: a
+flow and a scrape source the inputs no longer name, a forward, a ban chain of another writer and its
+jump, the fallback door's tagged rule, a container runtime's rules, an IPv6 accept) and the role
+run over it, then the same run with no tunnel interface, which must stop before it changes a rule.
 Prints JSON: whether the neighbour reached the listeners and resolved the host's link address
-before and after the first run, the host's IPv6 policies, the second run's `changed` count and,
-per scenario, the policies the saved files hold.
+before and after the first run, the host's IPv6 policies, the second run's `changed` count, per
+scenario the policies the saved files hold and, for the migration, the tables and files after.
 """
 
 from __future__ import annotations
@@ -61,6 +65,7 @@ def reset() -> None:
         for chain in ("INPUT", "FORWARD"):
             sh(tool, "-P", chain, "ACCEPT")
         sh(tool, "-F")
+        sh(tool, "-X")
     sh("iptables", "-t", "nat", "-F")
     for name in ("rules.v4", "rules.v6"):
         (FILES / name).unlink(missing_ok=True)
@@ -71,6 +76,50 @@ def held() -> dict[str, list[str]]:
     return {name: sorted(re.findall(r"^:(\w+) DROP", (FILES / name).read_text(), re.M)
                          if (FILES / name).exists() else [])
             for name in ("rules.v4", "rules.v6")}
+
+
+# The filter tables as the role left them before it owned chains of its own: one rule per run of a
+# task, none ever deleted.
+OLD_FORM = [
+    ("iptables", "-A", "INPUT", "-s", "203.0.113.0/26", "-d", "192.0.2.1", "-p", "tcp",
+     "--dport", "22", "-m", "policy", "--dir", "in", "--pol", "ipsec", "--mode", "tunnel",
+     "-m", "comment", "--comment", "a-flow-the-model-dropped", "-j", "ACCEPT"),
+    ("iptables", "-I", "INPUT", "1", "-p", "tcp", "--dport", "9100", "-s", "198.51.100.7",
+     "-j", "ACCEPT"),
+    ("iptables", "-A", "FORWARD", "-s", "10.99.0.0/24", "-d", "192.0.2.9", "-j", "ACCEPT"),
+    ("iptables", "-N", "f2b-sshd"),
+    ("iptables", "-I", "INPUT", "1", "-p", "tcp", "--dport", "22", "-j", "f2b-sshd"),
+    ("iptables", "-I", "INPUT", "1", "-p", "tcp", "--dport", "22", "-m", "comment",
+     "--comment", "fundament-wg-fallback", "-j", "ACCEPT"),
+    ("iptables", "-A", "FORWARD", "-i", "docker0", "-o", "docker0", "-j", "ACCEPT"),
+    ("ip6tables", "-A", "INPUT", "-p", "tcp", "--dport", "80", "-j", "ACCEPT"),
+]
+
+
+def tables() -> dict[str, str]:
+    return {tool: "\n".join(line for line in sh(f"{tool}-save", "-t", "filter").stdout.splitlines()
+                            if not line.startswith("#"))
+            for tool in ("iptables", "ip6tables")}
+
+
+def migrate(plan: dict) -> dict:
+    """The role over the old form: twice (the second run changes nothing), and refused where the
+    input holds no ssh accept, with the tables as they were."""
+    reset()
+    for argv in OLD_FORM:
+        sh(*argv)
+    play(plan, "migrate")
+    changed = int(re.findall(r"changed=(\d+)", play(plan, "migrate"))[0])
+    after, files = tables(), {name: (FILES / name).read_text() for name in ("rules.v4", "rules.v6")}
+    reset()
+    for argv in OLD_FORM:
+        sh(*argv)
+    before = tables()
+    refused = subprocess.run([plan["ansible_playbook"], plan["refused"]], env=env(plan),
+                             capture_output=True, text=True)
+    return {"after": after, "files": files, "second_run_changed": changed,
+            "refused": refused.returncode != 0, "refusal": refused.stdout + refused.stderr,
+            "refused_left_the_tables": tables() == before}
 
 
 def main() -> None:
@@ -125,7 +174,7 @@ def main() -> None:
     print(json.dumps({
         "reached_before": before, "reached_after": after,
         "neighbour_resolved": bool(re.search(r"lladdr \S+", table)), "policies": policies,
-        "changed": changed, "saved": saved}))
+        "changed": changed, "saved": saved, "migration": migrate(plan)}))
 
 
 main()

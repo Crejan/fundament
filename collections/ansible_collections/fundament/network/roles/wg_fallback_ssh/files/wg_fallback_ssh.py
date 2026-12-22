@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import sys
 import time
 
@@ -151,6 +152,10 @@ class Backend:
         self.port = port
         self.tag = tag
 
+    def retire(self) -> None:
+        """Delete what an earlier setting of this door left behind. Nothing for a backend whose
+        rule is its tool's own."""
+
 
 class UfwBackend(Backend):
     """`ufw allow <port>/tcp`, i.e. the unscoped v4 row of `ufw status`.
@@ -186,6 +191,30 @@ class IptablesBackend(Backend):
     def _spec(self) -> list:
         return ["-p", "tcp", "--dport", str(self.port),
                 "-m", "comment", "--comment", self.tag, "-j", "ACCEPT"]
+
+    def retire(self) -> None:
+        """Every INPUT rule that carries the tag and is not the current spec goes, a duplicate of
+        the current one with them: a changed port leaves no old door. A rule of another tag is
+        another writer's."""
+        try:
+            rows = self.fw.lines("-S", "INPUT")
+        except CommandFailed as unread:
+            log.warning("%s; no old door looked for", unread)
+            return
+        current = ["-p", "tcp", "-m", "tcp", "--dport", str(self.port),
+                   "-m", "comment", "--comment", self.tag, "-j", "ACCEPT"]
+        kept = False
+        for row in rows:
+            words = shlex.split(row)
+            tagged = any(w == "--comment" and words[n + 1] == self.tag
+                         for n, w in enumerate(words[:-1]))
+            if words[:2] != ["-A", "INPUT"] or not tagged:
+                continue
+            if words[2:] == current and not kept:
+                kept = True
+            elif self.fw.succeeded("-D", "INPUT", *words[2:]):
+                log.info("WG-FALLBACK-RETIRED: INPUT rule of an older setting of the door "
+                         "deleted: %s", " ".join(words[2:]))
 
     def is_open(self) -> bool:
         # The primitive, not the query layer: a non-zero exit is the answer to
@@ -292,6 +321,7 @@ class Watchdog:
         age = self._age() if watched else None
         tunnel = tunnel_state(age, grace) if watched else PRESENT
         responder = self._responder() if self.s["unit"] else PRESENT
+        self.door.retire()
         is_open = self.door.is_open()
         held = self._held()
         action = decide(LOST in (tunnel, responder), is_open, held)

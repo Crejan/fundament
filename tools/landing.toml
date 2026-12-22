@@ -239,6 +239,7 @@ tests = [
 [groups.live_hub_rules]
 areas = [
     "collections/ansible_collections/fundament/cloud/roles/cloud_hub_firewall/*",
+    "collections/ansible_collections/fundament/cloud/plugins/filter/hub_firewall.py",
     "collections/ansible_collections/fundament/virt/roles/proxmox/tasks/nat.yml",
     "collections/ansible_collections/fundament/core/plugins/filter/iptables_persisted.py",
     "tests/model/hub_rules_namespace.py",

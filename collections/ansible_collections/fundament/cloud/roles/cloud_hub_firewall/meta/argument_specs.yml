@@ -4,9 +4,10 @@ argument_specs:
   main:
     short_description: The tunnel hub's own firewall, in raw iptables
     description:
-      - Enables forwarding, scopes the node pool, admits the listed paths through the hub and
-        SSH on the tunnel only, and applies the default-drop INPUT policy last. ufw would
-        collide with the FORWARD scoping and with the peer replay.
+      - Enables forwarding and owns the hub's filter rules, in chains of its own for INPUT and FORWARD
+        that are rebuilt from these inputs in one commit with the default-drop policy and SSH on the
+        tunnel only, and the rules the role once added one by one are retired. ufw would collide
+        with the FORWARD scoping and with the peer replay.
     options:
       cloud_hub_firewall_wg_ports:
         type: list
@@ -80,6 +81,12 @@ argument_specs:
           the first rule, where Debian's default is nftables. True on a host that carries Proxmox,
           whose firewall service selects the legacy tables at every start and would leave the rules
           set here in a second ruleset. Bound.
+      cloud_hub_firewall_door_comment:
+        type: str
+        default: ""
+        description: The comment of the fallback door's rule (the host runs the role
+          C(fundament.network.wg_fallback_ssh)), empty where it does not. The rule of that
+          comment stays in C(INPUT) whenever this role retires the rules of the old form. Bound.
       cloud_hub_firewall_metrics_sources:
         type: list
         elements: str
