@@ -241,16 +241,17 @@ differently. The role installs the pinned restic for the kit's restic entries an
 [preserve](#preserve) for its own, delivers each repository's key and password with
 `secret_file`, pins the providers' host keys in `/etc/fundament/backup/known_hosts`, links the kit's
 `fundament-backup` to `/usr/local/sbin`, [reprovisions](#preserve) every entry of preserve's and the
-kit's service entries, sets up sanoid and the status collector for ZFS sources, the restore-test register and the quota probe of a `zfs-host` provider
+kit's service entries (except those of a type with a [restore point](#the-restore-point)), sets up sanoid and the status collector for ZFS sources, the restore-test register and the quota probe of a `zfs-host` provider
 with a `telemetry_command`, sweeps what no entry accounts for, and hands the jobs to
 `fundament.linux.monitored_job`. The units are in `operations.monitored_units`, so the failed-unit
 alert sees them.
 
 An entry whose repository holds nothing of it gets its first backup from the role `backup_seed`, not
 from `backup`: it runs in phase `observe`, after every role of the service phase, because the dump of a
-service entry runs the service. `backup` stays before them, so that a fresh service restores first;
-it makes the repository and the guard, and a converge that stopped before the service was installed
-leaves both behind. `backup_seed` asks the entry again with `fundament-backup reprovision` (or
+service entry runs the service. `backup` stays before them: it delivers the program, the settings and
+the units, and for a service without a restore point it restores a fresh service, makes the repository
+and the guard, and a converge that stopped before the service was installed leaves both behind. A
+type with a [restore point](#the-restore-point) restores inside its own role instead. `backup_seed` asks the entry again with `fundament-backup reprovision` (or
 `preserve reprovision`), which prints `seed` for an initialised instance on an empty repository and changes
 nothing, so a first converge seeds, and so does a rerun after a stop. A dry run asks nothing.
 
@@ -294,6 +295,41 @@ tree once more, a restore the tree, the archive packed from it and `restore-back
 under `/tmp`. While the dump is made, Zulip also holds its work directory under `/tmp` and the
 archive in `/var/lib/zulip-dump` (the zulip user's, `0700`, emptied as the dump program ends; a killed
 one leaves the archive until the next dump writes over it).
+
+### The restore point
+
+A service type whose load needs its software (`restore: {..., restore_point: true}`: the chat server)
+cannot be restored in phase storage, where the software is not installed: Zulip's `restore-backup` runs
+Zulip. Its role restores it itself, at one point of its tasks: after the install, the data volume and
+the uploads bind, before the first state of its own (the settings it holds, the IdP login, the
+organisation, the bots). The role includes the backup role's task file `restore_point.yml`
+(`tasks_from: restore_point`) with the entries of the service, kit's and preserve's, which its binding
+hands it, and the backup role's own run does not reprovision those entries. The service type without
+the word (the identity provider's) keeps the order of phase storage.
+
+The guard file stays the one gate. It is made only after a load or a proven-empty bootstrap, and every
+backup run refuses while it is absent, so the backup unit of a fresh chat host fails, naming the guard
+file, until its restore point passed: that failed unit is the signal, and no snapshot of the empty
+install is ever written. `backup_seed` prints `seed` only for an instance that is not fresh on a
+repository holding nothing of the entry. A rerun tells the states apart by three things on the host:
+the role's marker of a finished install, the guard file, and the staging directory.
+
+| Stopped at | Marker | Guard | The rerun |
+|---|---|---|---|
+| the installer | absent | absent | the role's installed test decides ([the chat server's README](../collections/ansible_collections/fundament/edge/roles/zulip/README.md#installed-means-finished)); the restore point is not reached |
+| the restore, the stop step or the load | present | absent | restores again: the staging directory is cleared, the newest snapshot restored, the load run again. `restore-backup` drops and recreates the database and overwrites the settings, so a load killed half-way is done again, not repaired |
+| the guard touched, the role stopped later | present | present | nothing is restored; the role holds its settings, writes the IdP block and finds the organisation |
+
+`fundament-zulip-load` refuses before it changes the data where the dump's Zulip version, base OS or
+Postgres major differs from the host's (Zulip's restore checks none of them), naming the three values of
+both; the host's server stays stopped, which the next run starts again. After a restore the model wins
+where it states a value: the role writes `EXTERNAL_HOST` and `ZULIP_ADMINISTRATOR` on every run, the IdP
+block and its secret, and the two push service lines; the organisation's name and owner, the secret
+key, the avatar salt and the other services' passwords stay the dump's. Each filled bot slot is
+checked against the restored server on every converge, and a slot whose key the server does not
+know fails the run naming it ([the bots' ADR](adr/chat-server-writes-its-bots-credentials.md));
+the role removes no store value. The decision:
+[adr/a-fresh-service-is-restored-at-its-roles-restore-point-after-its-software-is-installed.md](adr/a-fresh-service-is-restored-at-its-roles-restore-point-after-its-software-is-installed.md).
 
 Traps:
 
@@ -779,6 +815,6 @@ its entry's `target`. The quota unit is `fundament-offsite-quota.service`.
 | `pool_classes.<name>` | `prefix`, `numbers`, `retention`; a pool per number to create or load keys | A local replica |
 | `site.yml` `providers.<name>` | `type: offsite-backup`, `kind`, `host`; `admin_login`, `dataset`, `accounts`, `snapshot_ttl`, `telemetry_command`, `port` (1 to 65535, 22 where left out, of either kind: the one place every connection to the provider reads), `account`, `person_backups` ([a person's Mac backup](model/storage.md#a-persons-mac-backup)) | The repository's provider, the quota probe |
 | Provider side | The repository key's public half authorized; the probe key under its forced command | By hand or the provider's setup: no product step |
-| Service type `restore` | `dump` writing to stdout (`directory: true`: filling the directory given), `guard`, `load` | An entry with a `service` source |
+| Service type `restore` | `dump` writing to stdout (`directory: true`: filling the directory given), `guard`, `load`, `restore_point: true` where the type's role restores it ([the restore point](#the-restore-point)) | An entry with a `service` source |
 | Store | `host/<host>/zfs-key-<pool>`, `site/backup/<repo>/key`, `site/backup/<repo>/password`, `site/provider/<name>/probe-key` | Generated by the gate; import an existing pool key and repository password before the first converge, or the host's differing key fails |
 | Typically per host (any level may) | `nfs_server_threads`, `nfs_client_extra_opts`, `backup_writer` | Optional |

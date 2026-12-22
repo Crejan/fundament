@@ -56,7 +56,7 @@ flowchart LR
 | `client_endpoints` | a directory type: the names of its endpoints a realm member reaches, which the `directory` flows admit ([policy.md](policy.md)) |
 | `leaver` | how a leaver's access at a type with users of its own is found and ended ([catalogue.md#the-leaver-block](catalogue.md#the-leaver-block)) |
 | `observability` | collectors, rule packs, dashboards, verbs, units, probes ([operations.md#observability](operations.md#observability)) |
-| `restore` | `{dump, guard?, load?, directory?}`: how a provider's state is dumped (to stdout; `directory: true`: into a directory the command is given) and loaded back, for a `{service}` backup source ([storage.md#backups](storage.md#backups)) |
+| `restore` | `{dump, guard?, load?, directory?, restore_point?}`: how a provider's state is dumped (to stdout; `directory: true`: into a directory the command is given) and loaded back (`restore_point: true`: by the type's own role, once its software is installed, [storage.md#the-restore-point](../storage.md#the-restore-point)), for a `{service}` backup source ([storage.md#backups](storage.md#backups)) |
 | `directory` | the user and group containers: a provider is the site's directory ([people.md#the-backend-is-derived](people.md#the-backend-is-derived)) |
 | `sso`, `clients` | how a provider is an OIDC client of the IdP; the IdP engine's reserved client ids ([idp.md](idp.md)) |
 | `publish_defaults` | what every publication of the type gets unless it says otherwise ([edge.md](edge.md)) |

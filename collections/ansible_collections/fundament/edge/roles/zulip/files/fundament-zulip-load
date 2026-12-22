@@ -2,6 +2,15 @@
 # Zulip's supported restore, non-interactive. Argument: the staging directory the backup role
 # restored into. The dump's files are packed back into the tar.gz restore-backup takes, the database
 # files compressed again as pg_dump wrote them.
+#
+# Zulip's restore-backup checks no version: it restores onto whatever is installed and fails (or
+# worse, does not) where the release differs. The vendor's rule is the same Zulip version, the same
+# base OS and the same Postgres major, so this program refuses before it changes anything and names
+# the three values of the dump and of the host.
+#
+# It is rerunnable over its own half-done state: restore-backup drops and recreates the database
+# and overwrites /etc/zulip and the uploads, so a load that was killed is not repaired, it is done
+# again. The staging directory is the backup role's, cleared before every restore.
 set -eu
 staging="$1"
 tree=$(find "$staging" -type d -name zulip-backup -prune -print | head -n 1)
@@ -9,6 +18,22 @@ if [ ! -f "$tree/database/toc.dat" ]; then
   echo "fundament-zulip-load: no zulip-backup/database/toc.dat under $staging" >&2
   exit 1
 fi
+
+dump_zulip=$(head -n 1 "$tree/zulip-version" 2>/dev/null || true)
+dump_os=$(cat "$tree/os-version" 2>/dev/null || true)
+dump_pg=$(cat "$tree/postgres-version" 2>/dev/null || true)
+dump_pg=${dump_pg:+$((dump_pg / 10000))}
+host_zulip=$(sed -n 's/^ZULIP_VERSION = "\(.*\)"$/\1/p' /home/zulip/deployments/current/version.py)
+host_os=$(. /etc/os-release && echo "$ID $VERSION_ID")
+host_pg=$(cd / && runuser -u postgres -- psql -Atc 'SHOW server_version_num' | awk '{print int($1 / 10000)}')
+if [ "$dump_zulip" != "$host_zulip" ] || [ "$dump_os" != "$host_os" ] || [ "$dump_pg" != "$host_pg" ]; then
+  echo "fundament-zulip-load: the dump is of another release than this host; Zulip restores a backup" \
+       "only onto the same Zulip version, base OS and Postgres major, and nothing was changed." >&2
+  echo "  dump: zulip ${dump_zulip:-unknown}, os ${dump_os:-unknown}, postgres ${dump_pg:-unknown}" >&2
+  echo "  host: zulip ${host_zulip:-unknown}, os ${host_os:-unknown}, postgres ${host_pg:-unknown}" >&2
+  exit 1
+fi
+
 find "$tree/database" -type f -name '*.dat' ! -name toc.dat -exec gzip {} +
 tarball="$staging/zulip-backup.tar.gz"
 tar -C "${tree%/*}" -czf "$tarball" zulip-backup

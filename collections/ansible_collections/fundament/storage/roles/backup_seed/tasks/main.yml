@@ -1,9 +1,9 @@
 ---
 # An entry whose repository holds nothing of it gets its first backup now. It runs after the role of
 # the service its dump reads (profile table: phase observe, after the service phase), because the
-# dump needs that service: backup, which runs before it, makes the repository and the guard so
-# that a fresh service restores first, and a converge that stopped before the service was installed
-# left them behind. The question is asked again here, by the program's own verb, which prints
+# dump needs that service: backup, which runs before it, makes the repository and, for a service
+# without a restore point, the guard; a service with one restores in its own role and makes its
+# guard there, and a converge that stopped before the service was installed left what it made behind. The question is asked again here, by the program's own verb, which prints
 # `seed` for an initialised instance on an empty repository and changes nothing at this point.
 # A dry run asks nothing: the verb has no dry run, and the units may not exist yet.
 - name: Ask the kit's entries whether their repository holds nothing yet

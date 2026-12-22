@@ -1,7 +1,9 @@
 ---
 # The organisation where the server has none, the bot of each slot this server writes that
-# holds no value, its zuliprc into the slot (a filled slot is left as it is), and, where the site
-# states the push service, every organisation requiring end-to-end encrypted notifications.
+# holds no value, its zuliprc into the slot (a filled slot is left as it is, but its key is checked
+# against the server: a restored server may lack the bot or hold another key than the store), and,
+# where the site states the push service, every organisation requiring end-to-end encrypted
+# notifications.
 - name: Find the bot slots without a value
   ansible.builtin.set_fact:
     zulip_bots_empty: >-
@@ -9,6 +11,10 @@
          + ([] if lookup('fundament.core.secret', zulip_bot.ref, exists=true) else [zulip_bot]) }}
   loop: "{{ zulip_bots }}"
   loop_control: {loop_var: zulip_bot, label: "{{ zulip_bot.ref }}"}
+
+- name: Find the bot slots with a value
+  ansible.builtin.set_fact:
+    zulip_bots_filled: "{{ zulip_bots | difference(zulip_bots_empty | default([])) }}"
 
 - name: Say what the real run makes
   ansible.builtin.debug:
@@ -32,6 +38,22 @@
         mode: "0700"
       changed_when: false
 
+    # The stored zuliprc goes to the zulip user's work directory for the check, and nowhere else:
+    # no_log and no diff keep it out of the run's record, and the directory is removed below.
+    - name: Hand the stored credentials of the filled slots to the check
+      fundament.core.secret_file:
+        ref: "{{ zulip_bot.ref }}"
+        dest: "{{ zulip_accounts_dir }}/{{ zulip_bot.name }}.stored"
+        owner: zulip
+        group: zulip
+        mode: "0400"
+        on_differ: replace
+      loop: "{{ zulip_bots_filled }}"
+      loop_control: {loop_var: zulip_bot, label: "{{ zulip_bot.ref }}"}
+      no_log: true
+      diff: false
+      changed_when: false
+
     # manage.py refuses to run as root.
     - name: Make the organisation where there is none, and the missing bots
       become: true
@@ -43,7 +65,8 @@
       environment:
         FUNDAMENT_ZULIP_ACCOUNTS: >-
           {{ {'organization': zulip_organization_name, 'owner': zulip_organization_owner,
-              'bots': zulip_bots_empty | default([]), 'dir': zulip_accounts_dir,
+              'bots': zulip_bots_empty | default([]), 'check': zulip_bots_filled,
+              'dir': zulip_accounts_dir,
               'require_e2ee_push': zulip_push_notifications} | to_json }}
       register: zulip_accounts
       changed_when: "'fundament: made' in zulip_accounts.stdout or 'fundament: set' in zulip_accounts.stdout"

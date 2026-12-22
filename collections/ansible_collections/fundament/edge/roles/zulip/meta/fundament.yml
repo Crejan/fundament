@@ -11,5 +11,8 @@ bound:
   - zulip_luks_mapper_name
   - zulip_luks_key
   - zulip_bots
+  - zulip_restore_kit
+  - zulip_restore_preserve
+  - zulip_restore_lock_wait
 url:
   - zulip_installer_url

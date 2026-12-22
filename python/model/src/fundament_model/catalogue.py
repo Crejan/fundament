@@ -125,12 +125,15 @@ def _slots(c: Check, raw: Any, where: str, allowed: frozenset[str],
 
 
 def _restore(c: Check, raw: Any, where: str) -> dict[str, Any] | None:
-    """How a provider's state is dumped and loaded back: what a service backup source reads."""
+    """How a provider's state is dumped and loaded back: what a service backup source reads.
+    `restore_point: true` is a type whose load needs its software installed: its own role
+    restores it, at one point of its tasks, and the backup role leaves the entry alone."""
     if raw is None:
         return None
-    if not c.mapping(raw, f"{where} restore", ("dump",), ("guard", "load", "directory")):
+    if not c.mapping(raw, f"{where} restore", ("dump",),
+                     ("guard", "load", "directory", "restore_point")):
         return None
-    return {k: c.flag(raw, k, f"{where} restore") if k == "directory"
+    return {k: c.flag(raw, k, f"{where} restore") if k in ("directory", "restore_point")
             else c.text(raw, k, f"{where} restore") or "" for k in raw}
 
 

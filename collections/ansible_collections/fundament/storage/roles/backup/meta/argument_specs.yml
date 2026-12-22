@@ -52,7 +52,17 @@ argument_specs:
       backup_reprovision:
         type: list
         required: true
-        description: Entries of a service the kit runs, restored or proven empty first. Bound.
+        description: >-
+          Entries of a service the kit runs, restored or proven empty first, except those of a
+          type that has a restore point. Bound.
+        elements: str
+      backup_at_restore_point:
+        type: list
+        required: true
+        description: >-
+          Entries of a service whose type has a restore point: its own role restores them
+          (tasks_from restore_point), so neither the kit's reprovision nor preserve's asks for them
+          here. Bound.
         elements: str
       backup_read_lock_wait:
         type: int
@@ -137,3 +147,24 @@ argument_specs:
         type: int
         default: 900
         description: Off the runs and off the top of the hour.
+  restore_point:
+    short_description: Restore a fresh service from its repository, called by the service's own role
+    description:
+      - The task file a service role includes at its restore point, once its software is
+        installed and its data volume bound and before it makes any state of its own. It
+        reprovisions the entries it is given; the entries of a type with a restore point are left
+        out of this role's own run.
+    options:
+      backup_restore_kit:
+        type: list
+        elements: str
+        required: true
+        description: The kit's entries of the service, by name. Bound by the service's role.
+      backup_restore_preserve:
+        type: dict
+        required: true
+        description: preserve's entries of the service, name to the name of its repository. Bound by the service's role.
+      backup_restore_lock_wait:
+        type: int
+        required: true
+        description: Seconds preserve waits for a repository's lock (backups.yml read_lock_wait). Bound by the service's role.

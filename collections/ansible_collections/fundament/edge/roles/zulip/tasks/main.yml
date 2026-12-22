@@ -1,7 +1,11 @@
 ---
-# Order: the data volume, the installer (first run only), the uploads bind, the restore programs
-# the product's backup role calls, then the IdP login, last so the current issuer wins over whatever
-# a restored /etc/zulip carried. Without an issuer Zulip keeps its own login.
+# Order: the data volume, the installer (first run only), the uploads bind, then the RESTORE POINT:
+# the backup role's restore task file reprovisions the service's entries here, after the software
+# is installed and the volume bound and before the role makes any state of its own (the settings
+# it holds, the IdP login, the organisation, the bots). A fresh host with a non-empty repository
+# is restored here; on an empty one nothing is loaded and the role goes on. The settings and the IdP
+# login come after, so that the model's values win over whatever a restored /etc/zulip carried.
+# Without an issuer Zulip keeps its own login.
 # Before the first change: a version without a sha256 stops the run here, not at the download.
 - name: Refuse an installer version that has no sha256
   ansible.builtin.assert:
@@ -180,8 +184,39 @@
     mode: "0644"
   when: not zulip_marker.stat.exists
 
-# The installer writes the two service lines of settings.py once, and a restored /etc/zulip carries
-# whatever the earlier server had, so every run holds both to the site's values. lineinfile
+- name: Bind the uploads onto the data volume
+  ansible.builtin.command:
+    argv: [/usr/local/sbin/fundament-zulip-uploads, "{{ zulip_data_mount }}"]
+  changed_when: false
+
+- name: Create the dump staging directory
+  ansible.builtin.file:
+    path: /var/lib/zulip-dump
+    state: directory
+    owner: zulip
+    group: zulip
+    mode: "0700"
+
+# The restore point (the type's `restore_point`): nothing of the service's own is made before
+# it. A rerun tells the states apart by the marker above, the guard file the backup role's verb
+# makes only after a load or a proven-empty bootstrap, and its staging directory (doc/storage.md,
+# "The restore point"). Without an entry of this service in the backups there is nothing to do.
+- name: Restore the service from its repository at the restore point
+  ansible.builtin.include_role:
+    name: fundament.storage.backup
+    tasks_from: restore_point
+  vars:
+    backup_restore_kit: "{{ zulip_restore_kit }}"
+    backup_restore_preserve: "{{ zulip_restore_preserve }}"
+    backup_restore_lock_wait: "{{ zulip_restore_lock_wait }}"
+  when: zulip_restore_kit | length + zulip_restore_preserve | length > 0
+
+# The installer writes the service lines of settings.py once, and a restored /etc/zulip carries
+# whatever the earlier server had, so every run holds them to the site's values: the public name
+# and the administrator's address (the model's, not the dump's: the organisation's own data stays
+# the dump's), and the two service lines. Restore-backup's --keep-settings would keep the
+# installer's whole file instead and drop every other line the dump's settings carry; these
+# lines also apply a changed name to a host that was never restored. lineinfile
 # replaces the last assignment (the installer's own, or a commented template line) and appends only
 # where there is none: the file never holds a second one that disagrees, and the last one wins in
 # Python anyway. The reads come before the first write that shares their guard.
@@ -206,6 +241,24 @@
   when:
     - not (ansible_check_mode and not zulip_deployment.stat.exists)
     - zulip_push_notifications
+
+- name: Hold the public name in the settings
+  ansible.builtin.lineinfile:
+    path: /etc/zulip/settings.py
+    regexp: '^EXTERNAL_HOST\s*='
+    line: 'EXTERNAL_HOST = "{{ zulip_hostname }}"'
+  when:
+    - not (ansible_check_mode and not zulip_deployment.stat.exists)
+  notify: Restart Zulip
+
+- name: Hold the administrator's address in the settings
+  ansible.builtin.lineinfile:
+    path: /etc/zulip/settings.py
+    regexp: '^ZULIP_ADMINISTRATOR\s*='
+    line: 'ZULIP_ADMINISTRATOR = "{{ zulip_admin_email }}"'
+  when:
+    - not (ansible_check_mode and not zulip_deployment.stat.exists)
+  notify: Restart Zulip
 
 - name: Hold the push service in the settings
   ansible.builtin.lineinfile:
@@ -270,19 +323,6 @@
     group: root
     mode: "0644"
   when: zulip_push_registration is changed
-
-- name: Bind the uploads onto the data volume
-  ansible.builtin.command:
-    argv: [/usr/local/sbin/fundament-zulip-uploads, "{{ zulip_data_mount }}"]
-  changed_when: false
-
-- name: Create the dump staging directory
-  ansible.builtin.file:
-    path: /var/lib/zulip-dump
-    state: directory
-    owner: zulip
-    group: zulip
-    mode: "0700"
 
 # diff: false: the block holds the client id read from the store, and every run is made with
 # --diff, which would put it into the run's record.

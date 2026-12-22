@@ -309,7 +309,8 @@ class ServiceType:
     boot_files: dict[str, str] | None  # firmware -> boot file a provider hands to clients
     params: dict[str, ParamSpec]
     secrets: tuple[CatalogueSlot, ...]
-    restore: dict[str, Any] | None  # {dump, guard?, load?, directory?}: a provider's state
+    # {dump, guard?, load?, directory?, restore_point?}: a provider's state
+    restore: dict[str, Any] | None
     # A provider is the site's directory (no local users): {users, groups}, its user and
     # group containers under the base DN.
     directory: dict[str, str] | None = None

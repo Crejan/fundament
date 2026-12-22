@@ -16,7 +16,8 @@ argument_specs:
       zulip_version:
         type: str
         default: "12.1"
-        description: The pinned release; a restore installs this, so it must match the backup's.
+        description: The pinned release; a restore installs this, so it must match the backup's
+          (the load program refuses a dump of another Zulip version, base OS or Postgres major).
           The organisation and bot step calls into Zulip's code and is checked again at every
           bump.
       zulip_installer_sha256:
@@ -114,3 +115,20 @@ argument_specs:
         default: []
         description: The bots whose zuliprc slots this server's converge writes, each C(ref),
           C(name) (the account's short name) and C(full_name). Bound.
+      zulip_restore_kit:
+        type: list
+        elements: str
+        required: true
+        description: The kit's backup entries of this service, by name; the restore point
+          reprovisions them (fundament.storage.backup, tasks_from restore_point). Empty where
+          the site backs the chat server up by no entry. Bound.
+      zulip_restore_preserve:
+        type: dict
+        required: true
+        description: The entries of this service on engine preserve, name to the name of their
+          repository; the restore point reprovisions them. Bound.
+      zulip_restore_lock_wait:
+        type: int
+        required: true
+        description: Seconds preserve waits for a repository's lock at the restore point
+          (backups.yml read_lock_wait). Bound.

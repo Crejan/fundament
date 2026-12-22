@@ -179,6 +179,34 @@ on an app older than 12.0 gets none. The usage statistics are off unless stated.
 | site, a chat server that sent usage statistics and keeps doing so | `zulip_usage_statistics: true` as well |
 | operator, a chat server whose push is now off and whose registration should end | the hand step of the role's README, after cancelling any paid plan |
 
+### A lost chat server is restored by its own role, at its restore point
+
+A chat server whose backup repository holds a dump is now rebuilt from it by one converge:
+`fundament.edge.zulip` installs Zulip, binds the data volume and the uploads, and then restores the
+newest dump of its entry (`fundament.storage.backup`, `tasks_from: restore_point`), before it makes
+anything of its own (the settings it holds, the IdP login, the organisation, the bots). Before, the
+backup role tried the restore in phase storage, where Zulip is not installed, and a lost chat host
+could not be rebuilt by a converge. The service type states it as `restore: {restore_point: true}`
+(the chat server's); the identity provider's type does not, and keeps its order. The backup role no
+longer reprovisions the chat server's entries in phase storage. Nothing is required of a site.
+
+What a site meets: a converge of a chat host whose repository holds dumps is slower by the restore
+and needs the room `doc/storage.md#backup` names; a dump of another Zulip version, base OS or
+Postgres major than the host's is refused by `fundament-zulip-load` with one line naming both sets of
+values (move between releases by hand, as `ubuntu-26-04-server-joins-the-catalogue-beside-24-04`
+says); after a restore the public name and the administrator's address are the model's, set on every
+converge (`EXTERNAL_HOST`, `ZULIP_ADMINISTRATOR`), while the organisation's name and owner stay the
+dump's; and every converge checks each filled bot slot against the server: a slot whose key the
+restored server does not know (a bot made, or a key renewed, after the newest dump) fails the run
+naming the slot, and the operator removes that slot's value and converges again, as
+`doc/adr/chat-server-writes-its-bots-credentials.md` says. The backup unit of the chat host fails
+until the restore point passed, naming the guard file: that is the intended signal.
+
+| Who | Step |
+|---|---|
+| operator, a rebuilt chat host | converge it as for any host; where the run names a bot slot, remove that slot's value (`fundament secret`) and converge again |
+| operator, a chat host moving to another Ubuntu release or Postgres major | restore by hand, as before; the converge refuses a dump of another release |
+
 ### The chat server's installer is checked against a sha256
 
 `fundament.edge.zulip` fetches the installer tarball against a sha256: the role pins the one of its

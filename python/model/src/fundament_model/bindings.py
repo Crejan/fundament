@@ -761,6 +761,20 @@ def _client_id(site: Site, service: str) -> str | Lookup:
 
 
 # site-roles: the chat server.
+def _restore_point_entries(site: Site, host: str, service: str, role: str) -> dict[str, Any]:
+    """The entries of the service the role restores at its restore point: the kit's by name,
+    preserve's by name and repository, and the wait for a repository's lock."""
+    mine = [e for e in backups_on(site, host)
+            if e.source[0] == "service" and e.source[1] == service]
+    return {
+        f"{role}_restore_kit": sorted(e.name for e in mine if not backup_plan.is_preserve(e)),
+        f"{role}_restore_preserve": {e.name: site.backups.repositories[e.target[1]].name
+                                     for e in mine if backup_plan.is_preserve(e)},
+        f"{role}_restore_lock_wait": backup_plan.seconds(
+            backup_plan.defaults_of(site)["read_lock_wait"], "backups.yml read_lock_wait"),
+    }
+
+
 def bind_zulip(site: Site, host: str) -> dict[str, Any]:
     """The server's name (its first `via: self` publication, else the host's), the host's one
     LUKS volume with its slot, the sign-in at the site's issuer where it has one, and the bots
@@ -791,6 +805,7 @@ def bind_zulip(site: Site, host: str) -> dict[str, Any]:
         "zulip_oidc_secret": Lookup(f"service/{svc.name}/oidc-client-secret") if idp else "",
         "zulip_bots": [{"ref": w.ref, "name": w.bot, "full_name": w.title}
                        for w in written_slots(site) if w.host == host],
+        **_restore_point_entries(site, host, svc.name, "zulip"),
     }
 
 
@@ -2711,6 +2726,16 @@ def _preserve_release(site: Site, host: str, entries: list[str]) -> Any:
     return {arch: dict(pin) for arch, pin in site.backups.preserve_release.items()}
 
 
+def at_restore_point(site: Site, entry: Any) -> bool:
+    """Whether the entry is a service's whose type states `restore: {restore_point: true}`: its
+    load needs the software installed, so the service's role restores it and not the backup
+    role."""
+    kind, value = entry.source
+    return kind == "service" and bool(
+        (site.catalogue.service_types[site.services[value].type].restore or {})
+        .get("restore_point"))
+
+
 def bind_backup(site: Site, host: str) -> dict[str, Any]:
     """The settings file, preserve's files and the jobs from the one renderer, the secrets of
     the repositories the host writes, and for ZFS sources the sanoid sections and the
@@ -2748,9 +2773,12 @@ def bind_backup(site: Site, host: str) -> dict[str, Any]:
         "backup_repositories": repos,
         "backup_known_hosts": known_hosts,
         "backup_keep_files": backup_plan.keep_files(site, host, sorted(jobs)),
-        # the kit's verb, which reads backup.json; preserve's are every entry of backup_preserve
+        # the kit's verb, which reads backup.json; preserve's are every entry of backup_preserve.
+        # An entry of a type with a restore point is its service role's (`bind_zulip`).
         "backup_reprovision": sorted(e.name for e in entries if e.source[0] == "service"
-                                     and not backup_plan.is_preserve(e)),
+                                     and not backup_plan.is_preserve(e)
+                                     and not at_restore_point(site, e)),
+        "backup_at_restore_point": sorted(e.name for e in entries if at_restore_point(site, e)),
         "backup_read_lock_wait": backup_plan.seconds(
             backup_plan.defaults_of(site)["read_lock_wait"], "backups.yml read_lock_wait"),
         "backup_has_verify": any(e.verify for e in entries),

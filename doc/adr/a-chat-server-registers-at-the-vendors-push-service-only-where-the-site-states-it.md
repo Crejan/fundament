@@ -36,8 +36,12 @@ only, never run):
   contact address (`ZULIP_ADMINISTRATOR`), then one upload of the basic metadata
   (`zerver/management/commands/register_server.py`). It refuses to run while
   `ZULIP_SERVICE_PUSH_NOTIFICATIONS` is not `True`, and it keeps no local record of the registration.
-- Afterwards a cron job (`puppet/zulip/manifests/app_frontend_once.pp`, minute 5 of every hour) calls
-  `send_server_data_to_push_bouncer`. With push on the upload level is `BILLING`: per organisation
+- Afterwards a cron job (`puppet/zulip/manifests/app_frontend_once.pp`, minute 5 of every hour) runs
+  `update_analytics_counts`, which, where the upload level is above none, sleeps a skew of 0 to 599
+  seconds taken from a hash of the server's organisation id (`analytics/management/commands/update_analytics_counts.py`)
+  and then calls `send_server_data_to_push_bouncer`: the attempt of one server comes at a fixed time
+  after minute 5, up to minute 15. With both service settings off the level is none and the job
+  neither sleeps nor sends. With push on the upload level is `BILLING`: per organisation
   its id, uuid, host, url, name, type, creation date, authentication methods, the server's version
   and the audit rows of user creation, activation, deactivation and role changes
   (`zerver/lib/remote_server.py`). With the statistics setting on as well it is `ALL`: the message

@@ -131,7 +131,7 @@ profiles:
       # The chat server, where a zulip service row says.
       - {role: fundament.edge.zulip, phase: service, when: zulip_provider, os: [debian, ubuntu],
          bind: zulip, after: [fundament.storage.backup],
-         why: "the first run restores through the backup role's units"}
+         why: "the role restores at its restore point, through the backup role's task file, program and settings"}
       # fundament.cloud: an estate's booking service, in its own environment under the kit's prefix.
       - {role: fundament.cloud.booking, phase: service, when: cloud_booking_provider,
          os: [debian, ubuntu], bind: booking,
@@ -234,7 +234,8 @@ profiles:
          why: "the program is a kit entry point and the pool key file must exist"}
       # After the service phase, whose roles install the services the dumps read: a seed before
       # them fails on a service not yet there, on the first converge and on every one after a
-      # stop. backup stays before them so that a fresh service restores first.
+      # stop. backup stays before them because it delivers the programs, settings and units;
+      # a service type with a restore point is restored inside its own role, after its install.
       - {role: fundament.storage.backup_seed, phase: observe, when: backups, os: [debian, ubuntu],
          bind: backup_seed,
          after: [fundament.storage.backup, fundament.edge.zulip, fundament.identity.keycloak],

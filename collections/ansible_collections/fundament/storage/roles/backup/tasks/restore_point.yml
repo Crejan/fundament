@@ -1,0 +1,55 @@
+---
+# Included by the role of a service type with a restore point (its restore block states it), at
+# the point where the software is installed and the data volume bound and nothing of the
+# service's own state is made yet: Zulip's restore needs Zulip installed, so the backup role's
+# own run in phase storage cannot do it. The same two verbs as main.yml's, for the entries of one
+# service. A killed run is safe over: the guard file is made only after the load, and the
+# service's own load program brings the host to a state it accepts.
+- name: Say which services the real run restores or proves empty
+  ansible.builtin.debug:
+    msg: >-
+      fundament-backup reprovision {{ item }}: restores a fresh service from its repository,
+      bootstraps or initialises it, or proves there is nothing to restore (then no change)
+  loop: &backup_restore_kit_loop "{{ backup_restore_kit }}"
+  when: ansible_check_mode
+  changed_when: true
+
+- name: Restore a fresh service, or prove there is nothing to restore
+  ansible.builtin.command:
+    argv: [/usr/local/sbin/fundament-backup, reprovision, "{{ item }}"]
+  loop: *backup_restore_kit_loop
+  register: backup_restored
+  changed_when: "'changed' in backup_restored.stdout"
+
+- name: Say which repositories the real run asks preserve to restore
+  ansible.builtin.debug:
+    msg: >-
+      preserve reprovision {{ item.value }} (backup {{ item.key }}): restores a fresh service,
+      bootstraps it, or finds nothing to do (then no change)
+  loop: &backup_restore_preserve_loop "{{ backup_restore_preserve | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: ansible_check_mode
+  changed_when: true
+
+- name: Restore a fresh service from preserve's repository, or prove there is nothing to restore
+  ansible.builtin.command:
+    argv:
+      - /usr/local/bin/preserve
+      - reprovision
+      - "{{ item.value }}"
+      - --config
+      - "/etc/fundament/backup/{{ item.key }}.toml"
+      - --lock-wait
+      - "{{ backup_restore_lock_wait }}"
+      - --format
+      - json
+  loop: *backup_restore_preserve_loop
+  loop_control:
+    label: "{{ item.key }}"
+  register: backup_restored_preserve
+  changed_when: >-
+    backup_restored_preserve.rc == 0 and
+    ((backup_restored_preserve.stdout | from_json).repository == 'initialised'
+    or (backup_restored_preserve.stdout | from_json).dumps
+    | selectattr('state', 'in', ['restored', 'bootstrapped']) | list | length > 0)

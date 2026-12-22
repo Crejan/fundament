@@ -816,8 +816,10 @@ zulip:
   leaver: {do: "on its host: su zulip -c \"/home/zulip/deployments/current/manage.py
     deactivate_user -f -r '<organisation>' <mail>\" (empty organisation for the server's own
     name); a bot is deactivated or given another owner"}
+  # restore_point: the load runs Zulip's own restore, which needs Zulip installed, so the role
+  # restores at its restore point and the backup role does not reprovision this type's entries.
   restore: {dump: fundament-zulip-dump, guard: fundament-zulip-guard, load: fundament-zulip-load,
-            directory: true}
+            directory: true, restore_point: true}
   deliveries:
     chat: {order: 110, keyed_by: mail, on: [onboard, offboard]}
   observability:

@@ -100,8 +100,9 @@
   loop: [/usr/local/sbin/fundament-backup, /etc/fundament/backup.json]
   when: not _backup_kit
 
-# Before any unit exists and before the service's phase: a restored dump is in place when it
-# first comes up, and a backup never runs ahead of it.
+# Before any unit exists, for a service whose load needs no software of its own (the entries of
+# a type with a restore point are its role's: tasks/restore_point.yml). A backup never runs
+# ahead of a restore: the guard file is made only after one.
 # Neither program has a dry run; the dry run names what the real run asks of it.
 - name: Say which services the real run restores or proves empty
   ansible.builtin.debug:
@@ -120,14 +121,15 @@
   changed_when: "'changed' in backup_reprovisioned.stdout"
 
 # preserve takes any target, so each of its entries is asked, a tree's too: no run makes a
-# repository.
+# repository. A service entry with a restore point is its role's to ask, later.
 - name: Say which repositories the real run asks preserve to reprovision
   ansible.builtin.debug:
     msg: >-
       preserve reprovision {{ item.value.target[0].name }} (backup {{ item.key }}): makes an
       absent repository, restores or bootstraps a fresh service, or finds nothing to do (then no
       change)
-  loop: &backup_preserve_loop "{{ backup_preserve | dict2items }}"
+  loop: &backup_preserve_loop >-
+    {{ backup_preserve | dict2items | rejectattr('key', 'in', backup_at_restore_point) | list }}
   loop_control:
     label: "{{ item.key }}"
   when: ansible_check_mode
