@@ -1,6 +1,7 @@
 ---
-# The organisation where the server has none, and the bot of each slot this server writes that
-# holds no value, its zuliprc into the slot. A filled slot is left as it is.
+# The organisation where the server has none, the bot of each slot this server writes that
+# holds no value, its zuliprc into the slot (a filled slot is left as it is), and, where the site
+# states the push service, every organisation requiring end-to-end encrypted notifications.
 - name: Find the bot slots without a value
   ansible.builtin.set_fact:
     zulip_bots_empty: >-
@@ -14,7 +15,8 @@
     msg: >-
       check mode: the real run makes the organisation {{ zulip_organization_name }} where the
       server has none, and the bots of
-      {{ zulip_bots_empty | default([]) | map(attribute='ref') | join(', ') or 'no empty slot' }}
+      {{ zulip_bots_empty | default([]) | map(attribute='ref') | join(', ') or 'no empty slot' }}{{
+      ', and has each organisation require end-to-end encrypted push notifications' if zulip_push_notifications else '' }}
   changed_when: zulip_bots_empty | default([]) | length > 0
   when: ansible_check_mode
 
@@ -41,9 +43,10 @@
       environment:
         FUNDAMENT_ZULIP_ACCOUNTS: >-
           {{ {'organization': zulip_organization_name, 'owner': zulip_organization_owner,
-              'bots': zulip_bots_empty | default([]), 'dir': zulip_accounts_dir} | to_json }}
+              'bots': zulip_bots_empty | default([]), 'dir': zulip_accounts_dir,
+              'require_e2ee_push': zulip_push_notifications} | to_json }}
       register: zulip_accounts
-      changed_when: "'fundament: made' in zulip_accounts.stdout"
+      changed_when: "'fundament: made' in zulip_accounts.stdout or 'fundament: set' in zulip_accounts.stdout"
 
     - name: Write each new credential into its slot
       fundament.core.secret_put:

@@ -13,6 +13,16 @@
       {{ zulip_installer_url }}/, look at it, run `sha256sum` on the file and state the digest as
       fundament.edge.zulip.zulip_installer_sha256 beside the version
 
+# Before the first change too: the statistics go to the push service, which a site that did not
+# state it has not accepted.
+- name: Refuse usage statistics without the push service
+  ansible.builtin.assert:
+    that: zulip_push_notifications or not zulip_usage_statistics
+    quiet: true
+    fail_msg: >-
+      zulip_usage_statistics is true and zulip_push_notifications is not: the statistics go to the
+      vendor's push service, which the site has not accepted. State both, or neither.
+
 - name: Install helpers
   ansible.builtin.apt:
     name: [ca-certificates, cryptsetup]
@@ -104,14 +114,106 @@
     - not (ansible_check_mode and zulip_installer is changed)
 
 # A self-signed certificate: the trusted one is the issuer's, pushed in by the product; certbot
-# would prompt for the ToS and die on EOF.
+# would prompt for the ToS and die on EOF. The vendor's push service only where the site states it
+# (zulip_installer_service_args).
 - name: Run the installer
   ansible.builtin.command:
-    argv: [/root/zulip-server/scripts/setup/install, --self-signed-cert,
-           "--email={{ zulip_admin_email }}", "--hostname={{ zulip_hostname }}",
-           --push-notifications, --agree-to-terms-of-service]
+    argv: "{{ ['/root/zulip-server/scripts/setup/install', '--self-signed-cert',
+               '--email=' ~ zulip_admin_email, '--hostname=' ~ zulip_hostname]
+              + zulip_installer_service_args }}"
     creates: /home/zulip/deployments/current
   when: not zulip_deployment.stat.exists
+
+# The installer writes the two service lines of settings.py once, and a restored /etc/zulip carries
+# whatever the earlier server had, so every run holds both to the site's values. lineinfile
+# replaces the last assignment (the installer's own, or a commented template line) and appends only
+# where there is none: the file never holds a second one that disagrees, and the last one wins in
+# Python anyway. The reads come before the first write that shares their guard.
+- name: Read whether the settings have the push service on
+  ansible.builtin.command:
+    argv: [grep, -Eq, '^ZULIP_SERVICE_PUSH_NOTIFICATIONS[[:space:]]*=[[:space:]]*True[[:space:]]*$',
+           /etc/zulip/settings.py]
+  register: zulip_push_was_on
+  changed_when: false
+  failed_when: zulip_push_was_on.rc not in [0, 1]
+  check_mode: false
+  when:
+    - not (ansible_check_mode and not zulip_deployment.stat.exists)
+
+- name: Read whether the registration was made for this name and address
+  ansible.builtin.command:
+    argv: [grep, -qxF, -e, "registered {{ zulip_hostname }} {{ zulip_admin_email }}", "{{ zulip_push_registration_file }}"]
+  register: zulip_push_registered
+  changed_when: false
+  failed_when: zulip_push_registered.rc not in [0, 1, 2]
+  check_mode: false
+  when:
+    - not (ansible_check_mode and not zulip_deployment.stat.exists)
+    - zulip_push_notifications
+
+- name: Hold the push service in the settings
+  ansible.builtin.lineinfile:
+    path: /etc/zulip/settings.py
+    regexp: '^#?\s*ZULIP_SERVICE_PUSH_NOTIFICATIONS\s*='
+    line: "ZULIP_SERVICE_PUSH_NOTIFICATIONS = {{ 'True' if zulip_push_notifications else 'False' }}"
+  when:
+    - not (ansible_check_mode and not zulip_deployment.stat.exists)
+  notify: Restart Zulip
+
+- name: Hold the usage statistics in the settings
+  ansible.builtin.lineinfile:
+    path: /etc/zulip/settings.py
+    regexp: '^#?\s*ZULIP_SERVICE_SUBMIT_USAGE_STATISTICS\s*='
+    line: "ZULIP_SERVICE_SUBMIT_USAGE_STATISTICS = {{ 'True' if zulip_usage_statistics else 'False' }}"
+  when:
+    - not (ansible_check_mode and not zulip_deployment.stat.exists)
+  notify: Restart Zulip
+
+# The role never deactivates a registration: that cannot be undone without the vendor's support.
+- name: Say that a registration made earlier stays at the vendor
+  ansible.builtin.debug:
+    msg: >-
+      push notifications were on in this server's settings and are now off: the server stops
+      forwarding and uploading, but a registration made earlier stays at the vendor's push service,
+      and deactivating it is the operator's hand step (README of fundament.edge.zulip,
+      "Switching push off")
+  when:
+    - not zulip_push_notifications
+    - zulip_push_was_on.rc | default(1) == 0
+
+- name: Say what the real run does for the push service
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the real run registers the server at the vendor's push service, in the name of
+      the site's administrator address, once for this name and address
+  changed_when: true
+  when:
+    - zulip_push_notifications
+    - zulip_push_registered.rc | default(1) != 0
+    - ansible_check_mode
+
+# The installer registers on a first install too, but only warns where that fails; this run says so.
+- name: Register the server at the vendor's push service
+  become: true
+  become_user: zulip
+  ansible.builtin.command:
+    argv: [/home/zulip/deployments/current/manage.py, register_server, --agree-to-terms-of-service]
+    chdir: /home/zulip
+  register: zulip_push_registration
+  changed_when: true
+  when:
+    - not (ansible_check_mode and not zulip_deployment.stat.exists)
+    - zulip_push_notifications
+    - zulip_push_registered.rc | default(1) != 0
+
+- name: Record the registration
+  ansible.builtin.copy:
+    content: "registered {{ zulip_hostname }} {{ zulip_admin_email }}\n"
+    dest: "{{ zulip_push_registration_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: zulip_push_registration is changed
 
 - name: Bind the uploads onto the data volume
   ansible.builtin.command:

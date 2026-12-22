@@ -212,7 +212,19 @@ refused. Bound as well: `zulip_bots`, the slots this server writes. Site values:
 sign-in at the issuer states), `zulip_version` (in lockstep with the live server: a restore installs
 it), `zulip_installer_sha256` (the tarball's digest; empty takes the one the role pins for its default
 version, any other version needs it and the run stops before its first change without it),
-`zulip_oidc_display_name`.
+`zulip_oidc_display_name`, `zulip_push_notifications` and `zulip_usage_statistics` (both default
+false).
+
+The vendor's push service: the role never accepts the vendor's terms and never registers the server
+there unless the site states it. `zulip_push_notifications: true` accepts the vendor's Terms of
+Service, Privacy Policy and Rules of Use for its Mobile Push Notification Service in the name of
+`zulip_admin_email`, registers the server with its public name and that address, sends the basic
+metadata of each organisation every hour, needs a paid plan above ten users, and has every
+organisation require end-to-end encrypted notifications. `zulip_usage_statistics: true` (refused
+without it) adds the usage statistics. The two settings are held on every converge; a registration
+made earlier is never deactivated by the role (the hand step is in the
+[role's README](../collections/ansible_collections/fundament/edge/roles/zulip/README.md#switching-push-off)).
+Record: [the ADR](adr/a-chat-server-registers-at-the-vendors-push-service-only-where-the-site-states-it.md).
 
 The trusted certificate replaces the installer's pair through `cert_receive`: the `zulip` type's
 `certificate` block names `/etc/ssl/private/zulip.key`, `/etc/ssl/certs/zulip.combined-chain.crt` and

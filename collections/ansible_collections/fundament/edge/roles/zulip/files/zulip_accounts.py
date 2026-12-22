@@ -1,6 +1,7 @@
 # Fed to `manage.py shell` as the zulip user (tasks/accounts.yml): the organisation where the
-# server has none, and each wanted bot with its zuliprc. No documented command makes a bot, so
-# this calls into Zulip's code: check it again at every bump of zulip_version.
+# server has none, each wanted bot with its zuliprc, and where the site states the push service
+# the organisations' end-to-end requirement. No documented command makes a bot, so this calls
+# into Zulip's code: check it again at every bump of zulip_version.
 import json
 import os
 import sys
@@ -9,6 +10,7 @@ from email.headerregistry import Address
 from django.conf import settings
 from django.core.management import call_command
 from zerver.actions.create_user import do_create_user, notify_created_bot
+from zerver.actions.realm_settings import do_set_realm_property
 from zerver.models import Realm, UserProfile
 from zerver.models.users import get_user_by_delivery_email
 
@@ -21,6 +23,16 @@ if not organisations.exists():
     call_command("create_realm", want["organization"], want["owner"]["email"],
                  want["owner"]["full_name"])
     print("fundament: made the organisation")
+
+# Without it an app older than 12.0 gets message content in clear through the vendor's service.
+# Only ever set on: a server that never had the push service has nothing to protect, and the
+# role does not undo what an administrator chose.
+if want["require_e2ee_push"]:
+    for realm in organisations.filter(deactivated=False):
+        if not realm.require_e2ee_push_notifications:
+            do_set_realm_property(realm, "require_e2ee_push_notifications", True,
+                                  acting_user=None)
+            print("fundament: set the end-to-end requirement")
 
 if want["bots"]:
     active = list(organisations.filter(deactivated=False))

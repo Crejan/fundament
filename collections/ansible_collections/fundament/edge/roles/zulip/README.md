@@ -14,7 +14,44 @@ name), the host's one volume (`zulip_data_device` where stated, `zulip_data_size
 `zulip_data_mount`, `zulip_luks_mapper_name`, `zulip_luks_key` from slot `host/<host>/luks-<volume>`), `zulip_oidc_*` from the site's IdP or
 external issuer (client id the service name), `zulip_bots`. Site values: `zulip_admin_email`,
 `zulip_organization_name`, `zulip_organization_owner` (all required), `zulip_version`, `zulip_installer_sha256`,
-`zulip_installer_url` (an https URL without a trailing slash, checked at load), `zulip_oidc_display_name`.
+`zulip_installer_url` (an https URL without a trailing slash, checked at load), `zulip_oidc_display_name`,
+`zulip_push_notifications` and `zulip_usage_statistics` (both false unless stated).
+
+## The vendor's push service
+
+The role never accepts a vendor's terms and never registers a server unless the site states it.
+`zulip_push_notifications: true` states the site's acceptance of the vendor's Terms of Service,
+Privacy Policy and Rules of Use for the Mobile Push Notification Service, in the name of
+`zulip_admin_email`. The server is then registered at the vendor with its public name and that address,
+the vendor gets the basic metadata of each organisation every hour, a site of more than ten users
+needs a paid plan, and every organisation requires end-to-end encrypted notifications (an app older
+than 12.0 gets none, where it would otherwise send content in clear through the vendor).
+`zulip_usage_statistics: true` adds the usage statistics and is refused without the first. Both
+false: the installer gets `--no-push-notifications --no-submit-usage-statistics`, and a site loses
+only push notifications to the official mobile apps.
+
+Every converge holds `ZULIP_SERVICE_PUSH_NOTIFICATIONS` and `ZULIP_SERVICE_SUBMIT_USAGE_STATISTICS` in
+`/etc/zulip/settings.py` to the two values: the line the installer wrote is replaced in place, so the
+file holds one assignment of each. The role registers with `manage.py register_server` once per name
+and address: the file `/var/lib/fundament-zulip-push-registration` (written after a registration that
+succeeded) says so, and the vendor is never asked. A first install registers through the installer
+and then once more through the role, which fails the run where the installer only warned. A
+dry run registers nothing and contacts nobody.
+
+### Switching push off
+
+A site that stated push before this role held the values (every earlier server was installed with
+both on) and states nothing now gets both settings off at its next converge: the server stops
+forwarding and uploading, and the mobile apps get no notifications. The converge says in one line
+that a registration made earlier stays at the vendor. The role never deactivates it, because that
+cannot be undone without the vendor's support. Deactivating, and asking the vendor to delete what it
+holds, is a hand step of the site's operator, after cancelling any paid plan. The command refuses
+to run while the setting is off, so on the server, as root: set `ZULIP_SERVICE_PUSH_NOTIFICATIONS = True`
+in `/etc/zulip/settings.py`, run
+`su zulip -c '/home/zulip/deployments/current/manage.py register_server --deactivate'`, set the line
+back to `False` and run `/home/zulip/deployments/current/scripts/restart-server` (the next converge
+would also put it back). The server's credentials (`zulip_org_id`, `zulip_org_key`) stay in
+`/etc/zulip/zulip-secrets.conf` and in every dump either way.
 
 Traps: the installer tarball is fetched against a sha256 (`vars/main.yml` pins the one of the default
 version, `zulip_installer_sha256` states another's), and a version without one stops the run before

@@ -81,6 +81,10 @@ prints. A name a role dials that the machine cannot resolve (a hub's public name
   throwaway state only: a vendor installer's own fetches (which no role pins) are let through for that
   state by `allow-extra.txt` under `TRIAL_HOST_HOME`, one `name  # what asked for it` per line, each only
   after `vm/proxy.log` shows the installer asked; the list is what a site's fence for that host must allow.
+  A name goes on a state's list only for a DOWNLOAD an installer makes. A service that registers the
+  machine, accepts terms, takes telemetry or sends anything in a site's name is never let through from
+  a trial: a run that stops for such a name is reported, not helped along (a trial of the chat server
+  once registered a throwaway machine at the vendor's push service under the site copy's names).
 - Proxmox's `pveam` ignores the environment's proxy and reads it from `/etc/pve/datacenter.cfg`: a unit
   of the machine (`reshape.sh`) writes `http_proxy` there once Proxmox runs.
 

@@ -8,3 +8,14 @@ zulip_accounts_dir: /run/fundament-zulip-accounts
 # for the tarball (first-use trust; the operator compares it once, see the README).
 zulip_pinned_sha256:
   "12.1": 320a3a4126a1bdd1166d0f716c38f396bf7c9dcba1febcaba26d39b15afff229
+# What the installer is told about the vendor's push service. Only a site that states
+# zulip_push_notifications accepts the vendor's terms and registers; every other run passes the
+# flags that leave both off, and the statistics stay off unless the site states them as well.
+zulip_installer_service_args: >-
+  {{ (['--push-notifications', '--agree-to-terms-of-service'] if zulip_push_notifications
+      else ['--no-push-notifications'])
+     + ([] if zulip_usage_statistics else ['--no-submit-usage-statistics']) }}
+# Written once the registration succeeded, with the name and address it was made for: a changed
+# name or address is registered again, and a restored or rebuilt host (which has no such file)
+# registers once. The vendor is never asked whether the server is registered.
+zulip_push_registration_file: /var/lib/fundament-zulip-push-registration
