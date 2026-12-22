@@ -53,6 +53,19 @@ back to `False` and run `/home/zulip/deployments/current/scripts/restart-server`
 would also put it back). The server's credentials (`zulip_org_id`, `zulip_org_key`) stay in
 `/etc/zulip/zulip-secrets.conf` and in every dump either way.
 
+## Installed means finished
+
+The role runs the installer where `/var/lib/fundament-zulip-installed` is absent and the installer's
+own link `/home/zulip/deployments/current` is too, and writes the marker once the installer ended
+with rc 0. The link alone proves nothing: the installer makes it before it creates the database. A
+host with the link and no marker (installed by an older form of the role, or an installer that died)
+counts as finished where `manage.py migrate --check` as the zulip user says every migration is
+applied; the role then writes the marker and does not install again. Otherwise the run stops with
+one line, because the installer's `create-database` drops and recreates the database and the role
+will not do that over one it cannot read. If Postgres and the data volume are up and the install
+never finished, remove the link as root (`rm /home/zulip/deployments/current`) and converge again:
+the installer is meant to be retried.
+
 Traps: the installer tarball is fetched against a sha256 (`vars/main.yml` pins the one of the default
 version, `zulip_installer_sha256` states another's), and a version without one stops the run before
 its first change. The vendor publishes no checksum or signature, so the pinned value is first-use trust

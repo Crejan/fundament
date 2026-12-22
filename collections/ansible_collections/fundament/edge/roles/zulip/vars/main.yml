@@ -19,3 +19,7 @@ zulip_installer_service_args: >-
 # name or address is registered again, and a restored or rebuilt host (which has no such file)
 # registers once. The vendor is never asked whether the server is registered.
 zulip_push_registration_file: /var/lib/fundament-zulip-push-registration
+# Written after the installer ended with rc 0 (or after the database proved an older install
+# finished): the role's one test for "installed". The installer's own link,
+# /home/zulip/deployments/current, exists before the database does.
+zulip_installed_marker: /var/lib/fundament-zulip-installed

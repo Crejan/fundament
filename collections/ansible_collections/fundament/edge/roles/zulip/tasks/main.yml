@@ -73,10 +73,54 @@
     argv: [/usr/local/sbin/fundament-zulip-data-volume, "{{ zulip_volume.uuid }}", "{{ zulip_luks_mapper_name }}", "{{ zulip_data_mount }}", /root/.zulip-data-luks.key]
   changed_when: false
 
+# "Installed" is a finished install, not the link /home/zulip/deployments/current: the installer
+# makes that link before it creates the database, so one that died after it left a host that
+# looked done. The role writes the marker once the installer ended with rc 0. A host the older
+# form of the role installed has the link and no marker: it counts as installed where the database
+# says every migration is applied (initialize-database, the installer's last step on the data,
+# runs them), and the role writes the marker then. A link with neither stops the run: the
+# installer's create-database drops and recreates the database, so the role never runs it over one
+# it cannot read (Postgres down, the volume not mounted) on a guess. Past that stop, the link is
+# there only where the install is finished, so below it "no link" is "the installer runs".
+- name: Look for the finished-install marker
+  ansible.builtin.stat:
+    path: "{{ zulip_installed_marker }}"
+  register: zulip_marker
+
 - name: Check for an existing deployment
   ansible.builtin.stat:
     path: /home/zulip/deployments/current
   register: zulip_deployment
+
+- name: Read whether an install without a marker finished
+  become: true
+  become_user: zulip
+  ansible.builtin.command:
+    argv: [/home/zulip/deployments/current/manage.py, migrate, --check]
+    chdir: /home/zulip
+  register: zulip_finished
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when:
+    - not (ansible_check_mode and not zulip_deployment.stat.exists)
+    - zulip_deployment.stat.exists
+    - not zulip_marker.stat.exists
+
+- name: Stop at an install that did not finish
+  ansible.builtin.fail:
+    msg: >-
+      /home/zulip/deployments/current exists, the role has not recorded a finished install
+      ({{ zulip_installed_marker }}), and the database does not report every migration applied
+      (or Postgres is not reachable). The installer died after it made the link, or the database
+      is down. The role does not run the installer over it: that drops and recreates the database.
+      If Postgres and the data volume are up and the install never finished, remove the link as
+      root (`rm /home/zulip/deployments/current`) and converge again; the installer is meant to be
+      retried.
+  when:
+    - zulip_deployment.stat.exists
+    - not zulip_marker.stat.exists
+    - zulip_finished.rc | default(1) != 0
 
 - name: Download the pinned installer
   ansible.builtin.get_url:
@@ -96,12 +140,6 @@
     mode: "0755"
   when: not zulip_deployment.stat.exists
 
-- name: Say what the real run does with the installer
-  ansible.builtin.debug:
-    msg: >-
-      check mode: the real run unpacks and runs the installer of {{ zulip_version }}{{ ', then configures the IdP login' if zulip_oidc_issuer else '' }}
-  when: ansible_check_mode and not zulip_deployment.stat.exists
-
 - name: Unpack the installer
   ansible.builtin.unarchive:
     src: "/root/zulip-server-{{ zulip_version }}.tar.gz"
@@ -113,6 +151,15 @@
     - not zulip_deployment.stat.exists
     - not (ansible_check_mode and zulip_installer is changed)
 
+- name: Say what the real run does with the installer
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the real run unpacks and runs the installer of {{ zulip_version }}{{ ', then configures the IdP login' if zulip_oidc_issuer else '' }}
+  changed_when: true
+  when:
+    - not zulip_deployment.stat.exists
+    - ansible_check_mode
+
 # A self-signed certificate: the trusted one is the issuer's, pushed in by the product; certbot
 # would prompt for the ToS and die on EOF. The vendor's push service only where the site states it
 # (zulip_installer_service_args).
@@ -121,8 +168,17 @@
     argv: "{{ ['/root/zulip-server/scripts/setup/install', '--self-signed-cert',
                '--email=' ~ zulip_admin_email, '--hostname=' ~ zulip_hostname]
               + zulip_installer_service_args }}"
-    creates: /home/zulip/deployments/current
   when: not zulip_deployment.stat.exists
+
+# Here, before anything else can fail: the installer ended, or the database proved it had.
+- name: Record the finished install
+  ansible.builtin.copy:
+    content: "the installer of this host ended with rc 0\n"
+    dest: "{{ zulip_installed_marker }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: not zulip_marker.stat.exists
 
 # The installer writes the two service lines of settings.py once, and a restored /etc/zulip carries
 # whatever the earlier server had, so every run holds both to the site's values. lineinfile
@@ -228,11 +284,14 @@
     group: zulip
     mode: "0700"
 
+# diff: false: the block holds the client id read from the store, and every run is made with
+# --diff, which would put it into the run's record.
 - name: Configure the IdP login
   ansible.builtin.blockinfile:
     path: /etc/zulip/settings.py
     marker: "# {mark} MANAGED BLOCK: the IdP login (fundament.edge.zulip)"
     block: "{{ lookup('template', 'zulip-oidc.py.j2') }}"
+  diff: false
   when: &zulip_idp_when
     - zulip_oidc_issuer | length > 0
     - not (ansible_check_mode and not zulip_deployment.stat.exists)
