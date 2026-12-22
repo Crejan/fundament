@@ -43,6 +43,35 @@ a shim under the state (`shim/ssh`): the address `192.0.2.10` reaches the machin
 the account chrooted): the trial site states host `10.99.0.2` and, for the repository, the host key line the script
 prints. A name a role dials that the machine cannot resolve (a hub's public name) is a line in its `/etc/hosts`.
 
+## The restore run
+
+    TRIAL_HOST_HOME=$HOME/.cache/gastown/trial-host-4 TRIAL_HOST_SSH_PORT=2225 \
+        python3 tools/trial-host/restore_run.py
+
+The check of the invariant
+[a_fresh_service_makes_no_state_of_its_own_before_its_newest_dump_is_loaded](../../invariants/a_fresh_service_makes_no_state_of_its_own_before_its_newest_dump_is_loaded.md):
+one command, PASS with one `record:` line or the first deviation (exit status 1). Both variables are
+required. The state holds the snapshots `fresh`, `zulip-installed` (the chat server installed with
+the role of the tree, its organisation and bots made, the off-site stand-in inside the machine)
+and `installed-bare` (installed, nothing of its own, the stand-in up); the trial copy of the site
+states `zulip_enable_push_and_agree_to_terms: false`, which the run never sets. The run works on
+restores of the snapshots and takes none, and no part of it is by hand.
+
+It needs 40 GiB free under the state and 12 GiB of memory, refuses where a machine of the state
+runs, where a snapshot is missing, where the trial copy states another push value, and where the
+state's proxy lets `push.zulipchat.com` through. Then: the product of the tree under the state
+(`install-product`); on `zulip-installed` a marker (a channel with a name made for the run) that only
+the dump brings back, the backup unit, the repository carried out; on `installed-bare` the repository
+carried in, the backup unit failing and naming the guard file, ONE converge, then the marker, the
+organisation (its id and creation time) and the bots of the dump, no `fundament: made` in the
+converge's output, the guard file, the same snapshots in the repository as carried in (no seed),
+the first backup (one new snapshot, holding the marker). The machine is stopped, the scratch removed
+and the state's snapshots compared on every way out, a Ctrl-C included.
+
+`restore-run/` under the state holds, per run, a log of its steps and the converge's output. They
+carry the trial copy's names and stay there. Two hours of machine time: three boots of about three
+minutes, the converge the rest.
+
 ## What verifies it, and its way out
 
 - Ubuntu: Ubuntu's own cloud image (`cloud-images.ubuntu.com/releases/<number>/release/`), which is what a
