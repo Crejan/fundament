@@ -7,7 +7,7 @@ half of the seat protocol (`fundament-claim-seat`, `fundament-release-seat` and 
 Inputs: bound `dcv_server_license_endpoint`, `_login_mode`, `_kit_prefix`, `_manager_account`, `_manager_key`, `_manager_from`, `_manager_expiry_days`; a site sets
 `dcv_server_seat_group`, and where it differs `_token_ttl`, `_host_mode`, `_disable_quic`,
 `_seat_sudoers`, `_install_xfce`, `_session_owner`; for a local copy of the bundle `_package_url` and
-`_sha256`, empty taking the release's own (24.04: a third party's mirror, no checksum; 26.04: the vendor's). The license endpoint comes from the `dcv` service
+`_sha256`, empty taking the release's own (the vendor's own bundle with its published checksum; a site's own URL needs its own checksum, or the install stops before the download). The license endpoint comes from the `dcv` service
 the host provides: a host that runs the role and provides none is refused, and `license: ""` is the
 site's statement that the provider licenses DCV itself. On a node class it is the address the
 booked nodes' tunnel routes.

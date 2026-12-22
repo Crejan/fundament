@@ -91,10 +91,10 @@ Proposed, built for the hand test ([the record](adr/ubuntu-26-04-seats-run-gnome
 The role follows the host's release; a 24.04 seat renders what it rendered.
 
 - **The bundle follows the release.** `dcv_server_package_url` and `_sha256` empty take the release's row:
-  on 24.04 a third party's mirror of the 2025.0 bundle without a checksum, as before; on 26.04 the vendor's
+  on 24.04 the vendor's 2025.0 `ubuntu2404` bundle with the checksum the vendor publishes beside it; on 26.04 the vendor's
   2026.0 `ubuntu2604` bundle with the checksum the vendor publishes beside it (the `.sha256sum` of that
-  file; the archive matched it when read on 2026-12-06, and neither it nor its packages are signed). A site that names a URL names its checksum, or none is
-  checked. The install check asks for what the release's bundle must leave installed.
+  file; the archive matched it when read on 2026-12-06, and neither it nor its packages are signed). A site that names a URL names its checksum, or the install stops
+  before the download. The install check asks for what the release's bundle must leave installed.
 - **The coupling follows the display manager.** The drop-ins sit on `lightdm.service` (X socket cleanup) and
   `dcvserver.service` (`lightdm-dependency.conf`, `PartOf=lightdm.service`), and a change of
   `/etc/lightdm/lightdm.conf.d/50-fundament-dcv.conf` restarts LightDM. The user list is `gnome_desktop`'s
@@ -429,7 +429,7 @@ spelled out.
 | Members of the entitlement `place-admin`'s group, `ent-place-admin`, or of a role that holds it | directory or `persons.yml` | Who administers `place` and every desktop; a site with a group of its own maps it in `identity.yml` |
 | `seat_manager_checkout` (path, required) | host or class | The seat manager's checkout on the controller |
 | `seat_manager_dashboard_url_template` (str, default empty) | host or class | A seat's dashboard link, `{instance}` and `{hostname}` substituted in the browser; empty hides it |
-| `dcv_server_package_url`, `_sha256` (str, default empty) | class | A local copy of the bundle; empty takes the release's bundle: on 24.04 a third party's URL with no checksum, on 26.04 the vendor's with its published checksum |
+| `dcv_server_package_url`, `_sha256` (str, default empty) | class | A local copy of the bundle; empty takes the release's bundle: the vendor's with its published checksum on 24.04 (2025.0) and on 26.04 (2026.0); a URL of the site's own needs its checksum |
 | `gnome_desktop_profile` (`full`, `minimal`), `gnome_desktop_chrome` (bool) | class | Desktop size, Chrome |
 | `desktop_kiosk_lock_idle_seconds` (int, default 7200) | class | Idle lock; 0 without passwords |
 | `nvidia_desktop_seat_force` (bool, default false) | host, for one converge | Change the driver on a busy seat |

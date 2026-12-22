@@ -54,13 +54,14 @@ argument_specs:
       dcv_server_package_url:
         type: str
         default: ""
-        description: The DCV bundle; empty takes the role's for the host's release, a third party's
-          mirror of the 2025.0 bundle on 24.04, the vendor's 2026.0 C(ubuntu2604) bundle on 26.04.
+        description: The DCV bundle; empty takes the role's for the host's release, the vendor's 2025.0
+          C(ubuntu2404) bundle on 24.04, the vendor's 2026.0 C(ubuntu2604) bundle on 26.04.
       dcv_server_package_sha256:
         type: str
         default: ""
         description: The bundle's checksum; empty takes the role's for its own bundle (the vendor's
-          published one on 26.04, none on 24.04) and checks nothing for a URL a site names.
+          published one); a URL a site names needs its own, and an install without a checksum stops
+          before the download.
       dcv_server_token_verifier_port:
         type: int
         default: 9999

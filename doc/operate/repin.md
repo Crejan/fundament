@@ -414,6 +414,17 @@ whose last run installed the desktop has its crash reporter, error tracker and f
 purged by the first converge of this release (one change in `base`) and keeps its desktop. Nothing
 is required of a site.
 
+### The DCV bundle of Ubuntu 24.04 comes from the vendor, and no bundle is fetched unchecked
+
+`dcv_server` took the 24.04 bundle from a third party's mirror with no checksum, and fetched
+whatever a site's own `dcv_server_package_url` named the same way. Now the 24.04 row is the vendor's
+own 2025.0 `ubuntu2404` bundle with the checksum the vendor publishes beside it, and an install
+whose bundle has no 64-digit sha256 stops before the download with one line. An installed seat is
+not reinstalled (the install is skipped where `nice-dcv-server` and `nice-xdcv` are there); a new
+24.04 seat gets the vendor's file. A site that sets `dcv_server_package_url` states
+`dcv_server_package_sha256` beside it (`sha256sum` of the file it looked at); one that sets neither
+sees nothing.
+
 ## 0.8.0
 
 ### A short-lived cloud VM is born with a key the controller made

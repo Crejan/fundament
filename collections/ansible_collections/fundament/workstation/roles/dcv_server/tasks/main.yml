@@ -29,6 +29,18 @@
 - name: Install DCV
   when: dcv_server_bundle_packages | difference(dcv_server_installed_packages) | length > 0
   block:
+    # Before the first change of the install: a bundle without a checksum stops here, not as an
+    # unchecked download that is installed as root.
+    - name: Refuse a bundle that has no sha256
+      ansible.builtin.assert:
+        that: dcv_server_bundle_sha256 is match("^[0-9a-f]{64}\Z")
+        quiet: true
+        fail_msg: >-
+          {{ dcv_server_bundle_url }} has no sha256 the role pins (dcv_server_package_sha256 is
+          empty or not 64 lowercase hex digits): download the bundle, look at it, run `sha256sum`
+          on the file and state the digest as fundament.workstation.dcv_server.dcv_server_package_sha256
+          beside the URL
+
     - name: Create the download directory
       ansible.builtin.file:
         path: /tmp/dcv
@@ -42,7 +54,7 @@
       ansible.builtin.get_url:
         url: "{{ dcv_server_bundle_url }}"
         dest: /tmp/dcv/dcv.tgz
-        checksum: "{{ ('sha256:' + dcv_server_bundle_sha256) if dcv_server_bundle_sha256 else '' }}"
+        checksum: "sha256:{{ dcv_server_bundle_sha256 }}"
         mode: "0600"
       register: dcv_server_bundle
       when: not (ansible_check_mode and dcv_server_download_dir is changed)
