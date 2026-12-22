@@ -56,14 +56,36 @@ it, and with a clone of the store's remote it opens the store on any machine, fo
 - **A touch is not given up and not built.** It is taken up again if a probe on the Mac shows
   that a run started as the accepted record says can use a Secure Enclave key of the controller
   account. Until then the product's pages and scripts promise no touch.
+- **The probe meant is `tools/probe/touch_probe.py`**, run once in the operator's own account at
+  the Mac's own screen, about 10 minutes, nothing of the store touched
+  ([../../tools/probe/README.md](../../tools/probe/README.md#the-touch-of-the-controller-account)).
+  Its four outcomes decide: `as-is`, the touch works with the run command as it is, so `unlock`
+  is set to the enclave key and nothing is built in the product; `asuser`, only under
+  `sudo launchctl asuser`, so the run command in the pages changes; `own`, only in the
+  controller's own session, so the typed passphrase stays; `none`, no touch with a key of that
+  account, so `age-plugin-se` leaves the pages. No run on a Mac is recorded yet.
+- **The passphrase is typed, not copied**, or copied only from a password store that clears the
+  pasteboard: a copy lies on the pasteboard, which processes of the operator's account are
+  expected to read (not verified here), and a clipboard history tool keeps what it saw
+  ([secret-get-prints-to-a-terminal](secret-get-prints-to-a-terminal.md)).
 
 ## Consequences
 
-- A run costs sudo's own check and one typed passphrase, once per command that opens the store.
+- A run costs sudo's own check and one typed passphrase, once per run. A command that opens the
+  store is a run by itself; a hand step that opens it several times runs its store part as one
+  run under `fundament secret hold`
+  ([../secret-store/cli.md](../secret-store/cli.md#one-opening-for-a-script)).
+- The store opens with the local file and its passphrase together, neither alone; the recovery
+  passphrase opens it with any clone and is not typed daily.
 - A taken session of the operator's own account can read the typed passphrase. It opens nothing
-  without the file, which takes root on the machine or the controller account.
+  without the file, which takes root on the machine or the controller account; but that account
+  can change `/opt/homebrew`, which the accepted record names as a way to the store, so the line
+  holds against reading files, not against one that waits.
 - A taken session of the controller account reads the file and waits for the next typing, as with
-  any way that ends in an open store during a run.
+  any way that ends in an open store during a run: the passphrase shortens the time, not the reach.
+- One opening per run keeps the store open for the whole run, the wait for a person included
+  ([../secret-store/cli.md](../secret-store/cli.md#one-opening-for-a-script)): fewer typings, a
+  longer window.
 - Whoever gets the controller's home as files (an unencrypted disk, a backup of the home) can
   guess offline against the local file. The store's directory, this file with it, stays out of
   backups.
@@ -79,7 +101,21 @@ it, and with a clone of the store's remote it opens the store on any machine, fo
   holds the line of the accepted record about as well as this one and costs a touch instead of
   typing, but it puts part of the opening into the operator's account, which that record keeps
   free of it, and needs the product to pass the half into a run; on standard input it would take
-  what `fundament ssh` needs.
+  what `fundament ssh` needs. Biometric protection of a keychain item needs the data protection
+  keychain, whose access groups come from entitlements that a provisioning profile authorizes,
+  "standard for app and app extensions but not for command-line tools", so the item needs an
+  entitled, provisioned bundle of its own; and the passphrase reaches `age` only through a typist
+  on the terminal, which would have to tell `age`'s prompt from `sudo`'s, from the fallback's
+  and from a remote host's inside `fundament ssh`. The technote was read by the designer on
+  2026-12-22, not by the author of this record
+  (<https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains>).
+- Rejected, the local passphrase in an environment variable or a file, in the operator's account
+  as well as in the controller's: in the controller's it is the next rejection, both halves
+  together and the store closed in name only; in the operator's it is a passphrase at rest that
+  any process of that account reads unasked, which is what this decision keeps that account from.
+  A variable also needs a tool of its own, since `age` asks on its terminal and the product passes
+  no pipe, and an argument of `sudo -u ... env` is visible in the process list to other users (not
+  verified here).
 - Rejected, no prompt of the store's own, with sudo's check alone: the key then lies readable to
   the controller account between runs, and the store is closed in name only.
 - Not bought and not tried: a hardware token with an `age` plugin.
