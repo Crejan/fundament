@@ -43,6 +43,143 @@ a shim under the state (`shim/ssh`): the address `192.0.2.10` reaches the machin
 the account chrooted): the trial site states host `10.99.0.2` and, for the repository, the host key line the script
 prints. A name a role dials that the machine cannot resolve (a hub's public name) is a line in its `/etc/hosts`.
 
+## A person's rows: the hosted directory's stand-in
+
+A site on a hosted directory (provider type `hosted-ldap`) asks the provider two ways, and a trial has
+no provider. `directory_standin.py` and `ldap-standin.sh` answer both from one description of people
+and groups, and nothing of a real site is in it: the trial states its own, with group numbers of ten
+digits as the provider serves them.
+
+| Asked by | How | Answered by |
+|---|---|---|
+| the hosts' SSSD and the role's group report | Secure LDAP, `ldaps://<the provider's name>`, the client certificate as the credential | Debian's `slapd` inside the container (`ldap-standin.sh`), on its loopback, the provider's name a line of its `/etc/hosts`, the trial CA a root of that container only |
+| the controller's people plays (`network.vpn_groups`, and the signer's own ask in `network.vpn_sign`) | the Admin SDK Directory API over HTTPS: the token endpoint, `users.get`, `groups.get`, `members.hasMember` | `directory_standin.py serve`, on the guest |
+
+    D=$HOME/.cache/gastown/trial-host/directory         # the state of one directory: its CA, its key, its log
+    python3 tools/trial-host/directory_standin.py make D DESCRIPTION.json   # CA, certificate, service account key
+    python3 tools/trial-host/directory_standin.py ldif D                    # tree.ldif and trial.schema
+    python3 tools/trial-host/directory_standin.py serve D --port 18444      # the REST face; requests.log in D
+    env "$(python3 tools/trial-host/directory_standin.py env D --port 18444)" ...   # see below
+
+DESCRIPTION.json: `base_domain`, `users` (`login`, `given`, `family`, `mail`, `uid`) and `groups` (a name
+to `gid` and `members`, the members as addresses). `make` writes the service account key in the form the
+provider's console gives, mode 0600 and never printed; `fundament secret put site/provider/<name>/admin-key
+--from-file D/service-account.json` puts it in the trial's store. `ldap-standin.sh DIR BASE_DN NAME`
+runs in the container that runs the directory client (`pct push` DIR's files and the script, then
+`pct exec`): it installs `slapd` and `ldap-utils` from the container's apt (so `guest-proxy` first),
+stops the packaged instance, loads the tree, offers SASL EXTERNAL only and takes the client certificate
+the role placed as a trust anchor, so the role's own `ldapsearch -Q` and SSSD work as against the
+provider. Run it again after the role placed the certificate (the first converge of the host), and
+whenever the description changes.
+
+The product's Google client resolves names itself and takes no proxy, so the REST face is reached
+by a `sitecustomize` that `env` writes into D: it resolves the two API names to the stand-in and
+**refuses every other name under `google.com` and `googleapis.com`**. Run every command that may ask the
+directory (`person enrol`, `person vpn-cert`, `play network.vpn_groups`, `play network.vpn_sign`) under
+that environment and never without it: the guest resolves the provider's real names, and a call
+without the environment would reach the provider as the site's service account. The CA of D is the one
+root those commands trust (`SSL_CERT_FILE` and the Google client's own variables).
+
+What a trial of a hub with a container that runs the directory client needs besides:
+
+- the container's egress proxy (`guest-proxy`) after the container is running, and again after it was
+  restarted: a converge that starts at a container without it hangs at its first `apt-get update`, with
+  no line in `vm/proxy.log`;
+- the three id-map rows of [../../doc/virt.md#an-id-map](../../doc/virt.md#an-id-map) in the container's
+  placement (the trial copy, never the site's own file), since the directory's group numbers lie outside
+  the default map;
+- the hub converge first (it writes the node's delegation and the container's map), then the container's;
+- `store --prefix service/approvals/` for the broker's signing key, and `ldap-client <host>` for each
+  host with a client slot of its own (the trial copy carries the real store's public halves of both);
+- the trial copy's base domain is the trial's (`trial.example.org`), made by replacing the site's in
+  `main/` and keeping the trial store's `public/`; the copy's repository is the store's binding, so a new
+  tree is a new commit on it.
+
+Not shown by it: the provider's schema beyond what a host asks (the attributes `posixUid`,
+`sshPublicKey`, `entryUUID`, `member` and the POSIX classes), that Google answers a lookup by group
+number or accepts its own domain-wide delegation, rate limits and the real certificate authority of
+the client certificate.
+
+### The record of the trial with the stand-in
+
+Run on 2026-12-23 at product commit f4580d6910df36873859d58551343e7c443579c6, on the machine of
+[the trial of unprivileged containers](../../doc/adr/hosted-directory-group-numbers-are-the-providers.md#the-trial-on-a-proxmox-node):
+a Proxmox VE node converged by the product, and on it the hub's guests of a site's model, among them
+the approval broker. The site is a site's own repository at one commit, its base domain replaced by
+the trial's, with a store of the trial's own. The broker is an unprivileged Debian 13 container with the
+three rows of the id map in its placement; it runs the directory client and takes procession's release
+archive (the release-2026-12-21 one, the digest the model pins). The hosted directory is the stand-in
+above: `slapd` inside the container for SSSD and the role's report, a small HTTPS server on the
+controller for the people plays. Both serve group numbers of ten digits (3000000001 and up).
+
+Result: the converge of the broker ends at its first run, which stopped on 2026-12-17 at the broker's
+page check (`administrators_group`: no such group, SSSD offline), and a second run changes nothing.
+
+1. The node, from the snapshot of the earlier trial: `converge --limit <hub> --no-hubs`, exit 0, 33
+   min 36 s, `ok=734 changed=36 failed=0`. It wrote the node's delegation (`root:165536:4294801759` in
+   a managed block of `/etc/subgid`, none in `/etc/subuid`) and the container's three `lxc.idmap` lines;
+   in the container `/proc/self/gid_map` reads `0 100000 65536` and `165536 165536 4294801759`. A
+   second unprivileged container of the model that states no rows (the booking host) is still named by
+   `fundament check`; the broker is not.
+2. The broker, first run: exit 0, 20 min 14 s, `ok=333 changed=123 failed=0`. The role's report, which
+   reads the directory with the client certificate alone (`ldapsearch -Q`) and so needs the server to
+   offer SASL EXTERNAL, stayed `not read: ldapsearch failed (rc 16)` until the stand-in offered only that
+   mechanism and took the role's certificate as a trust anchor; that is the stand-in's shape, not the
+   product's.
+3. The broker, second run, after that: exit 0, 9 min, `ok=299 changed=0 failed=0`, and the lines the
+   operator's first converge of a host with the client will print:
+
+   ```
+   ldap_client group: role-admin (login, sudo grant): known to the host, gid 3000000002; the directory
+     gives gidNumber 3000000002, which lies above min_id (10000) and above the uid range, admitted
+   ldap_client group: lookup by number 3000000002: answered with one entry
+   ```
+
+   In the container, `getent group <the broker's administrators group>` answers its ten-digit number,
+   `sssctl domain-status` says Online against the stand-in's name, and `page.service` is active.
+4. pledge, built at the release's commit for Linux (`cargo build --release --locked -p p-ledge`, 15 s on
+   the guest) runs on the node in its development form (keys in files; `pledge --version`: no release,
+   built from unknown) and answers `status` and `keys list` in a state directory of its own. It was not
+   set up: that needs a bundle, which `fundament person invite` writes.
+
+Stopped, and not by a defect: `fundament person invite`, `enrol`, `vpn-cert`, `status` and `offboard`
+refuse in an agent session (`CLAUDECODE=1`, `python/cli/src/fundament_cli/person.py`), as do the plays
+`network.vpn_groups` and `network.vpn_sign` run by name (`OPERATOR_PLAYS`, `converge/play.py`). A person's invitation, pledge's setup from its bundle, the enrolment with the memberships from the
+stand-in, the signer's certificate and the broker's converge with the new keys, pledge's connection and
+one approval are therefore not shown; the operator decides whether an agent may run them for a person and
+a store that are throwaway. What the stand-in's REST face did show is the product's own Google client
+(`workspace.directory` and `member_of`, the code the people plays call) answered over TLS: a member, a
+non-member, an absent user and an absent group, each as the provider's status; no play ran.
+
+Found about the model, not the product: the plays `network.vpn_groups` and `network.vpn_sign` ask the
+provider's REST API with a service account, not Secure LDAP, so a hosted directory has two faces and a
+trial needs both. `fundament person enrol` takes no `--at`, so on a trial machine it dials the hub at its
+model address, which the trial's ssh shim must be told (`TRIAL_HOST_ADDRESS`); not run.
+
+Where the next run starts, so that nothing above is built again: the machine restored to the snapshot
+`broker-done-7945ccf` (the node and the broker converged, the stand-in's LDAP face running in the
+broker, which the restore leaves stopped until `pct start 314`; `guest-proxy` after it), the trial copy
+with the throwaway person `tprobe` (profile `employee`, no `mac_backup`), the store holding the stand-in's
+service account key at `site/provider/<name>/admin-key`, and the stand-in's state under
+`$HOME/.cache/gastown/trial-host/directory`. The two commands that come next, once an operator allows an
+agent session to run them, are
+
+```
+python3 tools/trial-host/trial_host.py fundament person invite tprobe --out OUT        # a terminal
+env $(python3 tools/trial-host/directory_standin.py env D --port 18444) TRIAL_HOST_ADDRESS=HUB \
+    python3 tools/trial-host/trial_host.py fundament person enrol OUT/tprobe-main.enrolment --out OUT
+```
+
+with `directory_standin.py serve D --port 18444` running, `D` the state directory above, `OUT` a
+directory of mode 0700 and `HUB` the hub's address in the model (the one its firewall rules name); between
+them `pledge serve` and `pledge setup OUT/tprobe-main.pledge --state-dir S --socket-dir R` run on the node
+under a terminal, in a home with no `claude` on its `PATH`, with the broker's name a line of the node's
+`/etc/hosts`, and the broker is converged again after the enrolment.
+
+Not shown: the provider's own answers (its schema, its delegation, whether it looks a group up by its
+number, which stays with the operator's first converge as above), a person's Mac and its keys, the
+signer's certificate for a person, pledge's connection to the broker, and anything over the VPN.
+
 ## The restore run
 
     TRIAL_HOST_HOME=$HOME/.cache/gastown/trial-host-4 TRIAL_HOST_SSH_PORT=2225 \
