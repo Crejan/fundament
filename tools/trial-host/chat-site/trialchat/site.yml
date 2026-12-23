@@ -1,0 +1,11 @@
+# A throwaway site for one trial: a single chat server, invented names only.
+name: trialchat
+release: "0.9.0"
+base_domain: trial.example.org
+providers:
+  workspace-sso:
+    type: oidc-issuer
+    issuer: https://accounts.example.org
+    groups_api: google
+controller: {segment: office}
+secrets: {type: git-crypt}

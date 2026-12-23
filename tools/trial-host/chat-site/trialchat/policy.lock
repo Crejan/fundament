@@ -1,0 +1,3 @@
+# policy.lock: the applied firewall policy; `fundament flows --apply` rewrites it
+host chat allow any from 192.0.2.0/26,2001:db8:3:10::/64 flow admin-ssh explicit
+host chat allow tcp/22 from 10.0.2.2/32 flow trial-ssh explicit

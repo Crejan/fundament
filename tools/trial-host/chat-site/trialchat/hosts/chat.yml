@@ -1,0 +1,11 @@
+kind: machine
+os: ubuntu-26.04-server
+classes: [managed]
+hardware: generic-desktop
+interfaces:
+  - {name: eth0, type: ethernet, mac: "52:54:00:12:34:56", uplink: true}
+params:
+  fundament.edge.zulip.zulip_admin_email: admin@trial.example.org
+  fundament.edge.zulip.zulip_enable_push_and_agree_to_terms: false
+  fundament.edge.zulip.zulip_organization_name: Trial Organisation
+  fundament.edge.zulip.zulip_organization_owner: {email: owner@trial.example.org, full_name: Trial Owner}

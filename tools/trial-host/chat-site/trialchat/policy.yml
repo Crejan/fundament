@@ -1,0 +1,7 @@
+groups:
+  admin-sources: {segments: [office]}
+flows:
+  admin-ssh: {from: admin-sources, to: {segment: office}, action: allow}
+  trial-ssh: {from: {foreign: trial-gateway}, to: {service: sshd, hosts: [chat]}, action: allow}
+foreign:
+  trial-gateway: {prefixes: [10.0.2.2/32], description: "The trial machine's forwarded ssh arrives from its emulated gateway."}

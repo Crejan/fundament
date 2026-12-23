@@ -1,0 +1,2 @@
+volumes:
+  chat-data: {host: chat, mount: /srv/chat-data, size: 20, device: /dev/vdb}

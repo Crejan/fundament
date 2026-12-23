@@ -1,0 +1,6 @@
+# The second site's own boards: the same profile names, another vendor's rows.
+manufacturer: Sample Works
+model: SW-D3
+description: Small desktop without a BMC.
+firmware: efi
+tpm: false

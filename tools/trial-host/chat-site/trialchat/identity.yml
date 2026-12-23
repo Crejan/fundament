@@ -1,0 +1,13 @@
+# The groups as the provider holds them: its numbers are the groups', the site states none.
+groups:
+  engineers: {tier: role}
+  admins-it: {tier: role, watch: true}
+access:
+  all: [admins-it]
+  workstation: [engineers]
+grants:
+  it-admin: {description: The IT group administers every host, group: admins-it,
+             commands: [/usr/bin/apt, /usr/bin/systemctl], runas: any}
+  # infra-sudo: the IT group is root on the hosts the site runs on, derived, not listed.
+  infra-root: {description: The IT group has root on the infrastructure, group: admins-it,
+               commands: [ALL], hosts: [infrastructure]}
