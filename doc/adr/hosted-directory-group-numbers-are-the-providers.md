@@ -152,6 +152,129 @@ either sends the decision back to the operator. A number above is the case the o
 What stays for a person is comparing a later converge's numbers with the first (do they stay),
 and `getent group <name>` with one login for what SSSD does with a number.
 
+### The trial on a Proxmox node
+
+Run on 2026-12-23 at product commit e1790f6fead388581fe7ed5ee3ae612a0607d284, on the trial machine
+([../../tools/trial-host/README.md](../../tools/trial-host/README.md)): QEMU system emulation
+without KVM, Debian 13 from a cloud image, then Proxmox VE 9.3.1 (kernel 7.0.14-36-pve) installed
+by the product's `proxmox_install` on a model of a cloud hub. The site is the hosted-directory
+fixture with the hub and four containers added; their template is Proxmox's `debian-13-standard`
+by its `pveam` prefix, the storage a `dir`. Two containers (vmid 351, 352) state the three rows,
+two (353, 354) are privileged. The product converged all of it (`fundament converge --limit
+<hub> --at <hub>=...`, then `--tags fundament.virt.lxc_container` for the steps below).
+
+Result: an unprivileged container with the three rows starts on a Proxmox node, and a person
+whose primary group is 3000000001 and whose other group is 4294967294 logs in by sshd there, `id`
+showing both numbers. Without the wide row the same login ends with an error. The hosted
+directory itself was not asked (below).
+
+1. The node's delegation. After the first converge (a model with the wide gid row and no uid row
+   beyond the default block):
+
+   ```
+   $ cat /etc/subuid /etc/subgid
+   debian:100000:65536
+   root:100000:65536
+   debian:100000:65536
+   root:100000:65536
+   # BEGIN MANAGED BLOCK: container id maps (fundament.virt.lxc_container)
+   root:165536:4294801759
+   # END MANAGED BLOCK: container id maps (fundament.virt.lxc_container)
+   ```
+
+   `/etc/subuid` holds no block (no uid row reaches beyond the default block) and `/etc/subgid` the
+   one. The second converge changed nothing of the map: the delegation, the read of the lines, the
+   base check and the write of the lines are all `ok` (`changed=3` of the run: the trial machine's
+   own ssh door in the hub firewall, the rules' save after it, and the directory client's report of
+   a directory it cannot reach). With the wide row dropped from both containers the next converge
+   removed the block and left the two files as the first four lines above. In the run order the
+   delegation stands before the lines are written and before the first start.
+
+2. `pct create` and `pct start`. `pct config 351` prints the lines, so the removal of stale lines
+   and the base check read real ones:
+
+   ```
+   net0: name=net0,bridge=vmbr1,gw=198.51.100.1,hwaddr=02:00:00:00:0c:01,ip=198.51.100.43/26,type=veth
+   unprivileged: 1
+   lxc.idmap: u 0 100000 65536
+   lxc.idmap: g 0 100000 65536
+   lxc.idmap: g 165536 165536 4294801759
+   $ pct exec 351 -- cat /proc/self/gid_map
+            0     100000      65536
+       165536     165536 4294801759
+   ```
+
+   Both containers are `running`. A file the container's person owns shows as owner 101000 on the
+   node, and the group number is the same on both sides (`ls -ln` through the container's init).
+
+3. A person of a ten-digit group. The directory stand-in is a local group of that number in the
+   container, not a served one: the kernel's map, `initgroups` and sshd's login are the same
+   whoever serves the group, and a stand-in directory (a second server, its certificate, the
+   client's) would show nothing more of the map. Inside the container:
+
+   ```
+   # groupadd -g 3000000001 provgrp; groupadd -g 4294967294 topgrp
+   # useradd -m -g provgrp -G topgrp person1
+   $ su -l person1 -c id
+   uid=1000(person1) gid=3000000001(provgrp) groups=3000000001(provgrp),4294967294(topgrp)
+   $ ls -ln /srv/prov        # written and read by person1
+   -rw-r--r-- 1 1000 3000000001 6 Dec 23 05:40 note
+   -rw-r--r-- 1 1000 4294967294 0 Dec 23 05:40 top
+   $ ssh person1@127.0.0.1 'id; grep -E "^(Uid|Gid|Groups)" /proc/self/status'
+   uid=1000(person1) gid=3000000001(provgrp) groups=3000000001(provgrp),4294967294(topgrp)
+   Gid:  3000000001  3000000001  3000000001  3000000001
+   Groups:  3000000001 4294967294
+   ```
+
+   The key lay in `/etc/ssh/admin_keys/person1`, where the product's sshd reads keys. A group
+   outside every row (100000) is refused where it is used: `chgrp: changing group of
+   '/srv/prov/note': Invalid argument`, `su: cannot set groups: Invalid argument`, and sshd logs
+   `fatal: initgroups: person2: Invalid argument`. With the two base rows only, the same person's
+   `su` and ssh fail the same way and the file's group shows as 65534. The second container holds
+   the same map and gives the same `id`.
+
+4. A changed map on an existing container.
+
+   - A base moved to a node range that overlaps the wide row is refused at load: `host ct2
+     placement: idmap gid rows 2 and 1 overlap on the node from 200000 to 265535; the kernel
+     refuses a map whose ranges overlap, state each id once`.
+   - A base moved to 70000, which overlaps nothing, loads and the converge refuses: `The id map
+     of ct2 maps the ids 0-65535 by g 0 100000 65536, u 0 100000 65536 on this node, and the model
+     says g 0 70000 65536, u 0 70000 65536. That base is set at creation, when the template is
+     unpacked under it: state the base it has, or rebuild it (pct destroy 352, then converge); its
+     state is on its datasets.` The delegation for 70000 was written before the refusal and stayed
+     in both files until the next converge, which removed it.
+   - A line `lxc.idmap: g 99999 99999 1` added by hand to `/etc/pve/lxc/352.conf` was removed by the
+     next converge, which rebooted the container; the three lines of the model remained.
+
+5. The finding on an unprivileged directory client. With the containers managed and the two base
+   rows only, `fundament check` lists `host ct1: the directory client runs in an unprivileged
+   container, and the hosted directory's group numbers are the provider's, which the container's
+   id map does not hold, ...` (and the same for ct2), with the three rows in its text. With the
+   three rows stated it lists nothing for either.
+
+6. The same as privileged (`unprivileged: false`, no `idmap`). The model loads, `pct create` and
+   `pct start` succeed, and `pct config 353` prints no `unprivileged` line and no `lxc.idmap`. Inside,
+   `/proc/self/uid_map` and `gid_map` are `0 0 4294967295`, no delegation is written and a group of
+   any number resolves without a map. What differs for the choice: the unprivileged container
+   needs the three rows and the node's delegation (a block in `/etc/subgid`), its files carry the
+   node's ids shifted by 100000 for the ids below 65536, and root there holds CAP_SETGID over
+   every group on the node ([../virt.md#an-id-map](../virt.md#an-id-map)); the privileged one
+   needs none of this and its root is the node's root.
+
+Not shown: a real directory's answer through SSSD in the container (the ten-digit number came
+from `/etc/group`; SSSD's own handling of it, `min_id` and the cache, is what the operator's login
+shows at the first converge); a hardware node with ZFS-backed storage (the rootfs here is a raw
+file on a `dir` storage, so the template's unpack under the base map on a subvolume is not shown);
+speed. Two things the trial met outside the map and left as they are: a container with no `image`
+loads and then fails the template task with a templating error, and a start of a container could be
+followed by an attach before its init existed (`lxc-attach: Failed to get init pid`, once in four
+starts, gone at the next run).
+
 ## Corrections
 
 - 2026-12-22: the decision's "or state an `idmap` that covers the numbers" reads as if a site had to know the numbers. It does not: one identity row for the gids above the node's default block covers every number the provider can give (`{type: gid, inside: 165536, outside: 165536, count: 4294801759}`), beside the two base rows, because a site that states any row states the whole map. The decision stands.
+
+- 2026-12-23: the context's "Not tested" on a login whose groups include a number outside a
+  container's map is tested: on a Proxmox node it ends with `initgroups: Invalid argument`
+  (the trial above). The decision stands.

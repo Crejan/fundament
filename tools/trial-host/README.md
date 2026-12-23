@@ -88,6 +88,14 @@ three minutes, the converge about 25.
   `policy.yml` for `10.0.2.2/32` and one flow to the host's `sshd`, `fundament flows --apply` in the copy)
   before a run that gets that far; a machine that has locked itself out is restored from a snapshot.
 
+- A hub (class `cloud-hub`): its firewall admits ssh on the tunnel interface only, so the forwarded login from
+  `10.0.2.2` is shut out at the firewall's first run, and again at the reboot into the Proxmox kernel. A provider's
+  console is what a trial machine lacks: before the converge put the rule the firewall role keeps, tagged
+  `fundament-wg-fallback`, into `INPUT` of the legacy tables for `10.0.2.2` and port 22, and have a unit of the machine
+  set it again at every boot. The node's name is set on the machine too (`hostnamectl set-hostname`), since the
+  install refuses a node that is not named as the model names it. The converge's `--at` takes an address no host of
+  the site holds: `TRIAL_HOST_ADDRESS` names it.
+
 - UEFI (`up --uefi`, Ubuntu only): OVMF from Debian's archive (package `ovmf`, fetched and unpacked like qemu),
   on a q35 board with SMM. The machine gets its own copy of the firmware code and of a variable store
   (`vm/ovmf_code.fd`, `vm/ovmf_vars.fd`), so what a guest enrols or queues stays in that machine; `snapshot`
