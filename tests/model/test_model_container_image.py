@@ -9,6 +9,7 @@ import pytest
 import yaml
 
 from fundament_model import ModelError, guest, product_catalogue
+from fundament_model.inventory import check_findings, refused_inputs
 
 ROLES = Path(__file__).resolve().parents[2] / "collections/ansible_collections/fundament/virt/roles"
 INCUS_ROW = ("  debian-incus: {kind: incus-image, os: debian-12, arch: amd64, "
@@ -60,6 +61,15 @@ def test_a_named_image_of_the_other_manager_is_refused(copy, host, image, proble
     data["placement"]["image"] = image
     copy.write(f"hosts/{host}.yml", data)
     fails(copy, problem)
+
+
+def test_a_container_host_without_an_image_is_named_by_check_and_refused_before_any_task(copy):
+    copy.replace("hosts/acme1.yml", "  image: debian-ct\n", "")
+    site = copy.load()  # a site whose later hosts are not finished keeps loading
+    assert guest(site, "acme1").image is None
+    why = refused_inputs(site)["hv1"]["fundament.virt.lxc_container.lxc_container_guests"]
+    assert "container acme1 has no image" in why and "placement" in why
+    assert why in check_findings(site)  # the pre-flight refuses the node's run with the same text
 
 
 def test_a_parent_that_lists_both_container_roles_is_refused(copy):

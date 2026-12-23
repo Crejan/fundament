@@ -44,34 +44,6 @@
   check_mode: false
   when: _ct_exists
 
-# The ids the template's files are owned under are fixed at `pct create`, which unpacks them under
-# pve-container's map: the lines come after. A base that is not the live one (the default, for a
-# guest not created yet) would leave the rootfs owned by ids the guest does not map, and cannot be
-# converged later.
-- name: "Read the id map of {{ _ct.name }}"
-  ansible.builtin.command:
-    argv: [pct, config, "{{ _vmid }}"]
-  register: _ct_map_config
-  changed_when: false
-  check_mode: false
-  when: _ct_exists
-
-- name: "Refuse a changed base of the id map of {{ _ct.name }}"
-  ansible.builtin.assert:
-    that: _ct_base_model == _ct_base_live
-    fail_msg: >-
-      The id map of {{ _ct.name }} maps the ids 0-65535 by {{ _ct_base_live | join(', ') }}
-      {{ 'on this node' if _ct_exists else 'when pct creates it' }}, and the model says
-      {{ _ct_base_model | join(', ') }}. That base is set at creation, when the template is
-      unpacked under it: state the base it has{{ '' if _ct_exists else ' (the default, for a
-      guest not created yet)' }}, or rebuild it (pct destroy {{ _vmid }}, then converge); its
-      state is on its datasets.
-    quiet: true
-  vars:
-    _ct_base_model: "{{ _ct.idmap | fundament.virt.lxc_idmap_base }}"
-    _ct_base_live: >-
-      {{ (_ct_map_config.stdout if _ct_exists else '') | fundament.virt.lxc_idmap_live_base }}
-
 # Only for a guest that does not exist: a converge must not depend on the template cache, and
 # the image an existing guest was built from may have been pruned years ago. It names the file
 # the create below takes (`_ct_template`).

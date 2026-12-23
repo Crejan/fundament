@@ -34,7 +34,7 @@ its templates in (a dir storage's path with `template/cache`, else the node's `l
 The id map: the guest's `lxc.idmap` lines are the model's rows, a line the model no longer states is
 removed (a running guest is then rebooted), and root's delegation for each outside range a row
 reaches beyond the node's default block (100000-165535) is written into `/etc/subuid` and
-`/etc/subgid` in one marked block before the first start; lines outside that block stay. Whole
+`/etc/subgid` in one marked block before the first start, after every guest's base is checked (a refused run delegates nothing); lines outside that block stay. Whole
 map, example and why: `doc/virt.md#an-id-map`.
 
 Traps: create-only values are refused, not ignored (privilege, and the base of the id map: the rows

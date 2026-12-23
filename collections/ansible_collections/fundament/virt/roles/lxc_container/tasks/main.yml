@@ -24,6 +24,27 @@
   ansible.builtin.meta: end_role
   when: *lxc_container_no_pve
 
+# "Does not exist" is what the list says by not naming the vmid, never a read that failed. Every
+# guest's base of the id map is checked before the first thing is written: a refused run changes
+# nothing, the delegation below included.
+- name: Read which guests the node has
+  ansible.builtin.command:
+    argv: [pct, list]
+  register: _lxc_container_list
+  changed_when: false
+  check_mode: false
+  when: lxc_container_guests | length > 0
+
+- name: One guest's base of the id map
+  ansible.builtin.include_tasks: base.yml
+  loop: "{{ lxc_container_guests | dict2items }}"
+  loop_control:
+    loop_var: lxc_container_guest
+    label: "{{ lxc_container_guest.key }}"
+  vars:
+    _ct: "{{ lxc_container_guest.value }}"
+    _vmid: "{{ lxc_container_guest.value.vmid | string }}"
+
 # `lxc-usernsexec` and `newuidmap` run as root and take only the host ids /etc/subuid and
 # /etc/subgid delegate to root, which pve-container's install sets to 100000-165535. An id map
 # row that reaches beyond it needs its range delegated before the guest's first start or the start

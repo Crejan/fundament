@@ -6,6 +6,7 @@ interfaces:
 placement:
   parent: hv1
   vmid: 204
+  image: debian-ct
   storage: guests
   chassis: {memory: 256, vcpus: 1, disk: 2}
   # The whole map: the node's default block for uids and gids, and the gids above it as they are.

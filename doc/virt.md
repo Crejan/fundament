@@ -379,7 +379,7 @@ be an identity, its outside is the default block. The load refuses a map the nod
 would refuse: on a privileged container, a type that leaves a gap in 0-65535, rows that overlap
 inside or on the node, a row that ends past 4294967294.
 
-The role writes the lines before the guest's first start, and the node's side: in `/etc/subuid`
+The role checks the base of every guest's map before it writes anything, so a refused run delegates nothing. It writes the lines before the guest's first start, and the node's side: in `/etc/subuid`
 and `/etc/subgid`, root's delegation (`root:<outside>:<count>`) for each outside range a row
 reaches beyond the default block, in one marked block; lines the product did not write stay, and a
 range the model dropped goes with the next run. The set of `lxc.idmap` lines of the guest is the

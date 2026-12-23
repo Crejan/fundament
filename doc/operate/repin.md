@@ -97,6 +97,19 @@ that says rebuild. The finding stays listed unless the gid rows hold every gid f
 | site, an existing container whose `idmap` lines were written by hand or by an earlier release | the first converge removes the lines the rows do not state and refuses a base that differs from its live one; state the base it has |
 | operator, the proof | one login by a person whose group has a number of the provider's, at the first converge of the container: `id` in the container shows that gid. A trial node showed the kernel's side with a local group of such a number ([the ADR](../adr/hosted-directory-group-numbers-are-the-providers.md#the-trial-on-a-proxmox-node)); only the provider's answer through the client shows the rest |
 
+### A container host without an image is a finding, and its node's converge refuses it
+
+A host of kind container that states no image (none in its placement, and no managed host with
+an os that exactly one image of its kind fits) loads as before; `fundament check` now lists it as
+a finding of its node, and the node's converge refuses before any task with the same sentence.
+Before, the run failed in the template task with a templating error. A converge that refused a
+changed id-map base also left the delegation of the refused range in `/etc/subuid` and
+`/etc/subgid` until the next run; the base of every guest is now checked before the first write.
+
+| Who | Step |
+|---|---|
+| site, a container host the finding names | state `image:` in its placement, naming a row of kind `template` (`incus-image` on an Incus host) of `virt.yml`; or leave the host out of the converge until it is finished |
+
 ### The appliance converge deletes the filter rules and aliases the model no longer derives, by a digest
 
 `opnsense_converge` never removed anything of its own: a pass the model dropped stayed on the

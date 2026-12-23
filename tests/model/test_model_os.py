@@ -227,7 +227,7 @@ def test_several_images_are_refused_and_none_is_refused(copy):
 
 
 def test_an_unmanaged_guest_keeps_its_named_image_or_none(site, copy):
-    assert guest(site, "acme1").image is None
+    assert guest(site, "acme1").image.name == "debian-ct"  # named, though the host states no os
     copy.replace("hosts/vm1.yml", "kind: vm\n", "kind: vm\nos: debian-13\n")
     assert guest(copy.load(), "vm1").image.name == "debian-cloud"  # not held to its os
 

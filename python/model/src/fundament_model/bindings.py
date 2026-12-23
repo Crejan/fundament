@@ -1436,6 +1436,17 @@ def _template_dir(site: Site, host: str) -> str | Refusal:
     return f"{store.backing.rstrip('/')}/{TEMPLATE_SUBDIR}"
 
 
+def _imageless(site: Site, host: str) -> Refusal | None:
+    """The node's containers that state no image and get none from their OS: a site whose later
+    hosts are not finished loads, and the role would fail in its template task on them."""
+    names = [n for n in guests_on(site, host, "container") if guest(site, n).image is None]
+    if not names:
+        return None
+    return Refusal(f"host {host}: container {', '.join(names)} has no image; state one of "
+                   "virt.yml's images in its placement (`image:`), or give the host an os and "
+                   "a managed class so the one image of that os is taken")
+
+
 def bind_lxc_container(site: Site, host: str) -> dict[str, Any]:
     """The node's containers as `pct` creates them, each with the host key it is born with
     where the site holds its half, the automation key, and the kernel modules their tunnels
@@ -1475,7 +1486,7 @@ def bind_lxc_container(site: Site, host: str) -> dict[str, Any]:
             "operator_run": spec.operator_run,
             "host_key": born.get(name, {}),
         }
-    return {"lxc_container_guests": guests,
+    return {"lxc_container_guests": _imageless(site, host) or guests,
             "lxc_container_automation_key": _automation_key(site, host, "lxc_container"),
             "lxc_container_modules": sorted(modules),
             "lxc_container_template_dir": _template_dir(site, host)}
@@ -1575,7 +1586,7 @@ def bind_incus_container(site: Site, host: str) -> dict[str, Any]:
             "operator_run": spec.operator_run,  # As in bind_lxc_container
             "host_key": born.get(name, {}),
         }
-    return {"incus_container_guests": guests,
+    return {"incus_container_guests": _imageless(site, host) or guests,
             "incus_container_automation_key": _automation_key(site, host, "incus_container")}
 # identity
 BUILTIN_GROUP = "builtin"
