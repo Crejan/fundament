@@ -297,8 +297,9 @@ def test_the_offboarding_of_another_person_is_as_before():
 class Hosted(Recorder):
     """A provider as Google's pages say it behaves (read 2026-12-18): a user answers to its
     primary address, to each alias and to its id; a rename in the console keeps the old address
-    as an alias. Notes each write in order. `refuse` makes the named call fail with that
-    status."""
+    as an alias; Secure LDAP serves a POSIX account by name and number only where it carries a
+    systemId (the schema page, read 2026-12-23). Notes each write in order. `refuse` makes the
+    named call fail with that status."""
 
     def __init__(self, users: dict[str, dict], groups: tuple[str, ...] = (),
                  refuse: dict[str, int] | None = None) -> None:
@@ -312,6 +313,11 @@ class Hosted(Recorder):
         return next((u for u in self.accounts.values()
                      if key in {u["primaryEmail"].lower(), u["id"].lower(),
                                 *map(str.lower, u.get("aliases", []))}), None)
+
+    def served(self, email: str, name: str | None = None, number: int | None = None) -> bool:
+        """Whether a directory client finds the user's POSIX account by name or by number."""
+        return any("systemId" in a and (a["username"] == name or int(a["uid"]) == number)
+                   for a in self.find(email).get("posixAccounts", []))
 
     def answer(self, name: str, kwargs: dict) -> dict:
         if name in self.refuse:
@@ -328,8 +334,12 @@ class Hosted(Recorder):
         if name == "users.insert":
             self.writes.append(f"users.insert {kwargs['body']['primaryEmail']}")
             email = kwargs["body"]["primaryEmail"]
-            self.accounts[email] = {"primaryEmail": email, "aliases": [], "id": f"id-{email}"}
-        elif name in ("users.update", "members.insert"):
+            self.accounts[email] = {"primaryEmail": email, "aliases": [], "id": f"id-{email}",
+                                    **kwargs["body"]}
+        elif name == "users.update":
+            self.writes.append(name)
+            self.find(kwargs["userKey"]).update(kwargs["body"])
+        elif name == "members.insert":
             self.writes.append(name)
         return {"users.list": {"users": []}, "members.hasMember": {"isMember": False}
                 }.get(name, {})
@@ -345,7 +355,7 @@ OLD = "carol@example.org"
 NEW = "carol.example@example.org"
 LEFT = {"keys": ["k"], "groups": []}
 HAS = {"sshPublicKeys": [{"key": "k"}],
-       "posixAccounts": [{"username": "carol", "uid": "10000", "primary": True}]}
+       "posixAccounts": [{"username": "carol", "uid": "10000", "primary": True, "systemId": ""}]}
 
 
 def test_a_new_user_is_created_with_the_address_and_no_alias():
@@ -355,6 +365,23 @@ def test_a_new_user_is_created_with_the_address_and_no_alias():
     assert svc.writes == [f"users.insert {NEW}"]
     assert svc.find(NEW)["aliases"] == [] and not any(c.startswith("users.aliases")
                                                       for c in svc.calls)
+
+
+def test_what_the_onboarding_writes_is_what_a_directory_client_can_look_up_by_name_and_number():
+    svc = Hosted({})
+    run_onboarding(svc, {**PERSON, **LEFT})
+    assert svc.served(NEW, name="carol") and svc.served(NEW, number=10000)
+
+
+def test_an_account_the_directory_does_not_serve_is_set_again_and_keeps_its_uid():
+    unserved = {"primaryEmail": NEW, "sshPublicKeys": [{"key": "k"}], "posixAccounts": [
+        {"username": "carol", "uid": "10003", "primary": True}]}
+    svc = Hosted({NEW: unserved})
+    assert not svc.served(NEW, name="carol")
+    steps = run_onboarding(svc, {**PERSON, **LEFT})
+    assert steps == [f"set the POSIX account of {NEW}: carol uid 10003"]
+    assert svc.served(NEW, name="carol") and svc.served(NEW, number=10003)
+    assert run_onboarding(svc, {**PERSON, **LEFT}) == []
 
 
 @pytest.mark.parametrize("users,why", [

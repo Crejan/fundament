@@ -196,3 +196,18 @@ tests model the provider as the pages above state it, with the old address kept 
 - The people actions find an account by its address first, else by `<login>@<base domain>`,
   until every account is renamed.
 - A hosted directory's leaver keeps their row.
+
+## Corrections
+
+- 2026-12-23, point 4 and "What was read at Google": the onboarding wrote the POSIX account
+  without a `systemId`. Google's Secure LDAP schema page (updated 2026-12-17) says a number set
+  through the Directory API is searchable only where `systemId` was set with it, and a directory
+  client of a site then got the provider's defaults instead (`posixUid` the username, `uidNumber`
+  a stable identifier), so no login resolved by name. The onboarding now writes `systemId` (the
+  empty string, the field's default in Google's OS Login `PosixAccount` reference; the Directory
+  API reference and the schema page state no value) and `operatingSystemType: linux`, and an
+  account without a `systemId` is set again by the onboarding.
+- 2026-12-23, "Not verified": that `posixUid` is searchable is measured. At one site the
+  provider answered a filter on `posixUid` and SSSD resolved a user by it, with the provider's
+  own default for the user. Not verified still: that the empty `systemId` is what makes the
+  directory serve the written account, and whether the API returns an empty `systemId`.

@@ -25,9 +25,11 @@ group's number is the provider's) and the last uid for the report, the slot
 
 Traps: the vendor's example sets `ldap_tls_reqcert = never`; here the server is verified. The login is
 read from `posixUid`, the POSIX username, never from `uid`, which in Google's schema is the local
-part of the person's primary address: a rename of an address must not rename a login. Whether the
-provider answers a search filtered on `posixUid` is not stated by its pages; a host that cannot look a
-user up by name after a converge says so.
+part of the person's primary address: a rename of an address must not rename a login. The provider
+answers a search on `posixUid` (measured), but serves a POSIX account the onboarding wrote only where it
+carries a `systemId`, else its own defaults: a person onboarded by an earlier release resolves by no login
+until `identity.onboard` runs for them. The role asks for no person's login (no bound input names one), so
+`getent passwd <login>` on the host is the check.
 An empty access list denies (simple with no rule admits all). Group lookups need the
 client's "read group information" permission, logins "verify user credentials" in every
 unit read access covers, and changes there take up to a day. Groups without a POSIX gid

@@ -768,7 +768,7 @@ On a hosted-ldap site ([model/people.md#a-hosted-directory](model/people.md#a-ho
 every converged host but one [without the directory client](model/people.md#a-host-without-the-directory-client)
 reads users, groups and keys live from the provider's LDAP through
 SSSD, the login from `posixUid` (the POSIX username; Google's `uid` is the local part of the primary
-address, so a renamed address would rename the login). After `admin_keys`, whose key source sshd still reads first.
+address, so a renamed address would rename the login). The provider serves a POSIX account by name and number only where the onboarding wrote it with a `systemId`; a person onboarded by an earlier release resolves by no login until `identity.onboard` runs for them, and the role asks for no person's login, so `getent passwd <login>` on the host is the check. After `admin_keys`, whose key source sshd still reads first.
 
 Inputs bound by `bind_ldap_client`: `ldap_client_uri`, `ldap_client_search_base` (the
 bases' common suffix), `ldap_client_user_base`, `ldap_client_group_base`,

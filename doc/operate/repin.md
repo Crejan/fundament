@@ -54,6 +54,29 @@ to the new one. These notes are the changelog a site reads; nothing is generated
 
 ## 0.9.0
 
+### A person on a hosted directory is onboarded again, so that the provider serves their POSIX account
+
+On a hosted directory the onboarding wrote the person's POSIX account without a `systemId`. Google
+says (Secure LDAP schema, updated 2026-12-17) that the number of an account set through the API is
+searchable only where `systemId` was set with it, and the directory served the account's own
+defaults instead: no login resolved by name on a directory client (`getent passwd <login>` printed
+nothing), root's key still worked. The onboarding now writes `systemId` (the empty string, the
+default of the field in Google's OS Login reference, since the Directory API reference and the
+schema page name no value) and `operatingSystemType: linux`, and an existing account without a
+`systemId` is a difference: one step line, in the check run too. A site that was onboarded by an
+earlier release is repaired by one onboarding run per person. Only a site with a hosted-ldap
+provider is concerned. Not verified against Google from the guest: that the empty string is what
+makes the directory serve the account, and whether the API returns an empty `systemId` at all (the
+second run in step 3 shows it).
+
+| Who | Step |
+|---|---|
+| operator | the pin moved to this release |
+| operator | for each person: `fundament play identity.onboard -e person=<login> --check`. A person onboarded by an earlier release prints the step `set the POSIX account of <address>: <login> uid <n>`, with the uid they have now; a person who has no stop and no step is done. An account renamed by hand shows the stop of the entry below until the rename is complete |
+| operator | `fundament play identity.onboard -e person=<login>` for that person, then the same with `--check`: it must print no step. A step line that comes back at once means the API does not return an empty `systemId`: stop and report it, the account is written but the check cannot tell |
+| operator | on one host of the directory clients, converge it first if the pin is new there (`fundament converge --limit <host>`), then `ssh <host> getent passwd <login>` and `getent passwd <uid>`: each must print the person's passwd line with their login. The directory serves a changed account after its own caching (Google states no time for POSIX attributes): ask again after a few minutes before reading a silence as a fault |
+| operator | if it prints nothing, run on the host `sss_cache -E` and ask again; if it still prints nothing, report the plan line, the two commands and their output |
+
 ### An unprivileged container with a wide gid map works end to end
 
 The gid map the hosted directory's group numbers need (the way out `fundament check` names for an
@@ -555,7 +578,7 @@ For a site with accounts under the login address, in this order:
 | Who | Step |
 |---|---|
 | operator | `fundament check`: no `model:` line left, each refusal above is one |
-| operator | on the Mac, in the site's directory, once the pin is moved: converge ONE host of the directory clients first, `fundament converge --limit <that host>`, then `ssh <that host> getent passwd "$LOGNAME"`. It must print your own passwd line with your login. If it prints nothing, SSSD cannot search `posixUid` at the provider: stop, `fundament converge` with the old pin restores the hosts, and report it. This is the one thing the guest could not show (the vendor's pages do not say that filter is answered), about 5 minutes |
+| operator | on the Mac, in the site's directory, once the pin is moved: converge ONE host of the directory clients first, `fundament converge --limit <that host>`, then `ssh <that host> getent passwd "$LOGNAME"`. It must print your own passwd line with your login. If it prints nothing, the provider does not serve the person's POSIX account: run their onboarding (the entry above, which sets `systemId`), ask again, and report it if it stays silent; `fundament converge` with the old pin restores the hosts where it cannot be repaired. The provider answers a search on `posixUid` (measured on one site, 2026-12-23); about 5 minutes |
 | operator | `fundament converge` for the rest of the clients |
 | operator | THEN, at the provider, by hand, for each person: rename the account to `<given>.<family>@<base domain>` in the admin console, and remove the alias `<login>@<base domain>` that Google keeps after a rename (the user, alternate email addresses; Google says up to 24 hours until it is gone). Before this step a rename would have changed a login on the hosts; after the two steps above it does not |
 | operator | if the site states the rows' `mail:`, the rows' mail follows the new addresses |

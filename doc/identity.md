@@ -392,7 +392,9 @@ plugin `workspace_person` plans every step first; `--check` prints the plan and 
   allocates the uid: the user's own if it lies in the provider's `id_range`, else the row's pin
   (refused when another user holds it), else one above the highest in the range, never a retired
   uid; a full range is refused. It writes `posixAccounts` (the login, uid, gid = uid,
-  `/home/<login>`, `/bin/bash`, primary) and `sshPublicKeys` exactly as the row lists them: this is
+  `/home/<login>`, `/bin/bash`, primary, `operatingSystemType` linux and an empty `systemId`,
+  without which Secure LDAP does not serve the account by name or number; an existing account
+  without a `systemId` gets the step `set the POSIX account of <address>: <login> uid <n>`) and `sshPublicKeys` exactly as the row lists them: this is
   the one way keys reach the provider. It adds the profile's groups (`<group>@<group domain>`).
   An existing user is updated, not recreated; a suspended one is refused before any write
   (re-enabling a leaver is a decision taken by hand, as on the site's own directory). A user that

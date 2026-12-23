@@ -22,6 +22,11 @@ SCOPES = {
     "vpn_groups": (_USER, _MEMBER),
 }
 _PAGE = 200
+# Secure LDAP serves a POSIX account by name and number only where the API call that set it
+# also set systemId (its schema page, 2026-12-17); the page names no value. The empty string is
+# the default of the field in Google's OS Login reference and what a working recipe writes.
+SYSTEM_ID = ""
+_OS_TYPE = "linux"
 
 
 def directory(key_json: str, admin_email: str, action: str) -> Any:
@@ -133,6 +138,14 @@ def posix(record: dict[str, Any]) -> dict[str, Any] | None:
     return next((a for a in accounts if a.get("primary")), accounts[0] if accounts else None)
 
 
+def serves(account: dict[str, Any]) -> bool:
+    """Whether the directory serves the account to a client by name and number: it carries a
+    systemId, even an empty one. Read from the key, not its value, since the empty string is
+    what the onboarding writes. Whether the API returns an empty systemId at all is not
+    verified: if it drops it, the plan names the account at every run."""
+    return "systemId" in account
+
+
 def member_of(svc: Any, inputs: dict[str, Any]) -> list[str]:
     """The groups of `inputs` (name -> address) the person is a member of now. Every question
     is answered or the whole read fails: part of an answer admits to part of a certificate.
@@ -235,13 +248,14 @@ def onboard_plan(svc: Any, inputs: dict[str, Any]) -> tuple[list[str], dict[str,
         uid = next_uid(used_uids(svc), first, last, inputs["retired_uids"])
     posix_row = {"username": inputs["login"], "uid": str(uid), "gid": str(uid),
                  "homeDirectory": inputs["home"], "shell": inputs["shell"], "primary": True,
-                 "gecos": f"{inputs['given']} {inputs['family']}"}
+                 "gecos": f"{inputs['given']} {inputs['family']}", "systemId": SYSTEM_ID,
+                 "operatingSystemType": _OS_TYPE}
     keys = [{"key": k} for k in inputs["keys"]]
     if record is None:
         steps.append(f"create user {email} with uid {uid}")
     else:
         if account is None or str(account.get("uid")) != str(uid) or \
-                account.get("username") != inputs["login"]:
+                account.get("username") != inputs["login"] or not serves(account):
             steps.append(f"set the POSIX account of {email}: {inputs['login']} uid {uid}")
         have = sorted(k.get("key") for k in record.get("sshPublicKeys") or [])
         if have != sorted(inputs["keys"]):
