@@ -77,8 +77,7 @@ def test_observability_yml(site):
 
 def test_contributions_are_the_active_blocks(site, copy):
     c = observability_contributions(site)
-    assert {"cloud-booking", "disk-unseal", "idp", "nfs-server", "node", "node-anchor",
-            "updates", "wiki"} <= set(c.rules)
+    assert {"disk-unseal", "nfs-server", "node", "updates", "wiki"} <= set(c.rules)
     assert c.rules["node"]["disk_free_percent"] == 5
     assert c.rules["wiki"] == {"max_latency_ms": 500}
     assert {"nfs-per-client", "node", "wiki"} <= set(c.dashboards)

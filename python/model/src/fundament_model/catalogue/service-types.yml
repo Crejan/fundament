@@ -433,7 +433,6 @@ cloud-booking:
     cloud: {order: 120, keyed_by: login, on: [onboard, offboard],
             params: {automation_key: {type: bool, default: false}}}
   observability:
-    rules: [{id: cloud-booking}]
     units: [cloud-booking.service]
 
 node-anchor:
@@ -458,7 +457,6 @@ node-anchor:
       # The account has no password: sudo -n would refuse the one command it exists for.
       options: ["!authenticate"]
   observability:
-    rules: [{id: node-anchor}]
     units: [fundament-anchor-replay.service]
 
 idp:
@@ -554,7 +552,6 @@ idp:
     listen_only: [/admin]
     rate_limit: {paths: [/realms], class: auth}
   observability:
-    rules: [{id: idp}]
     probes:
       - {kind: discovery, target: issuer}
       - {kind: health, target: management}
