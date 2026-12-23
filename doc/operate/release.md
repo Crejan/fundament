@@ -3,7 +3,7 @@
 *Task.*
 
 What a release of the product is, who does what, the one command the operator runs on the Mac,
-what it shows, and how a site takes the release. The decision:
+what it shows, and how a site takes the release. The decision (proposed):
 [../adr/one-version-for-the-product-moved-by-a-release.md](../adr/one-version-for-the-product-moved-by-a-release.md).
 
 ## What a release is
@@ -24,7 +24,7 @@ what it shows, and how a site takes the release. The decision:
   [../adr/a-release-carries-its-wheels-on-github-and-a-site-pins-their-checksum.md](../adr/a-release-carries-its-wheels-on-github-and-a-site-pins-their-checksum.md).
   A release is built once and promoted: the files the operator is shown are built once, with the
   tag made locally, and the tag publishes exactly those files; no build follows and none is
-  discarded. The decision (proposed):
+  discarded. The decision:
   [../adr/a-release-is-built-once-and-the-tag-publishes-those-files.md](../adr/a-release-is-built-once-and-the-tag-publishes-those-files.md).
   `fundament --version` says what a tool is: `fundament 0.8.0 (release v0.8.0, published wheels
   sha256:<64 digits>, built from <commit>)` for the installed published release, `(release v0.8.0,

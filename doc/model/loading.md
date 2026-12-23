@@ -113,20 +113,23 @@ and carries it.
    resolve, then the network, guest, mount, cloud, service, DHCP and policy
    checks run against them (the forward clash check only when nothing before
    it failed).
-5. **The staged checks**, each only when everything before it passed:
-   identity and people (derived flows read services and groups validated
-   above); edge and the IdP; rules and operations; then the servers and
+5. **The staged checks**, each only when everything before it passed, among
+   them: identity and people and the held memberships (derived flows read
+   services and groups validated above); edge and the IdP; rules and operations; then the servers and
    resolvers ([services.md#resolvers-and-time-servers](services.md#resolvers-and-time-servers)),
    dynamic zones and jobs ([../network.md#dynamic-zones](../network.md#dynamic-zones)),
-   the online signer ([../identity.md#the-online-signer-step_ca](../identity.md#the-online-signer-step_ca)),
-   approvals ([approvals.md#checks](approvals.md#checks)), the secret slot
+   the DNS records, the VPN, the online signer ([../identity.md#the-online-signer-step_ca](../identity.md#the-online-signer-step_ca)),
+   approvals ([approvals.md#checks](approvals.md#checks)), the entitlements,
+   the homes, the secret slot
    derivation ([secrets.md](secrets.md)), the profile table with every
-   host's role list and parameter values ([roles.md](roles.md)), the kernel
+   host's role list and parameter values ([roles.md](roles.md)), the cloud
+   hypervisors, the kernel
    blocks ([../linux.md#the-kernel-block](../linux.md#the-kernel-block)), the
    inventory's group and host names
    ([inventory.md#the-projection](inventory.md#the-projection)) and the play
    targets' carriers
-   ([inventory.md#play-targets-outside-the-converge](inventory.md#play-targets-outside-the-converge)).
+   ([inventory.md#play-targets-outside-the-converge](inventory.md#play-targets-outside-the-converge)),
+   and last the converge waves and the readers of held secrets.
    A later stage on a broken earlier one would report consequences instead of
    causes.
 6. **The storage checks.** They run whatever stage 5 found.

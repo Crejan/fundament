@@ -818,8 +818,7 @@ slot is missing, 4 the store is locked, denied or unreachable.
 
 1. `CLAUDECODE=1` in the environment, refused first with exit 2: `refused: fundament ssh is the
    operator's: it holds the site's automation key, root on every host, and an agent session
-   (CLAUDECODE=1) never runs it; fundament ssh-config shows what a session pins`. The workspace
-   guard refuses a command that unsets or changes that variable.
+   (CLAUDECODE=1) never runs it; fundament ssh-config shows what a session pins`.
 2. The boundary: a site checkout in an agent worktree (`.claude/worktrees` or any linked worktree),
    off `main` or dirty is refused with exit 2 before the store opens.
 3. In a sandboxed shell, the state: the session's lock under `<state>/ssh` lies outside the

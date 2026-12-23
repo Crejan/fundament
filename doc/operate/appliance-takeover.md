@@ -96,7 +96,8 @@ to know before running them. A router VM the product builds is [first-install.md
 ## Backing out
 
 The product has no rollback. A deleted hand-made item is gone from the box; a written derived
-item stays until deleted by hand (its description carries `[fundament]`). Narrowing
+item stays until deleted by hand (its description carries `[fundament]`), except a marked
+filter rule or alias the model stopped deriving, which the digest pass deletes. Narrowing
 `opnsense_converge_areas` stops later writes to an area and removes nothing. A rule or alias a
 confirmed run deleted is in the `before` snapshot of that run. Back out with the
 box's own configuration history or backup, or a snapshot of the store
@@ -106,9 +107,11 @@ box's own configuration history or backup, or a snapshot of the store
 
 - No restore of a snapshot into the box: by hand
   ([restore.md](restore.md#the-appliances-configuration)).
-- No report or removal of hand-made filter rules and aliases, and no removal of a
-  hand-made item that clashes with no derived one (`foreign, left alone`).
-- No pruning of items the model stopped deriving, and no rollback.
+- No removal of hand-made filter rules and aliases (they are reported as `unmarked found` and
+  stay), and no removal of a hand-made item that clashes with no derived one (`foreign, left
+  alone`).
+- No pruning of items other than marked filter rules and aliases that the model stopped
+  deriving, and no rollback.
 - No takeover of hand-made IPsec, trust or WireGuard items: a site keeping hand-made IPsec leaves both
   out of `opnsense_converge_areas`, and the box's own stay. A hand-made WireGuard instance or peer of a
   derived name, number or key stops the run (`--check` lists it); rename or remove it in the web

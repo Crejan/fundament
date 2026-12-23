@@ -15,7 +15,7 @@ phases, predicates and `after` reasons live in
 | `workstation_network` | `network-endpoint`, `service` | [Interfaces](#interfaces) |
 | `ptp` | `network-endpoint`, `service`, tag `ptp` | [ptp](#ptp) |
 | `lldp` | `network-machine`, predicate `machine`, `observe` | [lldp](#lldp) |
-| `roaming_uplink` | `hypervisor`, predicate `roaming_uplink`, `os`, after `fundament.virt.proxmox` | [roaming_uplink](#roaming_uplink) |
+| `roaming_uplink` | `hypervisor`, predicate `roaming_uplink`, `os` (no `after`: it sorts behind the baseline) | [roaming_uplink](#roaming_uplink) |
 | `wireguard` | `base`, predicate `wireguard_interfaces`, `os`, after `fundament.linux.boot` | [Tunnels](#tunnels) |
 | `wg_fallback_ssh` | `network-fallback`, `access`; `base`, predicate `ikev2_responder`, `access`; before `cloud_hub_firewall` and `ufw_base` | [Tunnels](#tunnels) |
 | `opnsense_bootstrap` | `firewall`, predicate `router_vm`; playbook only | [The appliance](#the-appliance) |
@@ -174,8 +174,9 @@ every user on the machine who does not hold the right, at the seat or over SSH, 
 What stays as NetworkManager's own policy has it: a user may scan for Wi-Fi networks and switch a radio
 on or off.
 
-A converge removes a saved netplan connection that names the uplink, or states a VLAN, a veth peer or a
-port list on it. Nothing else a holder set up is undone by one, a saved macvlan on the uplink included.
+A converge removes a saved netplan connection by the rule of [Interfaces](#interfaces):
+a definition that bears or matches the name of a port with a stanza, or puts a VLAN, a veth peer or a
+port list on the uplink or on a bond member. Nothing else a holder set up is undone by one, a saved macvlan on the uplink included.
 
 ### Hand check: the uplink of a workstation
 
@@ -855,7 +856,7 @@ snapshot of the store is the undo. A run narrowed by `_owner`, or with `_seed_pr
 tag, deletes nothing. The other areas still delete nothing.
 
 Inputs. `opnsense_converge`: bound `_url`, `_api_key`, `_api_secret`, `_disposable`, `_items`, `_settings`,
-`_patches`, `_subnets`, `_inactive`, `_owned`, `_way_in`, `_subscription_slot`, `_root_password_slot`, `_snapshot_slot`; per host `_areas`, `_delegate`, `_validate_certs`, `_seed_prefix`,
+`_patches`, `_subnets`, `_owned`, `_crl`, `_timezone`, `_way_in`, `_subscription_slot`, `_root_password_slot`, `_snapshot_slot`; per host `_areas`, `_delegate`, `_validate_certs`, `_seed_prefix`,
 `_sequence_base`, `_firmware_mirror`; by level `_tag`,
 `_timeout`; with `-e` `_target_confirmed`, `_takeover`, `_owner`, `_delete_confirmed`, `_delete_way_in`. `opnsense_bootstrap`: bound `_hostname`, `_domain`,
 `_timezone`, `_webgui_port`, `_interfaces`, `_wan_gateway`, `_admin_source`, `_api_key`, `_api_secret`,
@@ -933,7 +934,7 @@ Persons' VPN certificates have a root of their own, the VPN CA (`site/ca/vpn`,
 ([below](#a-persons-vpn-certificate-at-enrolment)) or from a request in a file
 ([below](#a-certificate-from-a-request-in-a-file)). Without a `ca` service,
 `fundament.network.vpn_client_cert` (a controller play) does: `-e person=<login>
--e csr=<path> -e dest=<path>`. The key is made on the person's device, so only its CSR reaches
+-e csr=<path> -e dest=<absolute path of the certificate to write>`. The key is made on the person's device, so only its CSR reaches
 the controller; the certificate carries the person's login as subject, their mail and one
 identity per segment that admits them ([model/people.md#vpn-identities](model/people.md#vpn-identities)),
 and client usage only. Off a local site the play first reads the person's groups at the
@@ -1317,7 +1318,7 @@ What it derives, in `fundament_model.responder`:
 | What | From |
 |---|---|
 | connection `ikev2-<segment>`, pool | a vpn segment with `members` whose gateway row is on the host's `ipsec` interface: its prefix without the host's own address, the resolvers it reaches (pushed to the client) |
-| the pool's private domains | where the pool is handed a resolver: the domains `split_dns.private_domains` states for the hosts that own those resolvers (the zone of each live name, a name directly under the base domain standing for itself, each forwarded zone; never a cloud VM's public name, never empty), the same for every pool of the host. Pushed as pool attribute `25` of `swanctl.conf`, INTERNAL_DNS_DOMAIN of RFC 8598, one attribute per domain, with the resolver (`dns`). The daemon sends them whether or not the client asked; whether a client acts on them is the client's: strongSwan's page on Apple clients says support on macOS is not known, and iOS 10.3.1 and newer takes it. A pool that is handed no resolver gets none. The appliance's pool carries no such attribute: its pool model (`ipsec_pool`) has the fields `enabled`, `name`, `addrs` and `dns` only |
+| the pool's private domains | where the pool is handed a resolver: the domains `split_dns.private_domains` states for the hosts that own those resolvers (the zone of each live name, a name directly under the base domain standing for itself, each forwarded zone; never a cloud VM's public name, never empty), the same for every pool of the host. Pushed as pool attribute `25` of `swanctl.conf`, INTERNAL_DNS_DOMAIN of RFC 8598, one attribute per domain, with the resolver (`dns`). The daemon sends them whether or not the client asked; whether a client acts on them is the client's: the built-in IKEv2 client of macOS 27 takes them (read at a site on 2026-12-23: after a reconnect `scutil --dns` shows one supplemental resolver per domain on the tunnel interface with the pool's resolver as its nameserver, and the responder's journal shows the IKE_AUTH response carrying the domains), and so does iOS 10.3.1 and newer; a client profile needs no domains. A pool that is handed no resolver gets none. The appliance's pool carries no such attribute: its pool model (`ipsec_pool`) has the fields `enabled`, `name`, `addrs` and `dns` only |
 | the host's address in each pool | the segment's gateway row, as a `/32` on a dummy link of the interface's name (`fundament-ikev2-address.service`) |
 | `remote` | `auth = pubkey`, `id = *@<segment>.vpn.<base domain>`, `cacerts` the VPN CA and the online signer under it; never the site CA, which signed the server's certificate; `revocation = ifuri` |
 | `local` | the host's certificate (`host_tls`, the site CA's) and the first public name as the identity; `send_cert = always`, which macOS needs |
@@ -1498,7 +1499,7 @@ with a list the daemon would ignore fails the run, and so does a signer that doe
 | What | Where | Type | For |
 |---|---|---|---|
 | `interfaces`: name, type, `mac` or `match`, `members`, `dhcp`, `mtu`, `coalesce`, `description` | `hosts/<host>.yml` | model | pins and netplan |
-| `uplink: true` | interface | bool | where a host holds two leases |
+| `uplink: true` | interface | bool | where a host holds two leases, or none (a static uplink) |
 | `static` | interface | cidr | an address without a segment; never with `dhcp` |
 | `role` | interface | enum | a port lldp leaves out, however it is addressed |
 | `mac` on a bond | interface | str | member 0's; refused without |

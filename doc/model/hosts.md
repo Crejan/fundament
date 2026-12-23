@@ -186,8 +186,8 @@ projection's backstop on the derived addresses:
 ## Uplink and default route
 
 `uplink(site, host)` is the interface that leases the host's way out. It
-is marked only on a host that leases on two segments; with one lease it
-derives. On a host whose netplan the product writes, the uplink port's `mac`
+is marked where a host leases on two segments, and where it has no lease at all
+(a static uplink); with exactly one lease it derives. On a host whose netplan the product writes, the uplink port's `mac`
 (a bond's, pinned to member 0's) is the one source MAC the uplink's egress filter
 lets leave ([../network.md#interfaces](../network.md#interfaces)); a leased uplink
 has one anyway, a flagged uplink with a static address needs it said.

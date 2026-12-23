@@ -166,8 +166,10 @@ reads only the active ones (`active_types`, `active_classes`).
   passes. Role parameters use the same form (`roles.yml`); their values are
   keyed `<role>.<option>` at every level that sets one
   ([../doc/model/roles.md#parameter-values](../doc/model/roles.md#parameter-values)).
-- `restore` (types): `{dump, guard?, load?}`, how a provider's state is
-  dumped and loaded back; a `{service}` backup source needs it.
+- `restore` (types): `{dump, guard?, load?, directory?, restore_point?}`, how a
+  provider's state is dumped and loaded back; a `{service}` backup source needs it.
+  `restore_point: true`: the type's own role loads it once its software is
+  installed, and the backup role leaves the entry alone.
 - `secrets`: a list of secret slots, each the secret store's slot
   (`{key, kind, gate, required?, generator?, params?}`,
   `doc/secret-store/index.md`) plus `ns`, the namespace its ref derives in:
@@ -338,7 +340,7 @@ never one the product owns (no `fundament:` prefix); the slot
 `provider/<name>/token`, not required, is the management token the controller's mesh plays
 read, in no host's scope and no converge's gate), `offsite-backup` (below, `backups.yml`),
 `cloud` `{driver, accounts, image_prefix, api_base?, regions?, ipv4_only?,
-ingress?, ssh_key?}`: `ssh_key` the provider's key object new instances authorize; `accounts` name -> `{purpose}` (`service`, `booking`, `image`),
+ingress?, ssh_key?}`: `api_base` an https URL (http only to a loopback address; the account's token goes there); `ssh_key` the provider's key object new instances authorize; `accounts` name -> `{purpose}` (`service`, `booking`, `image`),
 each with its credential slot; `regions` the allow-list; `ipv4_only`
 (false) forces IPv4 resolution of the API; `ingress` (false) lets the driver
 render the flows to its cloud VMs into the provider's firewall,
@@ -1244,10 +1246,11 @@ source; `shift` maps ids for an unprivileged guest.
   `check_lock_wait`, `verify_lock_wait`, `upload_limit_hours`).
 - `repositories`: name -> `{provider, path, known_hosts?}`; the provider is
   an `offsite-backup` provider of `site.yml`, which states `kind`
-  (`zfs-host`: `host`, `admin_login`, `dataset`, `snapshot_ttl?`,
+  (`zfs-host`: `host`, `admin_login`, `dataset`, `port?`, `snapshot_ttl?`,
   `accounts?`, `telemetry_command?`, `person_backups?` `{account, path, host_key,
-  fresh_within_hours, stale_after_hours, port?, quota?}`: a Mac's backup per person; `sftp-box`: `host`, `port?`,
-  `account?`).
+  fresh_within_hours, stale_after_hours, quota?}`: a Mac's backup per person, the
+  block states no `port`, the provider's own is the target's, 22 where it states
+  none; `sftp-box`: `host`, `port?`, `account?`, `person_backups?`).
 - `pool_classes`: name -> `{prefix, numbers, retention}`: the local
   replica's rotating pools. A pool of `storage.yml` named `<prefix><n>` of a
   class an entry targets is a replica of the entry's one source pool: both
@@ -1257,7 +1260,7 @@ source; `shift` maps ids for an unprivileged guest.
 - `entries`: name -> `{host, source, target, schedule, engine?, timeout?,
   stale_after?, lock_group?, upload_limit?, runbook?, prune?, check?,
   verify?}`. `source` is `{zfs: [roots]}` (on the host's pools), `{service:
-  <name>}` (its type declares `restore: {dump, guard?, load?}`) or `{tree:
+  <name>}` (its type declares `restore: {dump, guard?, load?, directory?, restore_point?}`) or `{tree:
   [paths]}` (absolute, read live, none a dataset's mountpoint on the host);
   `target` is `{restic: <repository>}` or `{zpool_class:
   <class>}`. A service names its entry with `backup:`.

@@ -34,7 +34,7 @@ reasons live in `python/model/src/fundament_model/catalogue/profiles.yml` under 
 ## The hub mechanism
 
 The hub roles know no domain. A catalogue entry (service type or class) declares its
-contributions under `observability`: `collectors`, `rules`, `dashboards`, `verbs`, `units`. A
+contributions under `observability`: `collectors`, `rules`, `dashboards`, `verbs`, `units`, `probes`. A
 contribution is active when the site has a provider of the type or a host of the class;
 `observability_contributions` returns the active set and the bindings hand it to the hubs.
 
@@ -50,10 +50,11 @@ contribution is active when the site has a provider of the type or a host of the
 - **Sign-in.** The `dashboards` type is an `sso` client of the site's issuer: Keycloak's realm
   through Grafana's generic provider, or under an external issuer with `groups_api: google`
   Grafana's own google provider, which reads groups itself
-  ([model/idp.md#an-external-issuer](model/idp.md#an-external-issuer)). On a hosted directory
-  `identity.offboard` ends a user's sessions through the admin API and disables a local user; a
-  user who signed in through the provider Grafana refuses to disable, and the play reports the
-  account as the IdP's, suspended there before. Elsewhere the session is ended by hand ([operate/offboard-person.md](operate/offboard-person.md#applications-with-a-session-of-their-own)).
+  ([model/idp.md#an-external-issuer](model/idp.md#an-external-issuer)). `identity.offboard`
+  ends a user's dashboard sessions through the admin API and disables a local user; a user who
+  signed in through the provider Grafana refuses to disable, and the play reports the account as
+  the IdP's (on a hosted directory it is suspended there before). Other applications with a
+  session of their own are ended by hand ([operate/offboard-person.md](operate/offboard-person.md#applications-with-a-session-of-their-own)).
 - **Collectors**: `node_exporter` writes `/etc/node_exporter/collectors/<tier>/<name>`, a wrapper
   running the contributed kit program with `--out <textfile_dir>/<name>.prom`. A role that ships
   its own script links it into a tier directory instead, under a name no contribution uses.
@@ -129,7 +130,7 @@ Rule packs: `node`, `watchdog`, `jobs`, `backup` (the last two generated from `j
 
 ## Installation
 
-- **Release binaries.** Version, URL and sha256 per role in the param `<role>_release`, amd64,
+- **Release binaries.** Version, URL and sha256 per role in the param `<role>_release` (`vuln_scan_grype_release` for the scan), amd64,
   which the vulnerability scan's binding reads ([vuln_scan](#vuln_scan)); installed when
   the installed version differs. The Grafana and Loki apt packages stay unpinned.
 - **ansible-core only.** `grafana.ini` is rendered whole, modules load through `modprobe` and
@@ -142,9 +143,12 @@ Rule packs: `node`, `watchdog`, `jobs`, `backup` (the last two generated from `j
 
 Run on 2026-12-17 in the agent guest, at `agent/main` b0269771 with the fix that this record
 found (the `certificates` pack was missing from `prometheus_shipped_packs`). Valid until a
-template or a rule pack of the collection, or a binding that feeds one, changes. One template
-has been added since, `known_hosts.j2` of `vuln_scan` (3d79f12f): this record did not render it,
-so it stands for the other 77 template files and the 19 rule packs, not for that one.
+template or a rule pack of the collection, or a binding that feeds one, changes. Two templates
+have been added since (`known_hosts.j2` of `vuln_scan`, `smtp-password.j2` of `alertmanager`),
+and `alertmanager.yml.j2`, `grafana.ini.j2` and the `backup` pack changed: this record rendered
+none of them as they are now, so it stands for the other templates and packs only. The counts
+below (77 template files, 19 rule packs, 141 rules, 5 receivers, 3 inhibit rules) are those of
+the run on 2026-12-17; they were not measured again.
 
 **What ran.** A copy of the fixture site `example` with every service the roles key on declared
 (`alerting`, `dashboards`, `log-store`, `log-source`, `ups`, `approval-broker`, `gpu-exporter`,
@@ -313,8 +317,10 @@ interpreter, `diag-arm` linked, the locked account with a root-owned home, the p
 `nouns.d`, runtime state through `tmpfiles.d`, the sudoers file through `visudo -cf`, the
 generated `diag dispatch-wrapper` as `/usr/local/sbin/diag-dispatch`, then the one key line in
 `/etc/ssh/admin_keys/diag-agent`. It reinstalls when the wheel's hash differs from the recorded
-one; the sudoers file and the entrance are derived on every run. The key line expires on 31
-December of the year after the converge, so a converge within a year changes nothing. The
+one; a `diag_wheel_sha256` that is no sha256 is refused, and without one the package installs
+unchecked with a warning and a check finding. The sudoers file and the entrance are derived on
+every run. The key line expires on 31 December of the year after the converge (`diag_expiry_days`
+of 365; one more year for each further 365 days), so a converge within a year changes nothing. The
 sudo rule for people (step 9) is the site's. The catalogue's `verbs` are the package's nouns, spelled as its verb table spells them
 (`nfs-server`, not `nfs`); `diag sudoers` refuses a policy naming any other.
 
@@ -534,12 +540,14 @@ A service left out leaves its role out. "Default" is what applies when the row i
 | kind `mail`, `persons`, `settings.from` | digest recipients and sender | no digest; sender `alerts@<base domain>` |
 | kind `issues`, `settings.repo` | the issue bridge | off |
 | `alerting.digest.receiver` | which mail receiver gets the digest | none |
+| `alerting.digest.schedule` | accepted by the load; nothing in the model or the alert manager role reads it | none |
 | `smtp-relay` provider of `site.yml` | the mail relay of the alert manager and the chat server (`{host, port, tls, user?}`, [model/operations.md](model/operations.md#the-mail-relay)); `alerting.relay` is refused | no mail |
 | `alerting.runbook_base` | the base of every pack's runbook link | `doc` |
 | `retention.metrics_days`, `metrics_size` | TSDB retention | 90 days, 20GB |
 | `retention.logs_days` | log store | 30 days |
 | `retention.archive_days` | raw archive generations | 90 |
 | `dashboard_roles.admin`, `editor` | identity groups mapped to dashboard roles; on a directory site the roles that [hold](model/groups.md#what-a-role-holds) one too | everyone a viewer |
+| `dashboard_roles.viewer` | accepted and checked against the identity groups; the sign-in rule reads only `admin` and `editor` | everyone a viewer |
 | `diag.identities.<login>.nouns` | narrows one identity | every noun of the host |
 | `packs.<id>.params` | the pack parameters below | the defaults below |
 

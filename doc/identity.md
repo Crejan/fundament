@@ -40,7 +40,7 @@ Playbooks, under `playbooks/`, run by [`fundament play`](converge/index.md#funda
 | `restore_directory` | `host`, `archive`, `resolv` | restores a full archive already on this server, and repairs it |
 | `recovery_window` | `directory`, `idp`, `person`, `window`, `recovery_group` | opens or closes a person's passkey recovery window |
 | `export_realm` | `host`, `dest` | read-only capture of the live realm to the controller |
-| `onboard` | `person`, `seed_groups` | hosted-ldap: the person's user at the workspace ([people](#people-on-a-hosted-directory)); directory: the person's entry in the directory ([directory_person](#directory_person)); the operator's alone |
+| `onboard` | `person`, `seed_groups` | hosted-ldap: the person's user at the workspace ([people](#people-on-a-hosted-directory)); directory: the person's entry in the directory ([directory_person](#directory_person)); it ends with `storage.make_homes`, so the person's home is made in the same run; the operator's alone |
 | `offboard` | `person` | ends what the person holds at the approval broker (a block), the hosted directory or the directory, the directory's CA, the IdP, the online signer, the responder's tunnels (the appliance or the Linux host) and the dashboards, in that order; every holder is attempted, and the run fails naming each one not ended; `fundament person offboard` starts it and asks again ([offboard-person](operate/offboard-person.md#the-command)) |
 | `ca_intermediate` | `days`, `renew_days` | mints or renews the online signer on the controller ([below](#the-online-signer-step_ca)) |
 | `person_status` | `person` | what the person still holds at every holder, one row each; reads only, in check mode (the read of the directory's CA keeps an admin ticket on its host while it lasts); `fundament person status` starts it ([offboard-person](operate/offboard-person.md#what-a-person-still-holds)) |
@@ -393,8 +393,8 @@ plugin `workspace_person` plans every step first; `--check` prints the plan and 
   (refused when another user holds it), else one above the highest in the range, never a retired
   uid; a full range is refused. It writes `posixAccounts` (the login, uid, gid = uid,
   `/home/<login>`, `/bin/bash`, primary, `operatingSystemType` linux and an empty `systemId`,
-  without which Secure LDAP does not serve the account by name or number; an existing account
-  without a `systemId` gets the step `set the POSIX account of <address>: <login> uid <n>`) and `sshPublicKeys` exactly as the row lists them: this is
+  without which Secure LDAP does not serve the account by name or number; an existing user whose
+  POSIX account is missing, differs in uid or login, or carries no `systemId` gets the step `set the POSIX account of <address>: <login> uid <n>`) and `sshPublicKeys` exactly as the row lists them: this is
   the one way keys reach the provider. It adds the profile's groups (`<group>@<group domain>`).
   An existing user is updated, not recreated; a suspended one is refused before any write
   (re-enabling a leaver is a decision taken by hand, as on the site's own directory). A user that

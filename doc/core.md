@@ -20,6 +20,7 @@ collection. Options of each plugin: `ansible-doc`.
 | `controller_release` | action | [below](#controller_release) |
 | `site_ca_sign` | action | [below](#site_ca_sign) |
 | `sha512_crypt` | filter | [below](#sha512_crypt) |
+| `iptables_persisted` | filter | whether the rule file the boot restores holds what runs now, per table |
 | `site_params` | action | [model/site-roles.md#values-from-the-model](model/site-roles.md#values-from-the-model) |
 | `report` | callback | [converge/index.md#the-report](converge/index.md#the-report) |
 | `compact` | callback, the converge's console output | [converge/index.md#the-output](converge/index.md#the-output) |
@@ -126,7 +127,9 @@ side uses community.crypto for its key and CSR. The firewall appliance makes its
 - `kind: crl`: the site CA's CRL from `revoked`, the `{serial, at}` rows of the site's
   `public/site/ca/revoked.txt` ([model/secrets.md](model/secrets.md#the-site-ca)), signed with the
   key of `site/ca/x509`: the list the NFS servers' tlshd reads
-  ([storage.md#nfs_tls](storage.md#nfs_tls)). `current` is the list the host holds; it is kept
+  ([storage.md#nfs_tls](storage.md#nfs_tls)) and the approval broker reads where its pledge
+  release states `reads_tls_crl`; `max_bytes` refuses a list longer than a reader takes (the
+  broker's 16384). `current` is the list the host holds; it is kept
   while the same CA signed it, it names the same serials and more than `renew_days` are left
   (`days` is a new list's validity). An empty `revoked` makes a list that names none.
 - `kind: intermediate` (a `ca` service): mints or renews the online signer in

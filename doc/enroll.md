@@ -124,7 +124,7 @@ built image to a removable drive after a typed `YES`. Needs `xorriso` on the con
 
 `--release` names the medium by its release. Without it the site's only medium is taken, else the
 one of `default_os`; with several and no default the build stops and names the releases. The image
-carries its OS in its name, `<site>-<os>-autoinstall.iso`. `fundament adopt` takes the same medium
+carries its OS in its name, `<site>-<os>-autoinstall.iso` (layout `vm`: `<site>-<os>-autoinstall-vm.iso`). `fundament adopt` takes the same medium
 for a new host's `os` where `--os` is not given.
 
 ## Hand check: install Ubuntu 26.04 by network and by medium

@@ -16,7 +16,7 @@ reasons live in `python/model/src/fundament_model/catalogue/profiles.yml`; optio
 | `nginx_reverse_proxy` | `base`, predicate `reverse_proxy`, `service`, after `acme_cert` | The provider of a `reverse-proxy` service |
 | `docs_portal` | `base`, predicate `static_site`, `service` | The provider of a `static-site` service with a site of its own |
 | `zulip` | `base`, predicate `zulip_provider`, `service`, after `backup` | The provider of a `zulip` service |
-| `cert_receive` | `base`, predicate `cert_receiver`, `service`, after `host_kit`, `zulip` | A host whose certificate arrives by `push` or `site-ca`, where its type says where it is read |
+| `cert_receive` | `base`, predicate `cert_receiver`, `service`, after `host_kit`, `zulip`, `nginx_reverse_proxy`, `meshcentral` | A host whose certificate arrives by `push` or `site-ca`, where its type says where it is read |
 
 The rows follow the service rows: a host gets no edge class, only a service. Their host needs
 `managed` for its `base` profile, and an apt family: another family is refused by name.
@@ -122,7 +122,7 @@ Traps:
   firewall set applied at create, or stale rules lock the controller out of the run that would fix
   them. A standalone issuer is up: it states no `presence`, so monitoring alerts when it is down.
 - A rebuild reissues, it does not restore; a rebuild loop runs into the CA's duplicate limit.
-- `3.1.7` of acme.sh is pinned by tag, and was not verified against a CA in the sandbox.
+- acme.sh `3.1.7` is pinned by its commit (`acme_issuer_client_commit`) and was not verified against a CA in the sandbox.
 
 A converge of the issuer also pushes each `push` certificate whose consumer has a receiver
 ([cert_receive](#cert_receive)): the consumer's ed25519 host key pinned by a keyscan from the issuer,
@@ -191,8 +191,10 @@ the pinned installer on the first run only, with a self-signed certificate (cert
 the terms and die on EOF); the uploads bound onto the volume, migrated once; `fundament-zulip-dump`,
 `-guard`, `-load` under `/usr/local/sbin` for `fundament.storage.backup`, which a backup entry with
 `source: {service: <chat>}` drives (the dump is a tree of files, not Zulip's tar.gz:
-[storage.md#backup](storage.md#backup)); then the OIDC block, so the current issuer wins over a
-restored `/etc/zulip`; last the organisation and the bots.
+[storage.md#backup](storage.md#backup)); then the restore point of the service's backup entries; the settings the
+model holds (push, mail relay); the OIDC block, so the current issuer wins over a restored
+`/etc/zulip`; the organisation and the bots; last, where the site states it, the registration at
+the vendor's push service.
 
 The organisation and the bots: on a server without an organisation, the first one is made at the
 root of the server's name by `manage.py create_realm`, with its owner and no password. Each
@@ -200,18 +202,21 @@ root of the server's name by `manage.py create_realm`, with its owner and no pas
 its bot (`alerts-<receiver>`, `booking-<estate>`), owned by the organisation's first owner, and
 the bot's zuliprc goes into the slot; an existing bot of that name gives its key and no second one
 is made. No documented command makes a bot: `files/zulip_accounts.py` runs in `manage.py shell`
-and calls into Zulip's code, so it is checked again at each bump of `zulip_version`. A check run
+and calls into Zulip's code, so it is checked again at each bump of `zulip_version`. Each run
+also checks the stored key of every filled bot slot against the server's. A check run
 only says what it would make. Not run on a real Zulip.
 
 Bound by `bind_zulip`: the name (the first `via: self` publication, else the host's), the volume's
 size, mount, name, slot `host/<host>/luks-<volume>` and `device` where stated, and the issuer, client
 id (the service name; under an external issuer the stored `service/<service>/oidc-client-id`) and
 secret `service/<service>/oidc-client-secret` where the site has an IdP or an external issuer; without one Zulip keeps its own login. A host with no volume or more than one is
-refused. Bound as well: `zulip_bots`, the slots this server writes. Site values: `zulip_admin_email`,
+refused. Bound as well: `zulip_bots`, the slots this server writes. Also bound: the site's one mail relay
+(`zulip_email_*`, `zulip_noreply_domain`; without one Zulip sends no mail) and the backup entries
+the restore point reprovisions (`zulip_restore_*`). Site values: `zulip_admin_email`,
 `zulip_organization_name`, `zulip_organization_owner` (`{email, full_name}`, the address the
 sign-in at the issuer states), `zulip_version` (in lockstep with the live server: a restore installs
 it), `zulip_installer_sha256` (the tarball's digest; empty takes the one the role pins for its default
-version, any other version needs it and the run stops before its first change without it),
+version, any other version leaves the tarball unchecked: the download warns and `fundament check` lists a finding; a malformed digest stops the run before its first change, and a digest the file does not match stops the download),
 `zulip_oidc_display_name`, `zulip_enable_push_and_agree_to_terms` (required, true or false) and
 `zulip_usage_statistics` (default false).
 
@@ -292,9 +297,9 @@ Traps:
 | `nginx_reverse_proxy_index_logout_url` (str) | host `params` | The landing page's logout link; the logout return of the site's one captive portal (`segments.yml` `portal` `sso`) where no level states it, empty without one |
 | `nginx_reverse_proxy_rate_limits` (dict, default general 30r/s, auth 5r/s) | class | Rate classes; the model's `general` and `auth` must stay keys |
 | An IdP service with a public publication `via` a proxy | `services.yml` | The landing page's account link (bound); the gate's issuer. The `idp` type is `tls_front`: `via: self` and a public flow to its ports are refused; a `reverse-proxy` service on the IdP host fronts it |
-| `acme` provider: `directory`, `dns`, `dns_hook`, `register_account_and_agree_to_terms` (true; not stated is a finding on the issuer's host that the pre-flight refuses, false is refused at load); `contact`, `key_type` | `site.yml` `providers` | The CA's ACME URL, the `public-dns` provider, acme.sh's hook name (`dns_nsupdate`, ...; per `public-dns` driver below; `dns_hetzner` is refused), the account's role address (else `site.yml` `contact`), `ec-256` or `ec-384` |
-| `acme-issuer` service: `provided_by`; `store` (str, default `/srv/certificates`) | `services.yml` | A container on a Proxmox node; where it keeps certificates |
-| A dataset mounted on the issuer at `store` | `storage.yml` | The share a consumer's directory is mounted from; refused at load without one |
+| `acme` provider: `directory`, `dns`, `dns_hook`, `register_account_and_agree_to_terms` (true; not stated is a finding on the issuer's host that the pre-flight refuses, false is refused at load); `contact`, `key_type`, `challenge` (`dns-01`, the default), `wildcard` (not built, see above) | `site.yml` `providers` | The CA's ACME URL, the `public-dns` provider, acme.sh's hook name (`dns_nsupdate`, ...; per `public-dns` driver below; `dns_hetzner` is refused), the account's role address (else `site.yml` `contact`), `ec-256` or `ec-384` |
+| `acme-issuer` service: `provided_by`; `store` (str, default `/srv/certificates`) | `services.yml` | A managed Linux host: a container of a Proxmox node (started by its node) or any other host (standalone); where it keeps certificates |
+| A dataset mounted on the issuer at `store` | `storage.yml` | The share a `share` consumer's directory is mounted from; refused at load where a certificate is delivered by `share` and none is mounted |
 | `presence: ephemeral`, `classes: [managed]` on the issuer's host | `hosts/<name>.yml` | Not expected up between runs; the row needs the class |
 | `service/<issuer>/dns-env` (record, gate stop) | secret store | The hook's environment, variable name to value: `fundament secret put service/<issuer>/dns-env --from-file F --kind record`. For a zone at `ionos`: `dns_ionos` reads `IONOS_PREFIX` and `IONOS_SECRET`, the two halves of the API key `<prefix>.<secret>`; at `hetzner`: `dns_hetznercloud` reads `HETZNER_TOKEN`, the project's Cloud API token, the value of `site/provider/<provider>/token` |
 | `acme_issuer_renew_days` (int, default 30), `acme_issuer_client_version` (str, default `3.1.7`), `acme_issuer_client_commit` (str, the commit that tag names) | class | The client's `--days`, days after the issue, below the CA's certificate lifetime; the client's release number and the commit it is cloned at, raised together |

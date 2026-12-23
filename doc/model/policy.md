@@ -155,7 +155,8 @@ admit the cross product.
 
 ### The kinds
 
-`derived.KINDS`, in its order. The one-line summary of each kind and its default mode is
+The kinds in the order of `derived.CONTRIBUTORS` (`egress` last, so its flows follow every other;
+`derived.KINDS` lists `egress` before `mail`). The one-line summary of each kind and its default mode is
 `derived.ADMITS`, listed on the generated
 [implicit flow kinds](../generated/reference/catalogue/flow-kinds.md) page; this table adds
 the flow name and how the target is narrowed.

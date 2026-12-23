@@ -162,7 +162,7 @@ and root, or lies behind a directory such an account can write, links followed. 
 the site or the store is read and names the path and the account. A tool under the account's own
 home (a link in `~/.local/bin` to uv's tool directory included) and a root-owned install pass.
 `check`, `flows`, `query`, `doc` and `--version` open no store and are not refused, so the shell can
-be looked at where it stands ([the decision](../adr/a-controller-runs-its-own-tool.md)).
+be looked at where it stands ([the decision (proposed)](../adr/a-controller-runs-its-own-tool.md)).
 
 What a converge and `fundament secret` start in the account, and the line that judges it:
 

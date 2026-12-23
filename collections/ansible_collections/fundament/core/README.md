@@ -16,6 +16,7 @@ only documents the action of its name.
 | `controller_wheels` | action | `doc/core.md#controller_wheels` |
 | `controller_release` | action | `doc/core.md#controller_release` |
 | `site_ca_sign` | action | `doc/core.md#site_ca_sign` |
+| `iptables_persisted` | filter | whether the rule file the boot restores holds what runs now, per table |
 | `report` | callback | `doc/converge/index.md#the-report` |
 | `compact` | callback | `doc/converge/index.md#the-output` |
 | `converge` | playbook | `doc/converge/index.md#convergeyml` |

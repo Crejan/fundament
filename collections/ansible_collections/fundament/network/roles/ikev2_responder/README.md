@@ -63,8 +63,10 @@ Traps:
   own firewall: a name is no address for a selector or a forward row, and the appliance resolves it.
 - The private domains travel as pool attribute `25` of `swanctl.conf`, one attribute per domain,
   beside `dns` and only where a resolver is pushed (the RFC lets a responder send one only with
-  a resolver). Whether a client acts on them is the client's; strongSwan's page says support on
-  macOS is not known. The same list is stated for every pool of the host.
+  a resolver). Whether a client acts on them is the client's; the built-in client of macOS 27 does
+  (read at a site on 2026-12-23: `scutil --dns` shows a supplemental resolver per domain on the
+  tunnel interface, and the IKE_AUTH response in the responder's journal carries the domains), so
+  a profile needs none. The same list is stated for every pool of the host.
 - The host's certificate and key are linked, not copied: a renewal by `host_tls` is the next load's.
   A load (`swanctl --load-all`) runs on a change only and does not end live tunnels; a connection the
   model no longer states is unloaded, its sessions stay until they end.

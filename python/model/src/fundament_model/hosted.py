@@ -245,8 +245,9 @@ def primary_mail(site: Site, login: str) -> str:
 
 
 def legacy_address(site: Site, login: str) -> str:
-    """The address `<login>@<base domain>` an earlier version gave every person, which is
-    removed from a hosted directory. Named only so that the onboarding finds and removes it."""
+    """The address `<login>@<base domain>` an earlier version gave every person. Named only so
+    that the onboarding stops at an account still under it, and the offboarding, the status and
+    the VPN signing find a person whose account is not renamed yet. Nothing removes it."""
     return f"{login}@{site.info.base_domain}"
 
 

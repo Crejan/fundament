@@ -158,7 +158,7 @@ checksum the file does not match stops the task before anything of the artifact 
 | the remote desktop bundle of a site's own `dcv_server_package_url` | `dcv_server_package_sha256` | stops before the download | warns, finding |
 | the GPU driver's installer of another version or URL | `nvidia_desktop_driver_sha256` | stops before the first change | warns, finding |
 | the appliance bootstrap script of another URL | `opnsense_bootstrap_sha256` | stops before the first change | warns, finding |
-| the diagnostics package a site names (`diag_wheel`, a controller path or an https URL) | `diag_wheel_sha256` | stops before the first change | warns, finding | stops (fetch, or the hash of the file on the host) |
+| the diagnostics package a site names (`diag_wheel`, a controller path or an https URL) | `diag_wheel_sha256` | stops before the first change | warns, finding |
 | the image of a guest (VM or container template) and the installer media | `sha256` of the image row in `virt.yml` | loaded in silence | warns, finding |
 | the hypervisor installer image of the boot service | `sha256` of its image row | loaded in silence | warns, finding |
 | the bootable installer built on the controller (`fundament iso`) | `sha256` of its image row | loaded in silence | warns on stderr, finding |
@@ -255,9 +255,11 @@ No model line changes.
 
 What a site sees: `swanctl --list-conns` is unchanged and `/etc/swanctl/swanctl.conf` has one
 more line in each pool that has a `dns` (`25 = <domain>, <domain>, ...`). Whether a client acts on the
-domains is the client's: a client that does not know the attribute ignores it, and strongSwan's page on
-Apple clients says support on macOS is not known. Where a Mac's `scutil --dns` still shows the
-pool's resolver as a scoped resolver with no domain after a reconnect, the client does not honour it.
+domains is the client's: a client that does not know the attribute ignores it; the built-in client of
+macOS 27 takes it (read at a site on 2026-12-23: after a reconnect `scutil --dns` shows one
+supplemental resolver per domain on the tunnel interface with the pool's resolver as nameserver).
+Where a Mac's `scutil --dns` still shows the pool's resolver as a scoped resolver with no domain
+after a reconnect, that client does not honour it.
 The appliance's pool sends nothing of this: its pool model has no field for the attribute.
 
 | Who | Step |
@@ -1958,7 +1960,7 @@ of each host of kind `machine` does one of two things:
 
 | The host | The converge | Then |
 |---|---|---|
-| a `prometheus` provider of the site is not parked, the host provides `node-exporter`, the site has an `alerting` provider that is not parked, and observability.yml gives a chat receiver with a stream, or a digest receiver with a person who has a mail address and a `relay` | stops and disables smartd, as before | the `smart` pack is the warning, and sends it to that receiver |
+| a `prometheus` provider of the site is not parked, the host provides `node-exporter`, the site has an `alerting` provider that is not parked, and observability.yml gives a chat receiver with a stream, or a digest receiver with a person who has a mail address, and the site states an `smtp-relay` provider | stops and disables smartd, as before | the `smart` pack is the warning, and sends it to that receiver |
 | any other | enables and starts smartd, also where an earlier converge switched it off; says `Say that smartd stays` | smartd's mail is the warning |
 
 What a site sees: a site with a metrics server, an alerting service and a receiver keeps smartd

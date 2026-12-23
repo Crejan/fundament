@@ -48,8 +48,8 @@ argument_specs:
       host_kit_require_tls_trust:
         type: bool
         default: false
-        description: Fail the self-test when the interpreter finds no trust anchors; derived
-          by the profile layer for a host where a program speaks HTTPS. A host-level value,
+        description: Fail the self-test when the interpreter finds no trust anchors; a class
+          or host value, nothing in the model sets it. A host-level value,
           never a dependency parameter - the role runs once per host and play, so a second
           instance's value is ignored.
       host_kit_uv_version:

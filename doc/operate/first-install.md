@@ -15,7 +15,7 @@ nothing can install yet. Adding one host to a running site is [add-host.md](add-
 | A controller with the release | `fundament --version` prints `release v<pinned>`; a source tree or an untagged or changed build prints `not a release: ...`, and a verb that opens the store or reaches a host refuses it ([../converge/index.md#the-release-pin](../converge/index.md#the-release-pin)); `ssh`, `ssh-agent`, `ssh-add`, `git`, `git-crypt` on `PATH` ([new-controller.md](new-controller.md)) | |
 | The store | `fundament secret init-store --remote <url>`, `fundament secret check` | `fundament secret status` answers `usable` |
 | The automation key | `fundament secret init site/automation-key`, then commit `public/site/automation-key.pub` | the half is tracked; every verb that reaches a host needs it (exit 3 without) |
-| The imported slots | `fundament secret slots`: every line `gate=stop required=yes` is a value the operator imports with `fundament secret put <ref> --from-file <file>` | a converge's secret gate names every missing one of its run and stops with exit 3 |
+| The imported slots | `fundament secret slots`: every line with `gate=stop` and `required=yes` is a value the operator imports with `fundament secret put <ref> --from-file <file>` | a converge's secret gate names every missing one of its run and stops with exit 3 |
 | The automation key on the first hosts | root's authorized keys on each host the converge reaches first | the converge logs in as root with that key only |
 
 - `gate=generate` slots need nothing: the secret gate of the first converge that targets their host

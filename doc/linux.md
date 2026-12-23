@@ -203,7 +203,7 @@ consumer takes it bound, and a person's `uv` on PATH is `developer`'s link to it
 `host_kit_python_mirror` (https; a uv mirror reproduces upstream's layout
 `<base>/<version>/uv-<triple>.tar.gz`), `host_kit_uv_extra_args` (an argv, never a
 shell), `host_kit_keep_builds`, `host_kit_require_tls_trust` (bool, default false: the self-test fails when the
-interpreter finds no trust anchors; the profile layer derives it for a host where a program speaks HTTPS),
+interpreter finds no trust anchors; a class or host value, nothing in the model sets it),
 and the release pins `host_kit_uv_version`,
 `host_kit_uv_sha256` (triple -> digest), `host_kit_uv_upstream` and
 `host_kit_python_version`: params, so the vulnerability scan's binding reads them
@@ -1258,8 +1258,8 @@ Every converged host's ed25519 host key in a site's load (predicate `site_ca`; a
 site has no CA, [model/part.md#no-ca](model/part.md#no-ca)), signed by the site's SSH CA on the
 controller (`fundament.core.site_ca_sign`), installed as `/etc/ssh/ssh_host_ed25519_key-cert.pub`, and the
 drop-in `10-host-certificate.conf` naming it.
-Principals: the model name and every name resolving to the host, no BMC name
-(`bindings.ca_names`). A client appends `public/site/ca/ssh.pub`, the line
+Principals: the model name and every name resolving to the host, no BMC name, and the host's
+public names after them (`bindings.ca_names`). A client appends `public/site/ca/ssh.pub`, the line
 `@cert-authority * <key>`, to its `known_hosts`, narrowing the pattern if it wants; the
 converge's own host key pinning is unchanged.
 
@@ -1335,7 +1335,7 @@ refreshes through `apt_lists` with `max_age: 0`, which tolerates that archive.
 
 One mechanism for every product apt repository: a role that adds one includes
 `fundament.linux.apt_source` with the repository (`apt_source_name`, `_uris`, `_suites`,
-`_components`, `_architectures`, and `_key_url` or a packaged `_keyring`). It reads
+`_components`, `_architectures`, and `_key_url` or a packaged `_keyring`; `_key_sha256` pins the key's text: a different key is refused before it is written, and without it the run warns that the key is fetched unchecked). It reads
 `/etc/apt/sources.list` and every `.list` and `.sources` under `sources.list.d` in both formats
 (`apt_sources`, states `plan` and `claim`), matching by URI and suite, never by file name:
 
@@ -1380,8 +1380,11 @@ The host's `/etc/resolv.conf` from the model: `resolver_file_servers` and `_sear
 one template. Included by `fundament.virt.proxmox` where the node's resolver owner is the product,
 and by `fundament.network.mesh_peer` after the client's DNS switch, whose `netbird down` puts the
 pre-mesh file back; the two writes render the same bytes, so a run ends with the model's file
-and the next changes nothing. Where the host's resolver is the mesh nobody includes it
-(`resolver_owner`).
+and the next changes nothing. Where `systemd-resolved` is installed the role stops and masks it,
+so glibc asks the file's servers in order (resolved keeps one server of a file until it fails and
+would answer a private name with the public NXDOMAIN); a host that routes by domain through
+resolved (`split_dns`) never includes this role. Where the host's resolver is the mesh nobody
+includes it (`resolver_owner`).
 
 ## site_role
 

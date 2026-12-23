@@ -227,7 +227,7 @@ its appliance writes no `trust` area whatever `opnsense_converge_areas` says, an
 reads no file under `public/site/ca/`. Its hosts are reached by their pinned host keys, as
 every run reaches them. What would take a certificate of a site CA is refused: a service of
 type `ca`, a service with `tls: internal-ca`, a host of class `tls-host`, an end of an
-`xprtsec` share, a provider of an approval service. The site's own CA is unchanged.
+`xprtsec` share, a provider of an approval service, an IKEv2 responder. The site's own CA is unchanged.
 
 A twin that provides the site's directory is a restored copy of its realm: the row of that
 service states `params.restored_copy: true`, or the load refuses, since the twin would

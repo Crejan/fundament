@@ -110,7 +110,7 @@ Inputs, bound by `bind_proxmox`: `proxmox_network_managed`, `proxmox_network` (t
 `/etc/network/interfaces`: ports, leases, bonds, vlans, bridges; on a node with a roaming uplink the
 default route's bridge ignores its routes without carrier, and `away` it gives up its port,
 [network.md#roaming_uplink](network.md#roaming_uplink)), `proxmox_dns_servers`,
-`proxmox_dns_search`, `proxmox_ha_off` (no cluster, or a cluster without `ha`), `proxmox_passthrough`,
+`proxmox_dns_search`, `proxmox_resolver_owner` (`mesh` leaves the node's `resolv.conf` to the mesh client, see "One owner of the resolver" below), `proxmox_ha_off` (no cluster, or a cluster without `ha`), `proxmox_passthrough`,
 `proxmox_pool_properties`, `proxmox_nat` (masquerades of the backend segments it gateways, forwards
 through it, one row per source, each with whether the node translates its reply),
 `proxmox_nat_persist_whole`, `proxmox_guest_bridge` (a cloud hub's guests, below), `proxmox_unlock` (passphrase pools and the vmids to start after them),
@@ -251,8 +251,8 @@ with `ha` the HA services run. The converge runs the tier's hosts in lockstep, s
 every join precedes the setup.
 
 Inputs, bound by `bind_proxmox_cluster`: `proxmox_cluster_name`, `_create` (the master),
-`_link_address`, `_master_address`, `_members` (name to link address), `_key` (a lookup of
-`host/<member>/cluster-key`, an rsa key), `_key_public` (its public half,
+`_link_address`, `_master_address`, `_members` (name to link address), `_key_ref` (the ref `host/<member>/cluster-key` as plain
+text, an rsa key), `_key_public` (its public half,
 `public/host/<member>/cluster-key.pub`),
 `_known_hosts` (the master's host key on a joiner, the device's on the master, from
 `public/host/<h>/ssh-host-key.pub`), `_quorum_device` (its link address, empty for none), `_ha`.
@@ -463,7 +463,8 @@ Traps:
   search line, and the node's `proxmox` role leaves the node's `resolv.conf` the same way
   (`proxmox_resolver_owner`, [model/services.md](model/services.md#several-dns-services-one-choice)).
   The node's file is written through `fundament.linux.resolver_file`, which `mesh_peer` includes again
-  after its DNS switch ([network.md](network.md)).
+  after its DNS switch ([network.md](network.md)); the role also stops and masks `systemd-resolved`
+  where it is installed, so a program asks the file's servers in order.
 - **Features and device lines apply at start,** so the role reboots a running guest when they changed.
   A running guest is not started (the status read says so); the dry run announces each `pct set`
   with the config line before and after, the start or the reboot and its reason, the bootstrap
@@ -774,7 +775,7 @@ them on the node.
 | `sysctl net.bridge.bridge-nf-call-iptables` | its value now, with the firewall off: 0 |
 | `grep -n 'bridge-nf-call' /usr/share/perl5/PVE/Firewall.pm` | the daemon sets it unconditionally with the datacenter switch: open point one |
 | `pve-firewall compile \| grep -n -A60 PVEFW-HOST-IN` | in `PVEFW-HOST-IN`, the rules of `host.fw` before the `management` and corosync allows (with the datacenter off the compile may print nothing; then the order is in `Firewall.pm`, next rows): open point two |
-| `dpkg-query -W -f='${Package} ${Version}\n' pve-firewall proxmox-firewall pve-cluster` | pve-firewall 6.0.4 and proxmox-firewall 1.2.0 or 1.2.1; with other versions the source reading does not apply |
+| `dpkg-query -W -f='${Package} ${Version}\n' pve-firewall proxmox-firewall pve-cluster` | pve-firewall 6.0.4 and proxmox-firewall 1.2.1; with other versions the source reading does not apply |
 | `sed -n '2008,2016p;5303,5340p' /usr/share/perl5/PVE/Firewall.pm` | the bridge-nf-call setting without a condition, and the `nftables` option read from `host.fw` |
 | `grep -n -e 'add host rules first' -e 'allow standard traffic for management ipset' -e 'corosync inbound rules' -e 'implement input policy' /usr/share/perl5/PVE/Firewall.pm` | rising line numbers in this order: the user rules, the management allows, corosync, the policy |
 | `grep -rn 'bridge-nf' /usr/lib/sysctl.d /etc/sysctl.d` | `10-pve.conf` of pve-cluster setting both to 0, and no site file setting them |
@@ -910,7 +911,7 @@ guest is created, so no existing guest changes.
 |---|---|---|
 | `template` | an exact `pveam` name, with its archive suffix (`debian-13-standard_13.1-2_amd64.tar.zst`) | `pveam update`, `pveam download` of that name, unless cached |
 | `template` | a `pveam` name without the suffix: a prefix (`debian-13-standard`) | a cached file starting with it, else `pveam update` and `pveam download` of the newest name by version order that `pveam available --section system` offers |
-| `template` | a URL | fetched into the template cache, checked against `sha256` if set |
+| `template` | a URL | fetched into the template cache, checked against `sha256` if set; without one the converge warns and `fundament check` lists it ([model/findings.md](model/findings.md#finding-unchecked-fetch)) |
 | `incus-image` | an image reference like `images:<distro>/<version>` | handed to `incus init` as it stands |
 | `cloud`, `appliance` | an absolute path | must be on the node, or the VM is refused |
 | `cloud`, `appliance` | a URL | fetched into the ISO directory; an unpacked image only |

@@ -282,7 +282,10 @@ WireGuard peer entry routes, each guest address from the site sources its flows 
 there, never from the bridge itself: tunnel to bridge only), `_metrics_sources` (who the flows admit to the metrics port,
 IPv4, a pool the host terminates IKEv2 for left out), `_pool_flows` (what the flows allow such a pool to reach
 on the host itself: [network.md](network.md#the-ikev2-responder-of-a-linux-host)), `_resolver` (who the
-flows let ask the host's resolver, per interface: the guests of a Proxmox hub on their bridge), `_guest_egress`
+flows let ask the host's resolver, per interface: the guests of a Proxmox hub on their bridge), `_listeners` (the public listeners of the other services the host provides, the IKEv2 responder's IKE, NAT
+traversal and ESP), `_management` (on a hub that is a Proxmox node, the management ports admitted on the tunnel
+interface alone), `_guest_bridge` (the managed bridge of an Incus host, whose guests are admitted to its DHCP and
+DNS), `_guest_egress`
 (on a Proxmox hub, the guests' bridge prefix and the interface the host's NAT takes it out by; the role drops a
 guest packet that leaves by another, so the NAT is the guests' only way out, and what the NAT does not
 translate never reaches the tunnel), `_legacy_tables` (on a host of class `hypervisor`, the legacy iptables tables are
@@ -349,7 +352,7 @@ Inputs, bound by `bind_cloud_node_image`: `_admin_keys` (the automation key's pu
 `node-key`, from `public/`), `_sudo_group` (the estate's group). The estate is the one whose `node_class` the
 host has.
 
-Bake order in `build_cloud_node_image`: provision; wait for SSH; this role; `fundament.linux.user_scratch` with an
+Bake order in `build_cloud_node_image`: provision; wait for SSH; gather facts; `fundament.linux.package_lists`; this role; `fundament.linux.user_scratch` with an
 empty environment (the scratch root `/var/tmp/<user>` only, homes are local); `playbooks/tasks/user_layer.yml`
 (the literal role list, a role without a row on the class skipped, each guarded by `fundament.workstation.seat_probe`; then the
 assert that GNOME is the only session); de-personalise; power off; API shutdown re-issued until offline;

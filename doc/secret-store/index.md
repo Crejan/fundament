@@ -462,7 +462,7 @@ repository, which are not told apart.
 
 ## Site view
 
-`SiteView(name, site_dir, config, base_domain, entities, slots, shared)`
+`SiteView(name, site_dir, config, base_domain, entities, slots, shared, part)`
 (`fundament_secrets.site`) is everything the store knows of the model,
 loaded through the one registration in `fundament.secrets.site`; without
 it the store fails naming `fundament-model`. The model registers
@@ -471,7 +471,8 @@ package's catalogue (a load problem, a name the ref grammar refuses
 included, raises the model's `ModelError`, never a `RefError`) and
 returns the name, the directory, the `secrets` binding (`SiteInfo.secrets`,
 `None` for a site without a store), the base domain, the entity names of every namespace,
-the derived slots and the pointers (`shared`: pointing ref -> owner ref).
+the derived slots and the pointers (`shared`: pointing ref -> owner ref); `part` is the part's
+name where the view is a part's, else none.
 How the model derives slots, refs and pointers:
 [../model/secrets.md](../model/secrets.md).
 

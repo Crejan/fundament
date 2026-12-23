@@ -499,7 +499,7 @@ attachment and no segment for it. Listed only.
 <a id="finding-unchecked-fetch"></a>
 ### An artifact fetched with no checksum
 
-`unchecked.unchecked_fetches`: an image row of `virt.yml` that names a URL and no `sha256`, and a
+`unchecked.unchecked_fetches`: an image row (not of kind `incus-image`) of `virt.yml` whose source is a URL and that states no `sha256`, and a
 host whose role fetches with no digest the product or the site holds: the chat server's installer
 of a `zulip_version` other than the role's, the remote desktop bundle of a `dcv_server_package_url`,
 the GPU driver's installer of another version or URL, the appliance bootstrap script of another
@@ -520,7 +520,7 @@ where it is the site's own, stated by an address inside one of the site's segmen
 the tunnel; a relay elsewhere is reached with a login over TLS, since one that trusts a public
 address the provider assigned trusts an address that may go to another tenant. Listed only: no
 site's load breaks at a repin. State a `user` over TLS, or the address of the site's own relay.
-[operations.md#the-mail-relay](operations.md#the-mail-relay),
+[operations.md#the-mail-relay](operations.md#the-mail-relay), and the proposed record
 [../adr/a-site-states-its-one-mail-relay-and-every-mail-sender-of-the-product-uses-it.md](../adr/a-site-states-its-one-mail-relay-and-every-mail-sender-of-the-product-uses-it.md).
 
 ## What `fundament check` prints

@@ -37,7 +37,7 @@ The command is the operator's; an agent never runs it against a store
 | `hold -- COMMAND [ARG ...]` | open the store once, run COMMAND with it held, close it when COMMAND has ended ([One opening for a script](#one-opening-for-a-script)) |
 | `status [--remote]` | each provider's state |
 | `check` | the path rule (`Store.boundary`), then the findings of `Store.check`; fails when there is one; prints `Store.walk_warnings` to stderr without changing the exit code |
-| `slots` | the slots the model derives, one line each: the ref, `kind=`, `gate=`, `generator=` (`-` for none), `required=yes\|no` and, for a slot whose generator makes a pair, `public=` the public file's path; reads the site only: no store is opened, no provider read, nothing written, so it runs before a store or a `secrets:` key exists |
+| `slots` | the slots the model derives, one line each: the ref, `kind=`, `gate=`, `generator=` (`-` for none), `required=yes\|no`, `part=<name>` for a slot of a part (those follow the site's own, and the line count is printed after them) and, for a slot whose generator makes a pair, `public=` the public file's path; reads the site only: no store is opened, no provider read, nothing written, so it runs before a store or a `secrets:` key exists |
 | `import --map M --from DIR [--apply]` | migrate an old store ([Migration](#migration)) |
 
 `check` refuses (exit 2) when a local store path breaks the path rule
